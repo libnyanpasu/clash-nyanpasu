@@ -1747,6 +1747,15 @@ export function createRpcClient(
      */
     reportWindowReady: (options?: InvokeOptions) =>
       __RPC_INVOKE<null>('report_window_ready', undefined, options),
+    /**
+     *  While guarded, a close the user asks of the calling window is left to its
+     *  page, which Tauri tells with `tauri://close-requested`.
+     */
+    setWindowCloseGuard: (guarded: boolean, options?: InvokeOptions) =>
+      __RPC_INVOKE<null>('set_window_close_guard', { guarded }, options),
+    /**  Closes the calling window although it is guarded: its page has asked. */
+    closeGuardedWindow: (options?: InvokeOptions) =>
+      __RPC_INVOKE<null>('close_guarded_window', undefined, options),
     copyClashEnv: (envType: CopyEnvOption, options?: InvokeOptions) =>
       __RPC_INVOKE<void>('copy_clash_env', { envType }, options),
     quitApplication: (options?: InvokeOptions) =>

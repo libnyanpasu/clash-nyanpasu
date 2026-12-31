@@ -2,7 +2,8 @@ import EditSquareOutlineRounded from '~icons/material-symbols/edit-square-outlin
 import ErrorOutlineRounded from '~icons/material-symbols/error-outline-rounded'
 import RestartAltRounded from '~icons/material-symbols/restart-alt-rounded'
 import TuneRounded from '~icons/material-symbols/tune-rounded'
-import { useEffect, useMemo, useState, type MouseEvent } from 'react'
+import { useReducedMotion } from 'motion/react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import {
   Alert,
   AlertContent,
@@ -290,6 +291,9 @@ interface InspectorFooterState {
   hasSavedOverrides: boolean
   isSaving: boolean
   isResetting: boolean
+  /** Why the last submit did not go through, shown above the footer. */
+  submitError?: string
+  invalidFieldCount: number
   handleSave: () => Promise<void>
   handleReset: () => Promise<boolean>
 }
@@ -316,6 +320,30 @@ function ScriptOptionsInspector({
     Record<string, JsonSchemaValidationIssue>
   >({})
   const [submitError, setSubmitError] = useState<string | undefined>()
+  // Counts the submits that validation refused, so each one reveals the field.
+  const [refusedSubmits, setRefusedSubmits] = useState(0)
+
+  const reducedMotion = useReducedMotion()
+  const formRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (refusedSubmits === 0) {
+      return
+    }
+
+    // Document order is the order on screen, whatever the uiSchema arranged.
+    const field = formRef.current
+      ?.querySelector('[data-slot="json-schema-field-error"]')
+      ?.closest('[data-slot="json-schema-field"]')
+
+    field?.scrollIntoView({
+      block: 'center',
+      behavior: reducedMotion ? 'auto' : 'smooth',
+    })
+    field
+      ?.querySelector<HTMLElement>('input, textarea, button')
+      ?.focus({ preventScroll: true })
+  }, [refusedSubmits, reducedMotion])
 
   const applySnapshot = (
     snapshot: ScriptTransformOptionsSnapshot_Serialize,
@@ -442,6 +470,7 @@ function ScriptOptionsInspector({
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors)
       setSubmitError(undefined)
+      setRefusedSubmits((count) => count + 1)
       return
     }
 
@@ -485,6 +514,8 @@ function ScriptOptionsInspector({
       hasSavedOverrides,
       isSaving: setOptions.isPending,
       isResetting: resetOptions.isPending,
+      submitError,
+      invalidFieldCount: Object.keys(fieldErrors).length,
       handleSave,
       handleReset,
     })
@@ -496,6 +527,8 @@ function ScriptOptionsInspector({
     hasSavedOverrides,
     setOptions.isPending,
     resetOptions.isPending,
+    submitError,
+    fieldErrors,
     handleSave,
     handleReset,
     onFooterStateChange,
@@ -572,7 +605,7 @@ function ScriptOptionsInspector({
         </EmptyState>
       ) : (
         <ReadOnlyScope permissions={['profile:write']}>
-          <div className="flex flex-col gap-3">
+          <div ref={formRef} className="flex flex-col gap-3">
             <JsonSchemaForm
               schema={manifest.schema}
               uiSchema={manifest.uiSchema}
@@ -584,8 +617,6 @@ function ScriptOptionsInspector({
               onFieldChange={handleFieldChange}
               onRawNumberInputChange={handleRawNumberInputChange}
             />
-
-            <FormDialogError message={submitError} />
           </div>
         </ReadOnlyScope>
       )}
@@ -634,6 +665,39 @@ export function ScriptOptionsDialogContent({
           />
         </RequireCapability>
       </DialogBody>
+
+      {/* Outside the scrolling body, so a failed submit is always in view. */}
+      {footerState?.submitError ? (
+        <Alert
+          tone="error"
+          icon={<ErrorOutlineRounded />}
+          className="mx-4 my-2 shrink-0"
+          data-slot="script-options-submit-error"
+        >
+          <AlertContent>
+            <AlertTitle>{m.profile_script_options_save_failed()}</AlertTitle>
+
+            <AlertDescription className="max-h-20 overflow-y-auto wrap-break-word select-text">
+              {footerState.submitError}
+            </AlertDescription>
+          </AlertContent>
+        </Alert>
+      ) : footerState?.invalidFieldCount ? (
+        <Alert
+          tone="error"
+          icon={<ErrorOutlineRounded />}
+          className="mx-4 my-2 shrink-0"
+          data-slot="script-options-invalid-summary"
+        >
+          <AlertContent>
+            <AlertDescription>
+              {m.profile_script_options_invalid_fields({
+                count: footerState.invalidFieldCount,
+              })}
+            </AlertDescription>
+          </AlertContent>
+        </Alert>
+      ) : null}
 
       <DialogFooter className="flex flex-wrap items-center justify-between gap-2">
         {footerState?.hasForm ? (

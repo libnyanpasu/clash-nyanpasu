@@ -1,3 +1,4 @@
+import { useState, type ReactNode } from 'react'
 import { expect, test, vi, type TestContext } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { SnackbarProvider } from '@nyanpasu/ui/snackbar'
@@ -19,6 +20,7 @@ import {
   rpcWrapper,
   type RpcHandler,
 } from '../../query/tests/rpc-test-utils'
+import { SyncSetupDraftProvider } from '../src/pages/(main)/main/settings/_modules/sync-setup-draft'
 import { Route } from '../src/pages/(main)/main/settings/sync/index'
 import { AllPermissions } from './all-permissions'
 
@@ -118,6 +120,7 @@ const DEVICES: SyncDevice[] = [
 async function mount(
   onTestFinished: TestContext['onTestFinished'],
   handlers: Record<string, RpcHandler> = {},
+  page: ReactNode = <SyncPage />,
 ) {
   const testRpc = createTestRpc({
     get_sync_status: () => STATUS,
@@ -136,9 +139,7 @@ async function mount(
       <AllPermissions>
         <Wrapper>
           <TooltipProvider>
-            <SnackbarProvider>
-              <SyncPage />
-            </SnackbarProvider>
+            <SnackbarProvider>{page}</SnackbarProvider>
           </TooltipProvider>
         </Wrapper>
       </AllPermissions>
@@ -260,6 +261,46 @@ test('recovery stays visible while snapshots trigger a settings refetch', async 
     .toBeVisible()
 })
 
+test('restoring a snapshot asks first and says what it replaces', async ({
+  onTestFinished,
+}) => {
+  const { view, testRpc } = await mount(onTestFinished, {
+    get_sync_status: () => SYNCED,
+    get_sync_settings: () => RUNNING,
+    list_sync_snapshots: () => [
+      {
+        ...SNAPSHOTS[0],
+        items: ['app/profiles', 'profiles/a.yaml', 'profiles/b.yaml'],
+      },
+    ],
+    restore_sync_snapshot: () => null,
+  })
+
+  await view.getByRole('button', { name: m.settings_sync_restore() }).click()
+
+  const dialog = view.getByRole('dialog')
+  await expect
+    .element(dialog.getByText(m.settings_sync_restore_profiles()))
+    .toBeVisible()
+  await expect.element(dialog.getByText('a.yaml, b.yaml')).toBeVisible()
+  expect(dialog.getByText(m.settings_sync_restore_icons()).query()).toBeNull()
+
+  await dialog.getByRole('button', { name: m.common_cancel() }).click()
+  await expect.element(dialog).not.toBeInTheDocument()
+  expect(calls(testRpc, 'restore_sync_snapshot')).toHaveLength(0)
+
+  await view.getByRole('button', { name: m.settings_sync_restore() }).click()
+  await view
+    .getByRole('dialog')
+    .getByRole('button', { name: m.settings_sync_restore() })
+    .click()
+
+  await expect
+    .poll(() => calls(testRpc, 'restore_sync_snapshot')[0]?.[1])
+    .toEqual({ snapshotId: SNAPSHOTS[0].id })
+  await expect.element(view.getByRole('dialog')).not.toBeInTheDocument()
+})
+
 const calls = (
   testRpc: Awaited<ReturnType<typeof mount>>['testRpc'],
   method: string,
@@ -332,6 +373,78 @@ test('sync that is off offers setup rather than a switch', async ({
   expect(
     view.container.querySelector('[data-slot="sync-options-section"]'),
   ).toBeNull()
+})
+
+test('connecting with fields missing or invalid points at them', async ({
+  onTestFinished,
+}) => {
+  const { view, testRpc } = await mount(onTestFinished)
+  const enable = view.getByRole('button', { name: m.settings_sync_enable() })
+  const endpoint = view.getByRole('textbox', {
+    name: m.settings_sync_endpoint(),
+  })
+  const problem = () =>
+    view.container.querySelector('[data-slot="sync-setup-problem"]')
+
+  await expect.element(endpoint).toBeVisible()
+  expect(problem()).toBeNull()
+
+  await enable.click()
+  await expect
+    .element(view.getByText(m.settings_sync_field_required()))
+    .toBeVisible()
+  await expect.element(endpoint).toHaveAttribute('aria-invalid', 'true')
+  expect(problem()?.textContent).toContain(
+    m.settings_sync_fix_field({ field: m.settings_sync_endpoint() }),
+  )
+
+  await endpoint.fill('/dav')
+  await view
+    .getByRole('button', { name: m.settings_sync_test_connection() })
+    .click()
+  await expect
+    .element(view.getByText(m.settings_sync_field_address()))
+    .toBeVisible()
+
+  expect(calls(testRpc, 'test_sync_connection')).toHaveLength(0)
+  expect(calls(testRpc, 'configure_sync')).toHaveLength(0)
+
+  await endpoint.fill('https://dav.example.com')
+  await expect.poll(problem).toBeNull()
+})
+
+test('the unfinished setup is kept after leaving the page and coming back', async ({
+  onTestFinished,
+}) => {
+  function Harness() {
+    const [open, setOpen] = useState(true)
+
+    return (
+      <SyncSetupDraftProvider>
+        <button type="button" onClick={() => setOpen((value) => !value)}>
+          toggle
+        </button>
+        {open && <SyncPage />}
+      </SyncSetupDraftProvider>
+    )
+  }
+
+  const { view } = await mount(onTestFinished, {}, <Harness />)
+  const endpoint = view.getByRole('textbox', {
+    name: m.settings_sync_endpoint(),
+  })
+  await endpoint.fill('https://dav.example.com')
+  await view.getByLabelText(m.settings_sync_password()).fill('typed-password')
+
+  const toggle = view.getByRole('button', { name: 'toggle' })
+  await toggle.click()
+  await expect.element(endpoint).not.toBeInTheDocument()
+  await toggle.click()
+
+  await expect.element(endpoint).toHaveValue('https://dav.example.com')
+  await expect
+    .element(view.getByLabelText(m.settings_sync_password()))
+    .toHaveValue('typed-password')
 })
 
 test('a connection test says which vault the endpoint holds', async ({
@@ -439,6 +552,8 @@ test('switching from WebDAV to S3 omits the typed WebDAV password', async ({
     .getByRole('radio', { name: m.settings_sync_provider_s3(), exact: false })
     .click()
   await view.getByLabelText(m.settings_sync_secret_key()).fill('typed-key')
+  await view.getByLabelText(m.settings_sync_bucket()).fill('vault')
+  await view.getByLabelText(m.settings_sync_access_key()).fill('AKIA123')
 
   await expect.element(credentialStatus(view, false)).toBeVisible()
   expect(credentialStatus(view, true).query()).toBeNull()
@@ -454,12 +569,6 @@ test.for([
     scenario: 'sends empty secrets after changing the endpoint',
     field: 'endpoint' as const,
     nextValue: 'https://other.example.com/',
-    secrets: EMPTY_SECRETS,
-  },
-  {
-    scenario: 'sends empty secrets for a relative endpoint',
-    field: 'endpoint' as const,
-    nextValue: '/dav',
     secrets: EMPTY_SECRETS,
   },
   {

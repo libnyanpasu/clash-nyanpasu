@@ -877,8 +877,15 @@ test('the token is shown once and the dialog stays until it is confirmed saved',
   await dialog
     .getByRole('textbox', { name: m.settings_remote_access_token_name() })
     .fill('phone')
-  // A role is chosen by default and explains itself; its grid shows what it grants and cannot
-  // be edited.
+  // The token expires unless the user chooses otherwise.
+  const expiry = dialog.getByRole('combobox', {
+    name: m.settings_remote_access_token_expiry(),
+  })
+  await expect
+    .poll(() => expiry.element().textContent)
+    .toContain(m.settings_remote_access_token_expiry_30_days())
+  // A role is chosen by default and explains itself; a collapsed row sums up its grid, which
+  // cannot be edited.
   const grant = dialog.getByRole('combobox', {
     name: m.settings_remote_access_token_grant(),
   })
@@ -890,6 +897,12 @@ test('the token is shown once and the dialog stays until it is confirmed saved',
       dialog.getByText(m.settings_remote_access_role_viewer_description()),
     )
     .toBeVisible()
+  expect(
+    dialog.element().querySelector('[data-slot="permission-grid"]'),
+  ).toBeNull()
+  await dialog
+    .getByText(m.settings_remote_access_token_permissions_read({ count: 6 }))
+    .click()
   await expect
     .element(
       dialog.getByLabelText(
@@ -951,7 +964,7 @@ test('the token is shown once and the dialog stays until it is confirmed saved',
     request: {
       name: 'phone',
       grant: { permissions: { proxy: 'write', logs: 'read' } },
-      expires_at_ms: null,
+      expires_at_ms: expect.any(Number),
     },
   })
 

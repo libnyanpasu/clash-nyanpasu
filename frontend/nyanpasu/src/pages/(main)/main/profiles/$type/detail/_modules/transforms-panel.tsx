@@ -1,10 +1,10 @@
 import { useMemo } from 'react'
+import LeaveDialog from '@/components/leave-dialog'
 import { useUnsavedDraft } from '@/components/providers/unsaved-draft-provider'
 import { m } from '@/paraglide/messages'
 import { scopedTransformsOf, useProfileMutations } from '@nyanpasu/query'
 import { type ProfileDefinition_Deserialize } from '@nyanpasu/rpc/types'
 import { useBlocker } from '@tanstack/react-router'
-import LeaveDialog from '../../../_modules/leave-dialog'
 import {
   TransformChain,
   TransformChainBar,

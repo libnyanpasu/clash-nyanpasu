@@ -14,8 +14,10 @@ use nyanpasu_persistence::format::Format;
 use snafu::{ResultExt as _, Snafu};
 
 use super::{
+    PreImage,
     error::CycleError,
     local::{self, FileObjects},
+    store_snapshot,
 };
 use crate::sync::ports::{
     APPLICATION_ITEM, ApplyError, ApplyOutcome, CLASH_ITEM, FileChange, PROFILES_ITEM,
@@ -26,6 +28,8 @@ use crate::sync::ports::{
 pub(in crate::sync) enum RestoreError {
     #[snafu(display("failed to read the snapshot"))]
     Load { source: ApplyError },
+    #[snafu(display("nothing was restored: the current values could not be snapshotted"))]
+    Backup { source: CycleError },
     #[snafu(display("these items were not restored: {}", failed.join("; ")))]
     Items { failed: Vec<String> },
 }
@@ -57,6 +61,14 @@ pub(in crate::sync) async fn restore_snapshot(
         true
     });
     let current = RestoreCapture::read(ports, &pre_images, has_catalog, profiles_blocked).await;
+    // What the restore replaces is snapshotted first, so that it can be undone.
+    store_snapshot(
+        ports,
+        current.replaced_by(&pre_images),
+        Some(snapshot_id.to_owned()),
+    )
+    .await
+    .context(BackupSnafu)?;
     let mut promoted = BTreeSet::new();
     for (logical, bytes) in &pre_images {
         if logical
@@ -97,6 +109,8 @@ pub(in crate::sync) async fn restore_snapshot(
 struct ProfileRestore {
     version: nyanpasu_state_engine::Version,
     active: Option<String>,
+    /// The catalog on disk, read only for a restore of the catalog.
+    document: Vec<u8>,
     managed: BTreeSet<String>,
     files: FileObjects,
 }
@@ -159,6 +173,7 @@ impl RestoreCapture {
                     .map(|current| ProfileRestore {
                         version: current.version,
                         active: current.state.current.as_ref().map(|id| id.0.clone()),
+                        document: current.document,
                         managed: sync::portable_profile_files(&current.state),
                         files: FileObjects::from_capture(current.files),
                     }),
@@ -173,6 +188,51 @@ impl RestoreCapture {
             profiles,
             disk: FileObjects::selected_icons(ports, disk).await,
         }
+    }
+
+    /// The current value of each item `pre_images` can replace. One that
+    /// cannot be read is left out: its restore fails for the same reason.
+    fn replaced_by(
+        &self,
+        pre_images: &BTreeMap<LogicalPath, Vec<u8>>,
+    ) -> Vec<(LogicalPath, PreImage)> {
+        let profiles = self
+            .profiles
+            .as_ref()
+            .and_then(|current| current.as_ref().ok());
+        let disk = self.disk.as_ref().ok();
+        let mut targets = Vec::new();
+        for logical in pre_images.keys() {
+            let current = match logical.as_str() {
+                APPLICATION_ITEM | CLASH_ITEM => PreImage::Document,
+                PROFILES_ITEM => {
+                    PreImage::Captured(profiles.map(|current| current.document.clone()))
+                }
+                _ => PreImage::Captured(
+                    profiles
+                        .and_then(|current| current.files.objects.get(logical))
+                        .or_else(|| disk?.objects.get(logical))
+                        .cloned(),
+                ),
+            };
+            targets.push((logical.clone(), current));
+        }
+        // Restoring the catalog can drop profiles the snapshot does not name.
+        if let Some(current) =
+            profiles.filter(|_| pre_images.contains_key(&local::fixed_key(PROFILES_ITEM)))
+        {
+            targets.extend(
+                current
+                    .files
+                    .objects
+                    .iter()
+                    .filter(|(logical, _)| !pre_images.contains_key(*logical))
+                    .map(|(logical, bytes)| {
+                        (logical.clone(), PreImage::Captured(Some(bytes.clone())))
+                    }),
+            );
+        }
+        targets
     }
 
     fn profiles(&self, logical: &LogicalPath) -> Result<&ProfileRestore, ApplyError> {

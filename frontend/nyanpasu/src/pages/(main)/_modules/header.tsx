@@ -8,6 +8,7 @@ import {
 import WindowTitle from '@/components/window/window-title'
 import { PlatformMacos } from '@nyanpasu/platform/react'
 import HeaderMenu, { HeaderTitleMenu } from './header-menu'
+import { useMainCloseGuard } from './use-draft-close-guard'
 
 const APP_NAME = 'Clash Nyanpasu'
 
@@ -26,11 +27,14 @@ const Title = ({ className }: { className?: string }) => {
 }
 
 export default function Header({ className, ...props }: ComponentProps<'div'>) {
+  const beforeClose = useMainCloseGuard()
+
   return (
     <PlatformMacos
       fallback={
         <DefaultHeader
           actions={<ActivityEntry />}
+          beforeClose={beforeClose}
           className={className}
           {...props}
         >

@@ -120,7 +120,7 @@ export const GridViewProfile = memo(function GridViewProfile({
               !activeProfile.isActive && 'active:cursor-grabbing',
               isProxyProfile(profile)
                 ? featured
-                  ? 'rounded-extra-large-increased order-first col-span-full h-72'
+                  ? 'rounded-extra-large-increased order-first col-span-full'
                   : 'h-60'
                 : 'min-h-40',
               isDragging && 'shadow-lg',

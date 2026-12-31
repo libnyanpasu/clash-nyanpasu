@@ -114,6 +114,32 @@ pub async fn report_window_ready(
     Ok(())
 }
 
+/// While guarded, a close the user asks of the calling window is left to its
+/// page, which Tauri tells with `tauri://close-requested`.
+#[nyanpasu_rpc::rpc(capabilities(caller_webview))]
+#[tauri::command]
+#[specta::specta]
+pub async fn set_window_close_guard(
+    windows: State<'_, WindowManager>,
+    webview: Webview,
+    guarded: bool,
+) -> Result<()> {
+    windows.set_close_guard(webview.label(), guarded);
+    Ok(())
+}
+
+/// Closes the calling window although it is guarded: its page has asked.
+#[nyanpasu_rpc::rpc(capabilities(caller_webview))]
+#[tauri::command]
+#[specta::specta]
+pub async fn close_guarded_window(
+    windows: State<'_, WindowManager>,
+    webview: Webview,
+) -> Result<()> {
+    windows.close(webview.label());
+    Ok(())
+}
+
 #[nyanpasu_rpc::rpc(capabilities(lifecycle))]
 #[tauri::command]
 #[specta::specta]

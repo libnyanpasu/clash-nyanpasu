@@ -160,7 +160,7 @@ impl PortableStatePort for OwnerStatePort {
                         let state = versioned.state.clone();
                         let version = versioned.version;
                         let document = match capture {
-                            ProfileCapture::Sync => {
+                            ProfileCapture::Sync | ProfileCapture::RestoreCatalog => {
                                 read_bytes(paths.profiles_path().as_std_path())?.unwrap_or_default()
                             }
                             _ => Vec::new(),
@@ -531,7 +531,7 @@ impl FsSnapshotPort {
         summaries
     }
 
-    fn prune(&self) {
+    fn prune(&self, keep: Option<&str>) {
         let oldest = jiff::Timestamp::now() - KEPT_FOR;
         let expired = self
             .list()
@@ -543,6 +543,7 @@ impl FsSnapshotPort {
                     .parse::<jiff::Timestamp>()
                     .is_ok_and(|created| created < oldest)
             })
+            .filter(|snapshot| Some(snapshot.id.as_str()) != keep)
             .map(|snapshot| self.root.join(snapshot.id));
         let interrupted = std::fs::read_dir(&self.root)
             .into_iter()
@@ -563,7 +564,11 @@ impl FsSnapshotPort {
 }
 
 impl SyncSnapshotPort for FsSnapshotPort {
-    fn capture(&self, pre_images: &BTreeMap<LogicalPath, Vec<u8>>) -> Result<String, ApplyError> {
+    fn capture(
+        &self,
+        pre_images: &BTreeMap<LogicalPath, Vec<u8>>,
+        keep: Option<&str>,
+    ) -> Result<String, ApplyError> {
         let id = format!(
             "cycle-{}",
             &nyanpasu_config::sync::ObjectId::of(&nanoid::nanoid!().into_bytes()).as_str()[..12]
@@ -589,7 +594,7 @@ impl SyncSnapshotPort for FsSnapshotPort {
             .at_path(&path)?;
         let complete = self.root.join(&manifest.summary.id);
         std::fs::rename(&partial, &complete).at_path(&complete)?;
-        self.prune();
+        self.prune(keep);
         Ok(manifest.summary.id)
     }
 
@@ -1051,7 +1056,7 @@ mod tests {
                 b"flat".to_vec(),
             ),
         ]);
-        let id = FsSnapshotPort::new(&paths).capture(&items).unwrap();
+        let id = FsSnapshotPort::new(&paths).capture(&items, None).unwrap();
         assert_eq!(FsSnapshotPort::new(&paths).load(&id).unwrap(), items);
     }
 
@@ -1132,7 +1137,7 @@ mod tests {
     fn snapshot_retention_compares_fractional_seconds_at_the_count_limit() {
         let dir = tempfile::tempdir().unwrap();
         let snapshots = FsSnapshotPort::new(&paths(&dir));
-        let capture = || snapshots.capture(&BTreeMap::new()).unwrap();
+        let capture = || snapshots.capture(&BTreeMap::new(), None).unwrap();
         let earlier = capture();
         let later = capture();
         set_manifest_field(
@@ -1161,7 +1166,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let snapshots = FsSnapshotPort::new(&paths(&dir));
         let items = BTreeMap::from([(LogicalPath::parse("icons/tray.png").unwrap(), vec![42])]);
-        let id = snapshots.capture(&items).unwrap();
+        let id = snapshots.capture(&items, None).unwrap();
         assert_eq!(snapshots.load(&id).unwrap(), items);
         let partial = format!("{id}.partial");
         let directory = snapshots.root.join(&partial);
@@ -1180,7 +1185,7 @@ mod tests {
             snapshots.load(&partial),
             Err(ApplyError::File { .. })
         ));
-        let complete = snapshots.capture(&items).unwrap();
+        let complete = snapshots.capture(&items, None).unwrap();
         assert!(!directory.exists());
         assert_eq!(snapshots.list()[0].id, complete);
         assert_eq!(snapshots.load(&complete).unwrap(), items);
@@ -1199,7 +1204,7 @@ mod tests {
         };
         let old: Vec<String> = (0..KEPT_SNAPSHOTS as i64)
             .map(|index| {
-                let id = snapshots.capture(&items).unwrap();
+                let id = snapshots.capture(&items, None).unwrap();
                 backdate(&id, 40 + index);
                 id
             })
@@ -1209,7 +1214,7 @@ mod tests {
         fs::create_dir_all(&interrupted).unwrap();
 
         // One more than the count limit: only the oldest expired one leaves.
-        let recent = snapshots.capture(&items).unwrap();
+        let recent = snapshots.capture(&items, None).unwrap();
         let kept: Vec<String> = snapshots.list().into_iter().map(|s| s.id).collect();
         assert_eq!(kept.len(), KEPT_SNAPSHOTS);
         assert_eq!(kept[0], recent);
@@ -1220,9 +1225,29 @@ mod tests {
         for id in &kept[1..] {
             backdate(id, 1);
         }
-        snapshots.capture(&items).unwrap();
+        snapshots.capture(&items, None).unwrap();
         assert_eq!(snapshots.list().len(), KEPT_SNAPSHOTS + 1);
         assert_eq!(snapshots.load(&recent).unwrap(), items);
+    }
+
+    #[test]
+    fn retention_never_drops_the_snapshot_being_restored() {
+        let dir = tempfile::tempdir().unwrap();
+        let snapshots = FsSnapshotPort::new(&paths(&dir));
+        let ids: Vec<String> = (0..KEPT_SNAPSHOTS as i64)
+            .map(|index| {
+                let id = snapshots.capture(&BTreeMap::new(), None).unwrap();
+                let age = jiff::SignedDuration::from_hours((40 + index) * 24);
+                let created_at = (jiff::Timestamp::now() - age).to_string();
+                set_manifest_field(&snapshots.root.join(&id), "created_at", &created_at);
+                id
+            })
+            .collect();
+        let oldest = ids.last().unwrap();
+
+        snapshots.capture(&BTreeMap::new(), Some(oldest)).unwrap();
+
+        assert!(snapshots.load(oldest).is_ok());
     }
 
     #[test]
@@ -1230,7 +1255,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let paths = paths(&dir);
         let snapshots = FsSnapshotPort::new(&paths);
-        let id = snapshots.capture(&BTreeMap::new()).unwrap();
+        let id = snapshots.capture(&BTreeMap::new(), None).unwrap();
         let outside = paths.app_data_dir().join("sync/planted");
         fs::create_dir_all(&outside).unwrap();
         fs::copy(

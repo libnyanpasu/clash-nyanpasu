@@ -7,9 +7,9 @@ import { cn } from '@nyanpasu/utils'
 import ActionButton from './action-button'
 import { useEditorState } from './use-editor-state'
 
-/** Whether any of `markers` must be fixed before the content is saved. */
-export const hasErrors = (markers: readonly editor.IMarker[]) =>
-  markers.some((marker) => marker.severity === MarkerSeverity.Error)
+/** The first of `markers` that must be fixed before the content is saved. */
+export const findError = (markers: readonly editor.IMarker[]) =>
+  markers.find((marker) => marker.severity === MarkerSeverity.Error)
 
 /** The problems Monaco found, which a click steps through, and the cursor. */
 export function EditorStatus({

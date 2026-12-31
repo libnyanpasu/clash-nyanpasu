@@ -12,6 +12,7 @@ export default function ProfileFieldDialog({
   onOpen,
   onSave,
   saving,
+  submitLabel = m.common_save(),
   ...props
 }: ComponentProps<typeof DialogTrigger> & {
   title: ReactNode
@@ -20,6 +21,8 @@ export default function ProfileFieldDialog({
   onOpen: () => void
   onSave: () => void | Promise<void>
   saving: boolean
+  /** Names the save button when saving does more than write the value. */
+  submitLabel?: ReactNode
 }) {
   return (
     <>
@@ -27,7 +30,7 @@ export default function ProfileFieldDialog({
 
       <FormDialogContent
         title={title}
-        submitLabel={m.common_save()}
+        submitLabel={submitLabel}
         cancelLabel={m.common_cancel()}
         submitting={saving}
         onOpen={onOpen}

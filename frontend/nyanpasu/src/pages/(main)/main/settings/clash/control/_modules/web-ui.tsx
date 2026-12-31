@@ -107,23 +107,41 @@ const PreviewItem = ({ url }: { url: string }) => {
   )
 }
 
+/**
+ * Whether the template opens an http(s) page. Placeholders may stand anywhere,
+ * the authority included, so it is checked with sample values in them.
+ */
+const isWebUiUrl = (template: string) => {
+  const sample = template
+    .replaceAll('%host', 'localhost')
+    .replaceAll('%port', '9090')
+    .replaceAll('%secret', 'secret')
+
+  return /^https?:\/\//i.test(sample) && URL.canParse(sample)
+}
+
 const formSchema = z.object({
-  url: z.httpUrl(),
+  url: z
+    .string()
+    .trim()
+    .refine(isWebUiUrl, { error: () => m.settings_web_ui_input_invalid() }),
 })
 
-const EditItemButton = (props: PropsWithChildren<{ defaultUrl?: string }>) => (
+/** `index` names the entry being edited; without it the form adds one. */
+type EditItemProps = PropsWithChildren<{ index?: number }>
+
+const EditItemButton = (props: EditItemProps) => (
   <Dialog>
     <EditItemForm {...props} />
   </Dialog>
 )
 
-const EditItemForm = ({
-  defaultUrl,
-  children,
-}: PropsWithChildren<{ defaultUrl?: string }>) => {
+const EditItemForm = ({ index, children }: EditItemProps) => {
   const { setOpen } = useDialog()
 
   const { value, upsert } = useClashSystemSetting('web_ui_list')
+
+  const defaultUrl = index === undefined ? '' : (value?.[index] ?? '')
 
   const labels = useUrlLabels()
 
@@ -137,25 +155,23 @@ const EditItemForm = ({
   const urlValue = form.watch('url')
 
   const handleSubmit = useLockFn(
-    form.handleSubmit(
-      async (data) => {
-        try {
-          await upsert([...(value || []), data.url])
-          setOpen(false)
-        } catch (error) {
-          message(formatError(error), {
-            kind: 'error',
-            error,
-          })
-        }
-      },
-      (error) => {
+    form.handleSubmit(async (data) => {
+      const list = value ?? []
+
+      try {
+        await upsert(
+          index === undefined
+            ? [...list, data.url]
+            : list.with(index, data.url),
+        )
+        setOpen(false)
+      } catch (error) {
         message(formatError(error), {
           kind: 'error',
           error,
         })
-      },
-    ),
+      }
+    }),
   )
 
   return (
@@ -168,7 +184,11 @@ const EditItemForm = ({
         surfaceClassName="w-96 max-w-[calc(100vw-2rem)]"
       >
         <DialogHeader>
-          <DialogTitle>{m.settings_web_ui_add_button()}</DialogTitle>
+          <DialogTitle>
+            {index === undefined
+              ? m.settings_web_ui_add_button()
+              : m.settings_web_ui_edit_title()}
+          </DialogTitle>
         </DialogHeader>
 
         <DialogBody>
@@ -190,7 +210,10 @@ const EditItemForm = ({
                   />
 
                   {form.formState.errors.url && (
-                    <SettingsCardAnimatedItem className="text-error">
+                    <SettingsCardAnimatedItem
+                      className="text-error"
+                      role="alert"
+                    >
                       {form.formState.errors.url.message}
                     </SettingsCardAnimatedItem>
                   )}
@@ -230,7 +253,7 @@ const EditItemForm = ({
             loading={form.formState.isSubmitting}
             disabled={form.formState.isSubmitting}
           >
-            {m.common_submit()}
+            {m.common_save()}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -238,7 +261,7 @@ const EditItemForm = ({
   )
 }
 
-const WebUIItem = ({ url }: { url: string }) => {
+const WebUIItem = ({ url, index }: { url: string; index: number }) => {
   const formattedUrl = useFormattedUrl(url)
 
   const handleOpen = useLockFn(() => openExternal(formattedUrl))
@@ -263,7 +286,7 @@ const WebUIItem = ({ url }: { url: string }) => {
           <OpenInNewRounded className="size-5" />
         </Button>
 
-        <EditItemButton defaultUrl={url}>
+        <EditItemButton index={index}>
           <Button icon>
             <EditSquareRounded className="size-5" />
           </Button>
@@ -288,7 +311,7 @@ export default function WebUI() {
         emptyMessage={m.settings_web_ui_empty_item()}
       >
         {value?.map((item, index) => (
-          <WebUIItem key={index} url={item} />
+          <WebUIItem key={index} index={index} url={item} />
         ))}
       </SettingsListContent>
 

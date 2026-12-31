@@ -117,6 +117,12 @@ impl WindowManager {
         }
     }
 
+    /// Sets whether the page of `label` asks before the user closes it. The
+    /// app's own closes, [`Self::close`] and the exit, do not ask.
+    pub fn set_close_guard(&self, label: &str, guarded: bool) {
+        self.table.lock().set_close_guard(label, guarded);
+    }
+
     /// Whether the window is wanted: opened and not closed since.
     pub fn is_wanted(&self, label: &str) -> bool {
         self.table.lock().wanted(label)
@@ -438,8 +444,8 @@ impl WindowManager {
     }
 
     /// Follows the window's events: the kind reacts first, a close request
-    /// from the user is a close like any other, and destruction removes the
-    /// window from the table.
+    /// from the user is a close like any other unless the page guards it, and
+    /// destruction removes the window from the table.
     fn watch<K: AppWindow>(&self, kind: &K, label: &str, win: &WebviewWindow) {
         let kind = kind.clone();
         let window = win.clone();
@@ -453,7 +459,14 @@ impl WindowManager {
                     // for it is decided when the table is applied.
                     if let Some(windows) = handle.try_state::<WindowManager>() {
                         api.prevent_close();
-                        windows.close(&event_label);
+                        let held = windows.table.lock().take_close_guard(&event_label);
+                        if held {
+                            // Tauri tells the page, which asks: bring the
+                            // window where the question can be seen.
+                            windows.queue_apply(&event_label);
+                        } else {
+                            windows.close(&event_label);
+                        }
                     }
                 }
                 // Minimizing and restoring resize the window, whoever does it:

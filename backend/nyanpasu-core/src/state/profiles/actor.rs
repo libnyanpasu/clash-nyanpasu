@@ -111,6 +111,7 @@ pub struct ProfilesActorState {
     pending_refresh: HashMap<ProfileId, PendingRefresh>,
     next_refresh_token: u64,
     pending_imports: HashMap<ImportOperationToken, PendingImport>,
+    pending_link_changes: HashMap<ImportOperationToken, PendingLinkChange>,
     next_import_token: u64,
     gate: ProducerGate,
     jobs: ProfileJobs,
@@ -148,6 +149,17 @@ struct PendingRefresh {
     token: RefreshAttemptToken,
     origin: RefreshOrigin,
     reply: Option<RpcReplyPort<Result<CommitReport, ProfilesError>>>,
+    task: JoinHandle<()>,
+}
+
+/// A changed subscription link whose download must succeed before the
+/// definition is replaced. Never durable.
+struct PendingLinkChange {
+    uid: ProfileId,
+    definition: ProfileDefinition,
+    /// [`ProfilesActor::edit_fingerprint`] of the definition being replaced.
+    base_fingerprint: String,
+    reply: RpcReplyPort<Result<CommitReport, ProfilesError>>,
     task: JoinHandle<()>,
 }
 
@@ -360,6 +372,10 @@ pub enum ProfilesActorMessage {
         token: ImportOperationToken,
         outcome: RefreshOutcome,
     },
+    CommitLinkChange {
+        token: ImportOperationToken,
+        outcome: RefreshOutcome,
+    },
     ExternalFileChanged {
         uid: ProfileId,
     },
@@ -421,6 +437,7 @@ impl ProfilesActorMessage {
             }
             Self::CommitRefreshed { .. }
             | Self::CommitImported { .. }
+            | Self::CommitLinkChange { .. }
             | Self::ExternalFileChanged { .. }
             | Self::ReconcileMaterializations
             | Self::StartProducers => {}
@@ -1124,6 +1141,167 @@ impl ProfilesActor {
             Ok(report) => RefreshConclusion::Committed(report),
             Err(error) => RefreshConclusion::Rejected(error),
         }
+    }
+
+    /// Whether `definition` points an existing subscription at another link.
+    fn changes_link(
+        state: &ProfilesActorState,
+        uid: &ProfileId,
+        definition: &ProfileDefinition,
+    ) -> bool {
+        let snapshot = state.manager.snapshot_handle().load();
+        let previous = snapshot
+            .state
+            .items
+            .get(uid)
+            .and_then(|item| item.definition.source());
+        matches!(
+            (previous, definition.source()),
+            (
+                Some(ProfileSource::Remote { url: previous, .. }),
+                Some(ProfileSource::Remote { url: next, .. }),
+            ) if previous != next
+        )
+    }
+
+    /// The fingerprint of what a user edits. A refresh of the old link that
+    /// finishes meanwhile changes only the download's own fields.
+    fn edit_fingerprint(
+        uid: &ProfileId,
+        definition: &ProfileDefinition,
+    ) -> Result<String, ProfilesError> {
+        let mut definition = definition.clone();
+        if let Some(source) = definition.source_mut() {
+            source.materialized_mut().updated_at = None;
+            if let ProfileSource::Remote { subscription, .. } = source {
+                *subscription = SubscriptionInfo::default();
+            }
+        }
+        Self::fingerprint(uid, &definition)
+    }
+
+    /// Downloads the new link first; the saved link and file stay until it
+    /// succeeds.
+    fn start_link_change(
+        myself: &ActorRef<ProfilesActorMessage>,
+        state: &mut ProfilesActorState,
+        uid: ProfileId,
+        definition: ProfileDefinition,
+        reply: RpcReplyPort<Result<CommitReport, ProfilesError>>,
+    ) {
+        let current = Self::current_state(state);
+        let base_fingerprint = match current
+            .items
+            .get(&uid)
+            .ok_or_else(|| ProfileNotFoundSnafu { uid: uid.clone() }.build())
+            .and_then(|item| Self::edit_fingerprint(&uid, &item.definition))
+        {
+            Ok(fingerprint) => fingerprint,
+            Err(error) => {
+                let _ = reply.send(Err(error));
+                return;
+            }
+        };
+        let Some(ProfileSource::Remote { url, option, .. }) = definition.source() else {
+            let _ = reply.send(NotARemoteProfileSnafu { uid }.fail());
+            return;
+        };
+        let token = ImportOperationToken(state.next_import_token);
+        state.next_import_token = state.next_import_token.wrapping_add(1).max(1);
+        let actor = myself.clone();
+        let task = Self::spawn_download(
+            Arc::clone(&state.fetcher),
+            url.clone(),
+            option.clone(),
+            definition.clone(),
+            None,
+            move |outcome| {
+                let _ = actor.cast(ProfilesActorMessage::CommitLinkChange { token, outcome });
+            },
+        );
+        state.pending_link_changes.insert(
+            token,
+            PendingLinkChange {
+                uid,
+                definition,
+                base_fingerprint,
+                reply,
+                task,
+            },
+        );
+    }
+
+    /// Commits the new link with what it downloaded, unless the profile was
+    /// edited meanwhile.
+    async fn conclude_link_change(
+        myself: &ActorRef<ProfilesActorMessage>,
+        state: &mut ProfilesActorState,
+        uid: &ProfileId,
+        mut definition: ProfileDefinition,
+        base_fingerprint: String,
+        outcome: RefreshOutcome,
+    ) -> Result<CommitReport, ProfilesError> {
+        let versioned = state.manager.snapshot_handle().load();
+        let expected_version = versioned.version;
+        let before = versioned.state.clone();
+        drop(versioned);
+        let Some(current) = before.items.get(uid) else {
+            return ProfileDeletedDuringRefreshSnafu { uid: uid.clone() }.fail();
+        };
+        ensure!(
+            Self::edit_fingerprint(uid, &current.definition)? == base_fingerprint,
+            ProfileChangedDuringRefreshSnafu { uid: uid.clone() }
+        );
+        let (subscription, content, filename) = match outcome {
+            RefreshOutcome::Failed { error } => return Err(error),
+            RefreshOutcome::Succeeded {
+                subscription,
+                suggested_update_interval_minutes: _,
+                content,
+                filename,
+            } => (subscription, content, filename),
+        };
+        let ext = Self::canonical_extension(&definition);
+        let canonical = ManagedProfilePath::new(format!("{uid}.{ext}"))
+            .expect("uid-derived path is always a valid managed path");
+        let cleanup_path = current
+            .definition
+            .source()
+            .map(|source| source.materialized().file.clone())
+            .filter(|old| *old != canonical);
+        if let Some(source) = definition.source_mut() {
+            let materialized = source.materialized_mut();
+            materialized.file = canonical.clone();
+            materialized.updated_at = Some(jiff::Timestamp::now());
+            if let ProfileSource::Remote {
+                subscription: slot, ..
+            } = source
+            {
+                *slot = subscription;
+            }
+        }
+        let mut next = before.clone();
+        let item = next
+            .items
+            .get_mut(uid)
+            .expect("fenced profile remains in the candidate snapshot");
+        if let Some(name) = synced_name(item.metadata.custom_name, &filename) {
+            item.metadata.name = name;
+        }
+        item.set_definition(definition);
+        Self::commit_with_resources(
+            myself,
+            state,
+            expected_version,
+            &before,
+            next,
+            AffectsRule::Touched(uid.clone()),
+            Some(FileResource::content(canonical, content)),
+            cleanup_path,
+            None,
+            None,
+        )
+        .await
     }
 
     async fn run_state_write<F>(
@@ -2429,6 +2607,7 @@ impl Actor for ProfilesActor {
             pending_refresh: HashMap::new(),
             next_refresh_token: 1,
             pending_imports: HashMap::new(),
+            pending_link_changes: HashMap::new(),
             next_import_token: 1,
             gate: ProducerGate::Held,
             jobs: args.jobs,
@@ -2457,6 +2636,7 @@ impl Actor for ProfilesActor {
                 | ProfilesActorMessage::StartProducers
                 | ProfilesActorMessage::CommitRefreshed { .. }
                 | ProfilesActorMessage::CommitImported { .. }
+                | ProfilesActorMessage::CommitLinkChange { .. }
         ) && let Err(error) = state.content_lock.ensure_available().await
         {
             message.refuse(Self::recovery_required(error));
@@ -3302,6 +3482,37 @@ impl Actor for ProfilesActor {
                 uid,
                 definition,
                 reply,
+            } if Self::changes_link(state, &uid, &definition) => {
+                Self::start_link_change(&myself, state, uid, definition, reply);
+            }
+            ProfilesActorMessage::CommitLinkChange { token, outcome } => {
+                let Some(pending) = state.pending_link_changes.remove(&token) else {
+                    return Ok(());
+                };
+                let result = Self::conclude_link_change(
+                    &myself,
+                    state,
+                    &pending.uid,
+                    pending.definition,
+                    pending.base_fingerprint,
+                    outcome,
+                )
+                .await;
+                // A failure says nothing about the profile, which kept its link.
+                if let Ok(report) = &result {
+                    Self::record_source(
+                        state,
+                        &pending.uid,
+                        SourceOrigin::ManualRefresh,
+                        committed_receipt(report),
+                    );
+                }
+                let _ = pending.reply.send(result);
+            }
+            ProfilesActorMessage::ReplaceDefinition {
+                uid,
+                definition,
+                reply,
             } => {
                 let versioned = state.manager.snapshot_handle().load();
                 let expected_version = versioned.version;
@@ -3349,9 +3560,10 @@ impl Actor for ProfilesActor {
                             (definition.source().is_none() || old_path != canonical)
                                 .then_some(old_path)
                         });
-                        // A changed remote definition receives a durable empty
-                        // placeholder instead of retaining stale bytes. Its next
-                        // refresh replaces it through the file-first protocol.
+                        // A definition that becomes remote receives a durable
+                        // empty placeholder instead of retaining stale bytes. Its
+                        // next refresh replaces it through the file-first
+                        // protocol. A changed link is downloaded first instead.
                         let resource = if same_slot {
                             Ok(None)
                         } else {
@@ -3436,6 +3648,10 @@ impl Actor for ProfilesActor {
             downloads.push((pending.task, pending.reply));
         }
         for (_, pending) in state.pending_imports.drain() {
+            pending.task.abort();
+            downloads.push((pending.task, Some(pending.reply)));
+        }
+        for (_, pending) in state.pending_link_changes.drain() {
             pending.task.abort();
             downloads.push((pending.task, Some(pending.reply)));
         }

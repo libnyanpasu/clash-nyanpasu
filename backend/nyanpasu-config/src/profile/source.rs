@@ -7,6 +7,7 @@ use struct_patch::Patch;
 use url::Url;
 
 use super::*;
+use crate::machine::{MachineBound, SplitLocal};
 
 /// Who is responsible for maintaining the locally readable file.
 ///
@@ -48,6 +49,48 @@ impl ProfileSource {
         }
     }
 
+    /// Reserved even when the external file cannot be opened here.
+    #[must_use]
+    pub fn reserved_file(&self) -> &ManagedProfilePath {
+        &self.materialized().file
+    }
+
+    /// Only application-managed local files have content in the vault.
+    #[must_use]
+    pub fn portable_file(&self) -> Option<&ManagedProfilePath> {
+        match self {
+            Self::Local {
+                binding: LocalBinding::Managed { materialized },
+            } => Some(&materialized.file),
+            _ => None,
+        }
+    }
+
+    /// The authorization payload is absent on foreign or unlinked installations.
+    #[must_use]
+    pub fn inactive(&self) -> bool {
+        matches!(self, Self::Local { binding: LocalBinding::External { bound, .. } } if bound.value.local.is_none())
+    }
+
+    /// A normalized, locally authorized external source.
+    #[must_use]
+    pub fn external(&self) -> Option<(&ExternalProfilePath, ExternalMode)> {
+        let Self::Local {
+            binding: LocalBinding::External { bound, .. },
+        } = self
+        else {
+            return None;
+        };
+        Some((bound.value.local.as_ref()?, bound.value.portable.mode))
+    }
+
+    /// The uid is checked by the caller. A moved slot or URL invalidates cached bytes.
+    #[must_use]
+    pub fn continues_remote(&self, previous: Option<&Self>) -> bool {
+        matches!((self, previous), (Self::Remote {url, ..}, Some(Self::Remote {url: old, ..}))
+            if url == old && previous.is_some_and(|source| source.reserved_file() == self.reserved_file()))
+    }
+
     pub fn is_remote(&self) -> bool {
         matches!(self, Self::Remote { .. })
     }
@@ -64,9 +107,32 @@ pub enum LocalBinding {
     External {
         #[serde(flatten)]
         materialized: MaterializedFile,
-        target: ExternalProfilePath,
-        mode: ExternalMode,
+        #[serde(flatten)]
+        bound: ExternalBinding,
     },
+}
+
+/// Safe metadata for a machine-bound external file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExternalSpec {
+    pub mode: ExternalMode,
+}
+
+/// Local files carry their target only on an authorized installation.
+pub type ExternalBinding = MachineBound<SplitLocal<ExternalSpec, ExternalProfilePath>>;
+
+impl ExternalBinding {
+    /// A request created locally. The owner assigns the installation id at admission.
+    #[must_use]
+    pub fn new(target: ExternalProfilePath, mode: ExternalMode) -> Self {
+        Self {
+            machine_id: None,
+            value: SplitLocal {
+                portable: ExternalSpec { mode },
+                local: Some(target),
+            },
+        }
+    }
 }
 
 impl LocalBinding {
@@ -272,7 +338,10 @@ mod specta_wire {
             #[serde(default, skip_serializing_if = "Option::is_none")]
             #[specta(type = Option<i64>)]
             updated_at: Option<jiff::Timestamp>,
-            target: crate::profile::ExternalProfilePath,
+            #[specta(optional)]
+            machine_id: Option<crate::machine::MachineId>,
+            #[specta(optional)]
+            target: Option<crate::profile::ExternalProfilePath>,
             mode: crate::profile::ExternalMode,
         },
     }

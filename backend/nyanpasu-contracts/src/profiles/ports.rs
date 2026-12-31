@@ -26,12 +26,12 @@ pub trait ProfileFsPort: Send + Sync + 'static {
     /// symlink (clean-design §9 last paragraph).
     fn ensure_not_symlink(&self, path: &ManagedProfilePath) -> Result<(), ProfileFileError>;
     /// Create or repair `path -> target` (External Symlink binding, clean-design §10.1).
-    #[allow(dead_code)]
+    /// Returns true only when the link was created or replaced.
     fn ensure_symlink(
         &self,
         path: &ManagedProfilePath,
         target: &ExternalProfilePath,
-    ) -> Result<(), ProfileFileError>;
+    ) -> Result<bool, ProfileFileError>;
 }
 
 /// Downloaded profile text and the subscription metadata advertised by its server.

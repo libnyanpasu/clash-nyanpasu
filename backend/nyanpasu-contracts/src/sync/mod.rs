@@ -5,6 +5,8 @@
 //! backend or a test fake is cheap, and free of the features providers
 //! disagree on (etags, rename, copy, conditional overwrite).
 
+mod machine;
+pub use machine::MachineIdentity;
 mod ports;
 mod provider;
 mod secrets;

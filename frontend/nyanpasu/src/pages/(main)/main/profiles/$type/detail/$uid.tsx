@@ -22,6 +22,7 @@ import { ScriptOptionsDetailSection } from '../../_modules/script-options-dialog
 import { ScriptStorageDetailSection } from '../../_modules/script-storage-dialog'
 import {
   compositionOf,
+  hasMaterializedFile,
   isChainProfile,
   isJavaScriptProfile,
   isProxyProfile,
@@ -232,9 +233,10 @@ function RouteComponent() {
                   />
                 )}
 
-                {isJavaScriptProfile(currentProfile) && (
-                  <ScriptOptionsDetailSection profile={currentProfile} />
-                )}
+                {isJavaScriptProfile(currentProfile) &&
+                  hasMaterializedFile(currentProfile) && (
+                    <ScriptOptionsDetailSection profile={currentProfile} />
+                  )}
 
                 {isScriptTransformProfile(currentProfile) && (
                   <ScriptStorageDetailSection
@@ -254,7 +256,10 @@ function RouteComponent() {
                   onOpen={openPanelOf}
                 />
 
-                <FileSection profile={currentProfile} />
+                <FileSection
+                  profile={currentProfile}
+                  revision={query.data?.revision ?? 0}
+                />
 
                 <DeleteSection
                   profile={currentProfile}

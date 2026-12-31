@@ -42,6 +42,23 @@ impl ManagedProfilePath {
         Ok(Self(value))
     }
 
+    /// A reservation must remain unique on case-insensitive hosts, even before sync.
+    #[must_use]
+    pub fn slot_key(&self) -> String {
+        let normalized = self.0.replace('\\', "/");
+        nyanpasu_paths::LogicalPath::parse(&normalized).map_or_else(
+            |_| {
+                normalized
+                    .split('/')
+                    .filter(|part| !part.is_empty() && *part != ".")
+                    .map(|part| part.trim_end_matches([' ', '.']).to_lowercase())
+                    .collect::<Vec<_>>()
+                    .join("/")
+            },
+            |path| path.case_folded(),
+        )
+    }
+
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -111,6 +128,14 @@ impl<'de> Deserialize<'de> for ExternalProfilePath {
         D: Deserializer<'de>,
     {
         let value = String::deserialize(deserializer)?;
+        // A cloned catalog may come from a Windows host.
+        // Parsing its original spelling conveys no authority to open it.
+        if !cfg!(windows)
+            && (matches!(value.as_bytes(), [drive, b':', b'/' | b'\\', ..] if drive.is_ascii_alphabetic())
+                || value.starts_with(r"\\"))
+        {
+            return Ok(Self(value));
+        }
         Self::new(value).map_err(D::Error::custom)
     }
 }

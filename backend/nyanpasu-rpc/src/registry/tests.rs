@@ -797,9 +797,9 @@ items:
         binding:
           type: external
           file: external.yaml
-          target: /home/alice/external-path-sentinel/config.yaml
+          target: '/home/alice/external-path-sentinel/config.yaml'
           mode: symlink
-"#,
+"#.replace("/home/alice", directory.path().to_str().unwrap()),
     )
     .unwrap();
     let paths = args.paths.clone();
@@ -838,7 +838,7 @@ items:
         );
         assert_eq!(
             listing["items"][1]["config"]["source"]["binding"],
-            json!({"type": "external", "mode": "symlink"})
+            json!({"type": "external", "mode": "symlink", "machine_id": "m_testinstallation", "inactive":false})
         );
 
         // The full read is a separate, unchanged contract.

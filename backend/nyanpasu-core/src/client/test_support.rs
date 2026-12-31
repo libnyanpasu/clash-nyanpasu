@@ -1078,6 +1078,14 @@ impl nyanpasu_contracts::rule_providers::RuleProviderFilePort for UnconfiguredRu
     }
 }
 
+pub(crate) fn test_machine() -> Arc<nyanpasu_contracts::sync::MachineIdentity> {
+    Arc::new(nyanpasu_contracts::sync::MachineIdentity::new(
+        nyanpasu_config::machine::MachineId::try_from("m_testinstallation".to_owned()).unwrap(),
+        None,
+        [0; 32].into(),
+    ))
+}
+
 pub fn test_adapters(
     profile_files: Arc<super::host_adapters::ProfileFileFactory>,
     runtime_build: Arc<dyn super::reconciler::ports::RuntimeBuildPort>,
@@ -1099,6 +1107,7 @@ pub fn test_adapters(
             source
         }),
         outbound_policy: nyanpasu_contracts::net::OutboundPolicy::Unrestricted,
+        machine: test_machine(),
         allow_external_profiles: true,
         runtime_build,
         profile_files,

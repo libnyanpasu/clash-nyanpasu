@@ -275,7 +275,7 @@ test('restoring a snapshot asks first and says what it replaces', async ({
         items: ['app/profiles', 'profiles/a.yaml', 'profiles/b.yaml'],
       },
     ],
-    restore_sync_snapshot: () => null,
+    restore_sync_snapshot: () => ({ restored: 3 }),
   })
 
   await view.getByRole('button', { name: m.settings_sync_restore() }).click()
@@ -285,6 +285,10 @@ test('restoring a snapshot asks first and says what it replaces', async ({
     .element(dialog.getByText(m.settings_sync_restore_profiles()))
     .toBeVisible()
   await expect.element(dialog.getByText('a.yaml, b.yaml')).toBeVisible()
+  await expect
+    .element(dialog.getByRole('button', { name: m.common_cancel() }))
+    .toHaveFocus()
+  expect(dialog.getByRole('checkbox').query()).toBeNull()
   expect(dialog.getByText(m.settings_sync_restore_icons()).query()).toBeNull()
 
   await dialog.getByRole('button', { name: m.common_cancel() }).click()

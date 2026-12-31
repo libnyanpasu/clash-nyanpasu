@@ -1815,6 +1815,21 @@ export function createQueryBindings(rpc: RpcClient) {
           patch: Parameters<typeof commands.patchRemoteProfileOptions>[1]
         }) => commands.patchRemoteProfileOptions(input.uid, input.patch),
       }),
+    takeOverProfile: () =>
+      mutationOptions({
+        mutationKey: ['takeOverProfile'],
+        mutationFn: (input: {
+          review: Parameters<typeof commands.takeOverProfile>[0]
+          target: Parameters<typeof commands.takeOverProfile>[1]
+        }) => commands.takeOverProfile(input.review, input.target),
+      }),
+    detachProfile: () =>
+      mutationOptions({
+        mutationKey: ['detachProfile'],
+        mutationFn: (input: {
+          review: Parameters<typeof commands.detachProfile>[0]
+        }) => commands.detachProfile(input.review),
+      }),
     replaceProfileDefinition: () =>
       mutationOptions({
         mutationKey: ['replaceProfileDefinition'],
@@ -2330,6 +2345,8 @@ export function createQueryBindings(rpc: RpcClient) {
     setProfileValidFields: () => ['setProfileValidFields'],
     patchProfileMetadata: () => ['patchProfileMetadata'],
     patchRemoteProfileOptions: () => ['patchRemoteProfileOptions'],
+    takeOverProfile: () => ['takeOverProfile'],
+    detachProfile: () => ['detachProfile'],
     replaceProfileDefinition: () => ['replaceProfileDefinition'],
     viewProfile: () => ['viewProfile'],
     openProfile: () => ['openProfile'],

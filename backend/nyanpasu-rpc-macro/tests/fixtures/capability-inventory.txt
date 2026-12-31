@@ -49,6 +49,7 @@ create_remote_access_token | desktop,local | - | - | mutation | remote:write
 delete_config_backup | desktop | - | - | mutation | settings:write
 delete_profile | desktop,http,local | - | elevation,os_integration,presentation | mutation | profile:write
 delete_script_storage_item | desktop,http | - | - | mutation | profile:write
+detach_profile | desktop | - | elevation,os_integration,presentation | mutation | profile:write
 disable_sync | desktop | - | - | mutation | settings:write
 discard_app_update_package | desktop | app_update | - | mutation | system:write
 dismiss_notice | desktop | - | - | mutation | system:write
@@ -266,6 +267,7 @@ stop_core | desktop,local | - | - | mutation | system:write
 stop_service | desktop | elevation | presentation | mutation | system:write
 subscribe_clash_connection_details | desktop | caller_webview | - | mutation | traffic:read
 sync_now | desktop | - | - | mutation | settings:write
+take_over_profile | desktop | - | elevation,os_integration,presentation | mutation | profile:write
 take_pending_deep_links | desktop | deep_link | - | mutation | system:write
 test_stun_server | desktop | - | - | mutation | settings:write
 test_sync_connection | desktop | - | - | mutation | settings:write

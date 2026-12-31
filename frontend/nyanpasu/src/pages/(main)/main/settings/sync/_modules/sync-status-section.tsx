@@ -241,6 +241,14 @@ export default function SyncStatusSection() {
               {m.settings_sync_blocked({
                 items: status.blocked_items.map(({ item }) => item).join(', '),
               })}
+              {status.blocked_items.some(
+                ({ item, reason }) =>
+                  item === 'app/profiles' &&
+                  reason.kind === 'runtime_refused' &&
+                  reason.reason.includes(
+                    'switch profiles before changing the active external binding',
+                  ),
+              ) && <p>{m.settings_sync_switch_profile()}</p>}
             </Alert>
           )}
 

@@ -4,7 +4,6 @@ use nyanpasu_contracts::BoxedCause;
 use nyanpasu_paths::PathResolver;
 
 use std::{
-    collections::HashSet,
     io::Write,
     path::{Path, PathBuf},
 };
@@ -61,6 +60,10 @@ impl ProfileFileService {
     }
 
     fn resolve(&self, path: &ManagedProfilePath) -> Result<PathBuf> {
+        self.resolve_managed(path, false)
+    }
+
+    fn resolve_managed(&self, path: &ManagedProfilePath, cleanup: bool) -> Result<PathBuf> {
         ensure!(
             !path.as_path().components().any(|component| {
                 materialization::is_materialization_root_name(component.as_os_str())
@@ -73,11 +76,13 @@ impl ProfileFileService {
             .app_profiles_dir()
             .as_std_path()
             .join(path.as_path());
-        self.validate_existing_parent_chain(&full)?;
+        self.validate_existing_parent_chain(&full, cleanup)?;
         Ok(full)
     }
 
-    fn validate_existing_parent_chain(&self, full: &Path) -> Result<()> {
+    fn validate_existing_parent_chain(&self, full: &Path, cleanup: bool) -> Result<()> {
+        #[cfg(not(windows))]
+        let _ = cleanup;
         let root = self.paths.app_profiles_dir().into_std_path_buf();
         let relative = full
             .strip_prefix(&root)
@@ -140,9 +145,19 @@ impl ProfileFileService {
         #[cfg(windows)]
         if let Some(private_root) = &canonical_private_root {
             match std::fs::symlink_metadata(full) {
-                Ok(_) => {
-                    let canonical_full = canonicalize_for_compare(full)
-                        .context(CanonicalizePathSnafu { path: full })?;
+                Ok(metadata) => {
+                    let canonical_full = match canonicalize_for_compare(full) {
+                        // Cleanup hashes the link text and unlinks the leaf itself.
+                        // A disconnected target has no canonical path to compare.
+                        Err(error)
+                            if cleanup
+                                && metadata.file_type().is_symlink()
+                                && error.kind() == std::io::ErrorKind::NotFound =>
+                        {
+                            return Ok(());
+                        }
+                        result => result.context(CanonicalizePathSnafu { path: full })?,
+                    };
                     ensure!(
                         !canonical_full.starts_with(private_root),
                         ReservedPathSnafu { path: full }
@@ -1293,18 +1308,6 @@ impl ProfileFileService {
         Ok(operation_ids)
     }
 
-    fn active_managed_paths(profiles: &Profiles) -> HashSet<ManagedProfilePath> {
-        profiles
-            .items
-            .values()
-            .filter_map(|item| {
-                item.definition
-                    .source()
-                    .map(|source| source.materialized().file.clone())
-            })
-            .collect()
-    }
-
     fn locate_cleanup(
         root: &Path,
         operation_id: &str,
@@ -1557,13 +1560,13 @@ impl ProfileFsPort for ProfileFileService {
         &self,
         path: &ManagedProfilePath,
         target: &ExternalProfilePath,
-    ) -> Result<()> {
+    ) -> Result<bool> {
         let full = self.resolve(path)?;
         self.ensure_managed_parent(&full)?;
         match std::fs::symlink_metadata(&full) {
             Ok(meta) if meta.file_type().is_symlink() => {
                 if symlink_points_to(&full, target.as_path())? {
-                    return Ok(());
+                    return Ok(false);
                 }
                 std::fs::remove_file(&full).context(RemoveFileSnafu { path: &full })?;
             }
@@ -1574,7 +1577,8 @@ impl ProfileFsPort for ProfileFileService {
         create_file_symlink(target.as_path(), &full).context(CreateSymlinkSnafu {
             link: &full,
             target,
-        })
+        })?;
+        Ok(true)
     }
 }
 
@@ -1710,7 +1714,7 @@ impl ProfileMaterializationPort for ProfileFileService {
         expected_revision: u64,
     ) -> Result<PreparedCleanup> {
         let root = self.ensure_materialization_layout()?;
-        let target = self.resolve(path)?;
+        let target = self.resolve_managed(path, true)?;
         let operation_id = Self::allocate_operation_id(&root)?;
         let journal = MaterializationJournal {
             managed_path: path.clone(),
@@ -1770,13 +1774,13 @@ impl ProfileMaterializationPort for ProfileFileService {
             self.activate_cleanup(cleanup)?;
         }
 
-        let active_paths = Self::active_managed_paths(profiles);
-        if active_paths.contains(&journal.managed_path) {
+        let active_paths = profiles.active_materialized_slots();
+        if active_paths.contains(&journal.managed_path.slot_key()) {
             Self::remove_cleanup_journal(&root, operation_id)?;
             return Ok(CleanupOutcome::FencedActivePath);
         }
 
-        let target = self.resolve(&journal.managed_path)?;
+        let target = self.resolve_managed(&journal.managed_path, true)?;
         let current_hash = Self::path_hash(&target)?;
         if current_hash == ABSENT_HASH {
             Self::remove_cleanup_tombstone(&root, operation_id)?;
@@ -1797,7 +1801,7 @@ impl ProfileMaterializationPort for ProfileFileService {
     fn reconcile(&self, profiles: &Profiles) -> Result<MaterializationReconcileReport> {
         let root = self.ensure_materialization_layout()?;
         let revision = profiles.revision();
-        let active_paths = Self::active_managed_paths(profiles);
+        let active_paths = profiles.active_materialized_slots();
         let mut report = MaterializationReconcileReport::default();
         if let Err(error) = Self::sweep_unreferenced_artifacts(&root) {
             report.degradations.push(Self::degradation(
@@ -1839,7 +1843,7 @@ impl ProfileMaterializationPort for ProfileFileService {
                         return Ok((0, 0, 0, 0));
                     }
                     let target = self.resolve(&journal.managed_path)?;
-                    let active = active_paths.contains(&journal.managed_path);
+                    let active = active_paths.contains(&journal.managed_path.slot_key());
                     let target_matches = Self::path_hash(&target)? == journal.hash;
 
                     if actual_location == JournalLocation::StateCompensating
@@ -1970,7 +1974,7 @@ impl ProfileMaterializationPort for ProfileFileService {
                 else {
                     return Ok(());
                 };
-                if active_paths.contains(&journal.managed_path) {
+                if active_paths.contains(&journal.managed_path.slot_key()) {
                     code = ProfileDegradationCode::CleanupCancellationDeferred;
                     self.cancel_cleanup(&cleanup)
                 } else {
@@ -2130,6 +2134,13 @@ mod tests {
             ),
             "{err:?}"
         );
+        assert!(matches!(
+            service.prepare_cleanup(&managed("nested/x.yaml"), 1),
+            Err(ProfileFileError::UnexpectedNode {
+                expected: ExpectedNode::RealDirectory,
+                ..
+            })
+        ));
         assert!(!outside.join("x.yaml").exists());
     }
 
@@ -2703,6 +2714,35 @@ mod tests {
     }
 
     #[test]
+    fn cleanup_recovery_fences_case_equivalent_live_slots_even_with_identical_bytes() {
+        let (_temp, service) = service();
+        let old = managed("Work.yaml");
+        let current = managed("work.yaml");
+        let active = profiles_with_path(&current);
+        service.write_atomic(&old, "keep: true\n").unwrap();
+        let pending = service.prepare_cleanup(&old, 2).unwrap();
+        let ready = service.prepare_cleanup(&old, 2).unwrap();
+        service.activate_cleanup(&ready).unwrap();
+        service.write_atomic(&current, "keep: true\n").unwrap();
+        let service = ProfileFileService::new(service.paths);
+        let report = service.reconcile(&active).unwrap();
+        assert_eq!(report.cleanups_completed, 0);
+        assert!(report.degradations.is_empty());
+        for job in [pending, ready] {
+            assert_eq!(
+                service.retry_cleanup(&job, &active).unwrap(),
+                CleanupOutcome::AlreadyAbsent
+            );
+        }
+        let stale = service.prepare_cleanup(&old, 2).unwrap();
+        assert_eq!(
+            service.retry_cleanup(&stale, &active).unwrap(),
+            CleanupOutcome::FencedActivePath
+        );
+        assert_eq!(service.read(&current).unwrap(), "keep: true\n");
+    }
+
+    #[test]
     fn reconcile_cancels_reactivated_pending_cleanup_and_fences_ready_hash_reuse() {
         let (_temp, service) = service();
         let root = service.materialization_root();
@@ -3007,7 +3047,23 @@ mod tests {
             CleanupOutcome::Removed
         );
         assert!(std::fs::symlink_metadata(service.resolve(&path).unwrap()).is_err());
-        assert_eq!(std::fs::read_to_string(outside).unwrap(), "keep: true\n");
+        assert_eq!(std::fs::read_to_string(&outside).unwrap(), "keep: true\n");
+
+        // A disconnected target must not prevent preparing or replaying cleanup.
+        service.ensure_symlink(&path, &target).unwrap();
+        std::fs::remove_file(&outside).unwrap();
+        let cleanup = service.prepare_cleanup(&path, 2).unwrap();
+        service.activate_cleanup(&cleanup).unwrap();
+        let report = service.reconcile(&Profiles::default()).unwrap();
+        assert_eq!(report.cleanups_completed, 1);
+        assert!(report.degradations.is_empty());
+        assert_eq!(
+            std::fs::symlink_metadata(service.resolve(&path).unwrap())
+                .unwrap_err()
+                .kind(),
+            std::io::ErrorKind::NotFound
+        );
+        assert!(!outside.exists());
     }
 
     #[test]
@@ -3071,9 +3127,12 @@ mod tests {
             ".profile-materialization-v1.",
             ".Profile-Materialization-V1 ",
         ] {
-            let error = service
-                .resolve(&managed(&format!("{name}/blocked.yaml")))
-                .unwrap_err();
+            let path = managed(&format!("{name}/blocked.yaml"));
+            assert!(matches!(
+                service.prepare_cleanup(&path, 1),
+                Err(ProfileFileError::ReservedPath { .. })
+            ));
+            let error = service.resolve(&path).unwrap_err();
             assert!(
                 matches!(error, ProfileFileError::ReservedPath { .. }),
                 "{error:?}"
@@ -3255,7 +3314,9 @@ mod tests {
             return;
         }
         assert_eq!(service.read(&link).unwrap(), "external: true\n");
-        service.ensure_symlink(&link, &target).unwrap();
+        assert!(!service.ensure_symlink(&link, &target).unwrap());
+        std::fs::remove_file(service.resolve(&link).unwrap()).unwrap();
+        assert!(service.ensure_symlink(&link, &target).unwrap());
 
         let occupied = managed("occupied.yaml");
         service.write_atomic(&occupied, "x: 1\n").unwrap();

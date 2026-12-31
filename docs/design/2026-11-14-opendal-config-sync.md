@@ -318,16 +318,18 @@ A test serializes the default value of each document and fails when a key has no
 
 **`profiles.yaml`** uses a typed projection because scope depends on the item:
 
-| Scope    | Content                                                                                                                                                                                                                             |
-| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Portable | `items` in order (`uid`, `name`, `desc`, `custom_name`, definition); `Remote` source keeps `file`, `url`, `option`; `Local` source is emitted as `Managed { file }`; `global_transforms`; `valid`; `folders`; `proxy_group_layouts` |
-| Device   | `revision`; `current`; every `updated_at`; `subscription`; `LocalBinding::External { target, mode }`                                                                                                                                |
+| Scope    | Content                                                                                                                                                                                                                                                                         |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Portable | `items` in order (`uid`, `name`, `desc`, `custom_name`, definition); `Remote` source keeps `file`, `url`, `option`; `Local` keeps the reserved file and binding kind, plus mode and owner ID for external links; `global_transforms`; `valid`; `folders`; `proxy_group_layouts` |
+| Device   | `revision`; `current`; every `updated_at`; `subscription`; `LocalBinding::External.target` and all linked file bytes                                                                                                                                                            |
 
 Notes on the choices that are not obvious:
 
 - `current` is device-bound: a selection made on a laptop must not reload the core on another running machine.
 - `core` is device-bound: the selected core may not be installed elsewhere.
-- An externally bound profile is portable as content. Other devices receive it as a managed file; the binding device keeps its binding. A remote change to that file is never written through the link on the binding device; conflict copies are deferred ([§7.3](#73-policies)).
+- Revision 3 represents an external source as `MachineBound<SplitLocal<ExternalSpec, ExternalProfilePath>>`. The projection drops the target and excludes both mirrors and symlinks from file enumeration. Upgrading cannot retract previously published versions.
+- The OS adapter persists a random installation ID in `local/machine.yaml` before the profile owner starts. A change between two available host fingerprints forks the identity and records the previous ID. Missing evidence alone keeps the ID. A byte-for-byte clone with identical OS identity is indistinguishable. Vaults retain independent random author IDs across upgrades. Forking rotates the snapshot key and the vault author ID. Commit metadata includes the installation ID so a linked profile can show the device name.
+- Only a live local grant or a matching entry in `local/machine-bindings.yaml` can reconnect a returning owner, profile ID, file slot and mode. Foreign entries reserve their filenames and preserve references. Runtime checks reject inactive scoped dependencies. A global transform stays in the portable list and is skipped on devices without a grant. The desktop commands `take_over_profile` and `detach_profile` check the reviewed revision, owner, slot, mode and target inside the profile owner. Only explicit conversion to a managed copy makes linked content portable.
 - `session-state.yaml` has no portable part.
 
 ### 3.3 Removing `cfg` from the schemas
@@ -683,13 +685,13 @@ A commit is the complete portable state at one generation. Items are few and sma
 
 `<data>/sync/state.redb`, opened by the composition root and owned by `SyncActor` through a `SyncStateStore` port:
 
-| Table            | Content                                                                                                                           |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `meta`           | `device_id` (random, created on first enable), `vault_id`, baseline `{generation, id, ancestors}`, `pending_commit`, last GC time |
-| `baseline_items` | logical path to the baseline item entry (hash, size, codec, revision or tombstone)                                                |
-| `baseline_docs`  | canonical bytes of each composite baseline document, needed as the base of a field merge                                          |
-| `journal`        | the current cycle: id, phase, planned actions, uploaded object ids, applied items                                                 |
-| `conflicts`      | open conflicts and recorded resolutions                                                                                           |
+| Table            | Content                                                                                                       |
+| ---------------- | ------------------------------------------------------------------------------------------------------------- |
+| `meta`           | `device_id`, `machine_id`, `vault_id`, baseline `{generation, id, ancestors}`, `pending_commit`, last GC time |
+| `baseline_items` | logical path to the baseline item entry (hash, size, codec, revision or tombstone)                            |
+| `baseline_docs`  | canonical bytes of each composite baseline document, needed as the base of a field merge                      |
+| `journal`        | the current cycle: id, phase, planned actions, uploaded object ids, applied items                             |
+| `conflicts`      | open conflicts and recorded resolutions                                                                       |
 
 - The baseline records the last agreed value per merge unit, not necessarily a single remote revision. For a partially conflicted document, `baseline_docs` combines newly converged units with each unresolved unit's previous base value (including absence); its bytes and corresponding hash in `baseline_items` need not name an uploaded object. For atomic files, the whole item is one unit. The baseline, conflict records and associated item metadata advance together in one redb transaction at the end of a cycle.
 - Advance a unit only after its intended local apply and remote commit are confirmed, or when both sides already agree. A failed or uncommitted apply keeps the affected unit's old base; an atomic document apply failure keeps all units of that attempted document at their old bases. Crash recovery must preserve this rule when rebuilding the transaction.
@@ -895,7 +897,9 @@ Applying a merged projection is the inverse of projecting: the owner's current d
 
 ### 7.4 Safety snapshots
 
-- Before the first apply of a cycle, `Snapshot` copies the pre-image of every item the cycle will change or delete into `<data>/sync/snapshots/<cycle id>/`: the full on-disk document for a document item (so device fields are restorable too), the file for a file item, plus a `manifest.json` naming the cycle, the remote commit and each item's hashes before and after.
+- Before applying changes, write portable pre-images under `<data>/sync/snapshots/<cycle id>/`. V3 stores the installation ID, optional vault ID and content hashes in `manifest.json`. A separate `origin-proof` authenticates the exact manifest bytes with a local snapshot key. The signed hash of `profiles-local.json` covers local grants, subscription observations and selection. Global device settings stay out of the snapshot.
+- Restore through the owners with their current revisions. Keep the current selection when usable, otherwise use a valid signed selection or the first eligible configuration. Preserve live local bindings and discard stale subscription observations when a URL changes. Only verified local snapshots may automatically grant missing paths. The profile owner recreates links or rereads the current target for mirrors, retaining disconnected grants for a later retry.
+- Only V3 snapshots are listed and can be restored. The loader rejects unversioned, V1 and V2 snapshots before reading their pre-images or changing local state. Their directories remain on disk.
 - Capture the Profiles document, version and relevant managed files together through the same guarded committed read as `Scan`; use the captured full document, not a separately copied live `profiles.yaml`. Release the guard after local capture and verify the captured version against the planned version before apply. If it changed, discard or recapture and replan; the apply's expected-version check still protects the interval after capture. No network operation runs under the guard.
 - The snapshot is written to a `.partial` directory and renamed, as `backup.rs` does. If it cannot be written, nothing is applied.
 - Retention: the newest 20 snapshots and anything younger than 30 days.

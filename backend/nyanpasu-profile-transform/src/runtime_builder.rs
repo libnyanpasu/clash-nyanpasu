@@ -274,12 +274,29 @@ impl RuntimeBuilder {
         if let Err(errors) = input.profiles.validate() {
             return Err(ValidateProfilesSnafu { errors }.build().into());
         }
-        if policy.forbid_external_profiles {
-            let external = input.profiles.external_profiles_in_graph(None);
+        {
+            let mut external = input.profiles.external_profiles_in_graph(None);
+            external.retain(|uid| {
+                policy.forbid_external_profiles
+                    || input.profiles.items[uid]
+                        .definition
+                        .source()
+                        .is_some_and(|source| source.inactive())
+            });
             if !external.is_empty() {
                 let errors: Vec<_> = external
                     .into_iter()
-                    .map(|profile| ProfileValidationError::ExternalProfileDisabled { profile })
+                    .map(|profile| {
+                        if input.profiles.items[&profile]
+                            .definition
+                            .source()
+                            .is_some_and(|source| source.inactive())
+                        {
+                            ProfileValidationError::ExternalProfileInactive { profile }
+                        } else {
+                            ProfileValidationError::ExternalProfileDisabled { profile }
+                        }
+                    })
                     .collect();
                 return Err(ValidateProfilesSnafu { errors }.build().into());
             }

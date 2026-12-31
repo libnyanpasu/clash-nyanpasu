@@ -276,6 +276,8 @@ pub(crate) fn build_specta_builder() -> (String, tauri_specta::Builder<tauri::Wr
             commands::profile::store::set_profile_valid_fields,
             commands::profile::store::patch_profile_metadata,
             commands::profile::store::patch_remote_profile_options,
+            commands::profile::binding::take_over_profile,
+            commands::profile::binding::detach_profile,
             commands::profile::store::replace_profile_definition,
             ipc::system::os::view_profile,
             ipc::system::os::open_profile,
@@ -1294,7 +1296,8 @@ mod tests {
                     "type: 'managed'",
                     "type: 'external'",
                     "file: ManagedProfilePath",
-                    "target: ExternalProfilePath",
+                    "target?: ExternalProfilePath",
+                    "machine_id?: MachineId_",
                     "mode: ExternalMode",
                 ],
             );

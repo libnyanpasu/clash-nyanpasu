@@ -457,6 +457,7 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
                 .context("open script storage")?,
             );
             let host = host_adapters(
+                nyanpasu_os::machine::resolve(&storage_paths)?,
                 &storage_paths,
                 &host_runtime_paths,
                 bundle_metadata,
@@ -634,6 +635,7 @@ fn system_proxy_source() -> Arc<dyn SystemProxySource> {
 
 #[allow(clippy::too_many_arguments)]
 fn host_adapters(
+    machine: Arc<nyanpasu_contracts::sync::MachineIdentity>,
     paths: &PathResolver,
     runtime_paths: &RuntimePaths,
     metadata: BundleMetadata,
@@ -715,6 +717,7 @@ fn host_adapters(
             )?))
         });
     ClientHostAdapters {
+        machine,
         icon_fetcher: network.clone(),
         network_diagnostics: network,
         http_server: if enable_http_server {

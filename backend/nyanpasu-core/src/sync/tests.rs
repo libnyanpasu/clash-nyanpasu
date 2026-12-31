@@ -302,6 +302,21 @@ impl PortableStatePort for FakePortable {
         Ok(scripted.unwrap_or(ApplyOutcome::Committed { deferred: false }))
     }
 
+    async fn restore_profiles(
+        &self,
+        expected: Version,
+        candidate: Profiles,
+        _files: super::ports::ProfileFiles,
+    ) -> Result<ApplyOutcome, ApplyError> {
+        let mut state = self.documents.lock().unwrap();
+        if Version::new(state.version) != expected {
+            return Ok(ApplyOutcome::VersionConflict);
+        }
+        state.profiles = candidate;
+        next_version(&mut state);
+        Ok(ApplyOutcome::Committed { deferred: false })
+    }
+
     async fn apply_profile_file(
         &self,
         files: &dyn SyncFilePort,
@@ -460,6 +475,7 @@ impl Device {
             directory.path().join("data").try_into().unwrap(),
         );
         let ports = SyncPorts {
+            machine: crate::client::test_support::test_machine(),
             state: state.clone(),
             settings: Arc::new(NoSettings),
             secrets: Arc::new(NoSecrets),
@@ -586,6 +602,7 @@ async fn application_restore_does_not_read_an_unrelated_managed_file() {
     device.ports.files = files.clone();
     device.ports.snapshots = Arc::new(crate::client::sync::FsSnapshotPort::new(
         &device.ports.paths,
+        crate::client::test_support::test_machine(),
     ));
 
     let key = LogicalPath::parse(super::APPLICATION_ITEM).unwrap();
@@ -631,6 +648,7 @@ fn restoring_device(vault: &MemoryRemoteStore) -> (Device, Arc<FakeFiles>) {
     device.ports.files = files.clone();
     device.ports.snapshots = Arc::new(crate::client::sync::FsSnapshotPort::new(
         &device.ports.paths,
+        device.ports.machine.clone(),
     ));
     device.add_local_profile_with_content("a.yaml", b"new\n");
     device.set_theme(ThemeMode::Light);
@@ -661,7 +679,8 @@ async fn a_restore_snapshots_what_it_replaces_so_it_can_be_undone() {
 
     let vault = store();
     let (device, _files) = restoring_device(&vault);
-    let snapshots = crate::client::sync::FsSnapshotPort::new(&device.ports.paths);
+    let snapshots =
+        crate::client::sync::FsSnapshotPort::new(&device.ports.paths, device.ports.machine.clone());
     let application = LogicalPath::parse(super::APPLICATION_ITEM).unwrap();
     let file = LogicalPath::parse("profiles/a.yaml").unwrap();
     let older = device
@@ -701,7 +720,8 @@ async fn a_restore_snapshots_what_it_replaces_so_it_can_be_undone() {
 async fn restoring_the_catalog_snapshots_the_files_it_can_drop() {
     let vault = store();
     let (device, _files) = restoring_device(&vault);
-    let snapshots = crate::client::sync::FsSnapshotPort::new(&device.ports.paths);
+    let snapshots =
+        crate::client::sync::FsSnapshotPort::new(&device.ports.paths, device.ports.machine.clone());
     let catalog = LogicalPath::parse(super::PROFILES_ITEM).unwrap();
     let empty = device
         .ports
@@ -785,7 +805,10 @@ async fn icon_restore_skips_an_unreadable_profile_tree() {
     std::fs::create_dir(&icons).unwrap();
     let icon = icons.join("tun.png");
     std::fs::write(&icon, b"current icon").unwrap();
-    device.ports.snapshots = Arc::new(crate::client::sync::FsSnapshotPort::new(paths));
+    device.ports.snapshots = Arc::new(crate::client::sync::FsSnapshotPort::new(
+        paths,
+        crate::client::test_support::test_machine(),
+    ));
     let key = LogicalPath::parse("icons/tun.png").unwrap();
     let snapshot = device
         .ports
@@ -856,6 +879,7 @@ async fn a_refused_apply_is_blocked_and_not_retried_unchanged() {
     device.sync(&vault).await;
     let snapshots = Arc::new(crate::client::sync::FsSnapshotPort::new(
         &device.ports.paths,
+        crate::client::test_support::test_machine(),
     ));
     device.ports.snapshots = snapshots.clone();
     let publisher = Device::new(&vault, "publisher");
@@ -1272,6 +1296,141 @@ async fn non_overlapping_edits_merge_without_a_conflict() {
 }
 
 #[tokio::test]
+async fn a_link_crosses_the_vault_as_metadata_only() {
+    use crate::client::test_support::profiles::{external_item, external_path};
+    use nyanpasu_config::profile::{ExternalMode, ProfileId};
+    let vault = store();
+    let home = Device::new(&vault, "home");
+    let away = Device::new(&vault, "away");
+    let target = external_path(&home._directory.path().join("private.yaml"));
+    let uid = ProfileId("linked".into());
+    home.portable.edit_documents(|state| {
+        state
+            .profiles
+            .append_item(external_item("linked", ExternalMode::Mirror, target));
+        let source = state
+            .profiles
+            .items
+            .get_mut(&uid)
+            .unwrap()
+            .definition
+            .source_mut()
+            .unwrap();
+        if let nyanpasu_config::profile::ProfileSource::Local {
+            binding: nyanpasu_config::profile::LocalBinding::External { bound, .. },
+        } = source
+        {
+            bound.machine_id = Some(crate::client::test_support::test_machine().id.clone());
+        }
+    });
+    *home.portable.owned_files.lock().unwrap() = Some(home.ports.files.clone());
+    home.put_file("linked.yaml", b"private mirror");
+    home.sync(&vault).await;
+    let head = head_commit(&vault).await;
+    assert!(
+        !head
+            .items
+            .contains_key(&LogicalPath::parse("profiles/linked.yaml").unwrap())
+    );
+    let report = away.sync(&vault).await;
+    assert!(report.blocked.is_empty(), "{report:?}");
+    assert!(away.read_file("linked.yaml").is_none());
+    away.portable.edit_documents(|state| {
+        let item = state.profiles.items.get_mut(&uid).unwrap();
+        assert!(item.definition.source().unwrap().inactive());
+        item.metadata.name = "Shared name".into();
+    });
+    away.sync(&vault).await;
+    home.sync(&vault).await;
+    let state = home.portable.documents.lock().unwrap();
+    let item = &state.profiles.items[&uid];
+    assert_eq!(item.metadata.name, "Shared name");
+    assert!(item.definition.source().unwrap().external().is_some());
+}
+
+#[tokio::test]
+async fn deleting_a_global_link_does_not_pin_the_inactive_copy_on_another_device() {
+    use nyanpasu_config::profile::ProfileId;
+    let vault = store();
+    let home = Device::new(&vault, "home");
+    let away = Device::new(&vault, "away");
+    let uid = ProfileId("global".into());
+    home.portable.edit_documents(|state| {
+        state.profiles = serde_json::from_value(serde_json::json!({
+            "global_transforms": ["global"],
+            "items": [{"uid":"global","name":"Global","type":"transform",
+                "transform":{"type":"script","runtime":"lua","source":{
+                    "type":"local","binding":{"type":"external","mode":"mirror",
+                        "file":"global.lua","machine_id":crate::client::test_support::test_machine().id,
+                        "target":home._directory.path().join("global.lua")}}}}]
+        })).unwrap();
+    });
+    home.sync(&vault).await;
+    away.sync(&vault).await;
+    {
+        let state = away.portable.documents.lock().unwrap();
+        assert_eq!(state.profiles.global_transforms, std::slice::from_ref(&uid));
+        assert!(
+            state.profiles.items[&uid]
+                .definition
+                .source()
+                .unwrap()
+                .inactive()
+        );
+    }
+    home.portable.edit_documents(|state| {
+        state.profiles.global_transforms.clear();
+        state.profiles.items.shift_remove(&uid);
+    });
+    home.sync(&vault).await;
+    let report = away.sync(&vault).await;
+    assert!(
+        report.conflicts.is_empty() && report.blocked.is_empty(),
+        "{report:?}"
+    );
+    let state = away.portable.documents.lock().unwrap();
+    assert!(state.profiles.global_transforms.is_empty());
+    assert!(!state.profiles.items.contains_key(&uid));
+}
+
+#[tokio::test]
+async fn legacy_snapshots_are_ignored_without_changing_local_files_or_creating_a_backup() {
+    let vault = store();
+    let (device, _files) = restoring_device(&vault);
+    let snapshots =
+        crate::client::sync::FsSnapshotPort::new(&device.ports.paths, device.ports.machine.clone());
+    let current = snapshots.capture(&BTreeMap::new(), None).unwrap();
+    for version in ["v1", "v2"] {
+        let directory = device
+            .ports
+            .paths
+            .app_data_dir()
+            .join("sync/snapshots")
+            .join(version);
+        std::fs::create_dir_all(&directory).unwrap();
+        let manifest = serde_json::json!({
+            "version": version, "id": version, "created_at": "2026-10-21T00:00:00Z",
+            "items": ["profiles/a.yaml"]
+        });
+        std::fs::write(directory.join("manifest.json"), manifest.to_string()).unwrap();
+        let name = if version == "v1" {
+            "profiles__a.yaml"
+        } else {
+            "item-0"
+        };
+        std::fs::write(directory.join(name), b"old\n").unwrap();
+        let error = super::engine::restore_snapshot(&device.ports, version)
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains("expected v3"), "{error}");
+        assert_eq!(device.read_file("a.yaml").unwrap(), b"new\n");
+    }
+    let listed = snapshots.list();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].id, current);
+}
+
+#[tokio::test]
 async fn a_profile_file_travels_between_devices() {
     let vault = store();
     let first = Device::new(&vault, "first");
@@ -1343,6 +1502,7 @@ async fn a_broken_state_store_stops_the_cycle() {
     let vault = store();
     let directory = tempfile::tempdir().unwrap();
     let ports = SyncPorts {
+        machine: crate::client::test_support::test_machine(),
         state: Arc::new(Broken),
         settings: Arc::new(NoSettings),
         secrets: Arc::new(NoSecrets),
@@ -1429,6 +1589,7 @@ impl Device {
     /// Ports for an actor over this device's state and documents.
     fn actor_ports(&self, vault: &MemoryRemoteStore) -> SyncPorts {
         SyncPorts {
+            machine: self.ports.machine.clone(),
             state: self.state.clone(),
             settings: Arc::new(NoSettings),
             secrets: Arc::new(NoSecrets),
@@ -1784,6 +1945,7 @@ async fn commit_after(
         Some(parent.id.clone()),
         parent.child_ancestors(),
         CommitDevice {
+            machine_id: None,
             id: DeviceId::new("other"),
             name: "other".to_owned(),
         },
@@ -3244,4 +3406,34 @@ async fn rejoin_replaces_the_old_vault_records_only_after_success() {
             assert!(after.blocked.is_empty());
         }
     }
+}
+
+#[tokio::test]
+async fn upgrading_retains_the_vault_author_and_a_clone_rotates_only_once() {
+    let vault = store();
+    let mut device = Device::new(&vault, "home");
+    device.sync(&vault).await;
+    let mut state = device.state.load().unwrap();
+    let original = state.meta.device_id.clone().unwrap();
+    state.meta.machine_id = None;
+    device
+        .state
+        .save_baseline(&state.meta, &state.baseline, &state.baseline_documents)
+        .unwrap();
+    device.sync(&vault).await;
+    assert_eq!(
+        device.state.load().unwrap().meta.device_id.as_ref(),
+        Some(&original)
+    );
+    let old = device.ports.machine.id.clone();
+    device.ports.machine = Arc::new(nyanpasu_contracts::sync::MachineIdentity::new(
+        nyanpasu_config::machine::MachineId::try_from("m_clonedinstallation".to_owned()).unwrap(),
+        Some(old),
+        [1; 32].into(),
+    ));
+    device.sync(&vault).await;
+    let forked = device.state.load().unwrap().meta.device_id.unwrap();
+    assert_ne!(forked, original);
+    device.sync(&vault).await;
+    assert_eq!(device.state.load().unwrap().meta.device_id, Some(forked));
 }

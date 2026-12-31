@@ -2,6 +2,7 @@
 
 nyanpasu_rpc::namespace!(expose = [http, local]);
 
+pub mod binding;
 pub mod content;
 pub mod layout;
 pub mod providers;

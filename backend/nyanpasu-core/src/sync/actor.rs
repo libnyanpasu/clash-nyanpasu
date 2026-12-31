@@ -78,7 +78,7 @@ pub(super) enum Message {
     Devices(RpcReplyPort<Result<Vec<SyncDevice>, SyncFailure>>),
     RestoreSnapshot {
         snapshot_id: String,
-        reply: RpcReplyPort<Result<(), SyncFailure>>,
+        reply: RpcReplyPort<Result<super::engine::RestoreReport, SyncFailure>>,
     },
 }
 
@@ -406,12 +406,20 @@ impl SyncActor {
         let commits = list_commits(store.as_ref())
             .await
             .map_err(|error| to_failure(&error))?;
-        let state_store = Arc::clone(&state.ports.state);
-        let this_device = nyanpasu_owner_support::blocking::join(
-            tokio::task::spawn_blocking(move || state_store.load()).await,
+        let store = state.ports.state.clone();
+        let meta = nyanpasu_owner_support::blocking::join(
+            tokio::task::spawn_blocking(move || store.load()).await,
         )
-        .ok()
-        .and_then(|loaded| loaded.meta.device_id);
+        .map_err(|error| SyncFailure::Failed {
+            reason: error.to_string(),
+        })?
+        .meta;
+        let machine = &state.ports.machine;
+        let this_device = meta.device_id.filter(|_| {
+            meta.machine_id
+                .as_ref()
+                .map_or(machine.cloned_from.is_none(), |id| id == &machine.id)
+        });
         let mut devices: Vec<SyncDevice> = Vec::new();
         // Commits come newest first, so the first one seen per device wins.
         for commit in commits {
@@ -426,6 +434,7 @@ impl SyncActor {
                 name: commit.device.name,
                 last_commit_at: commit.created_at,
                 generation: commit.generation,
+                machine_id: commit.device.machine_id.map(|id| id.as_str().to_owned()),
                 this_device: this_device.as_ref() == Some(&commit.device.id),
             });
         }

@@ -18,6 +18,19 @@ export const SYNC_CONFLICTS_QUERY_KEY = ['listSyncConflicts'] as const
 export const SYNC_SNAPSHOTS_QUERY_KEY = ['listSyncSnapshots'] as const
 export const SYNC_DEVICES_QUERY_KEY = ['listSyncDevices'] as const
 
+/** Resolve foreign ownership without loading the entire sync settings surface. */
+export function useSyncDeviceName(machineId: string) {
+  const api = useQueryApi()
+  return useQuery({
+    queryKey: SYNC_DEVICES_QUERY_KEY,
+    queryFn: async () => await api.listSyncDevices(),
+    select: (devices) =>
+      devices.find((device) => device.machine_id === machineId)?.name,
+    retry: false,
+    staleTime: 60_000,
+  }).data
+}
+
 /** Keeps the newer of two statuses; a delayed read never replaces a newer one. */
 export function acceptSyncStatus(
   previous: SyncStatus | undefined,

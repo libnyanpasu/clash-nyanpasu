@@ -11,3 +11,11 @@ pub struct NewProfileRequest {
     #[serde(default)]
     pub folder: Option<FolderId>,
 }
+
+/// The external binding visible when the user confirmed the action.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, specta::Type)]
+pub struct BindingReview {
+    pub uid: super::ProfileId,
+    pub revision: u64,
+    pub binding: super::LocalBinding,
+}

@@ -7,15 +7,14 @@ use notify_debouncer_full::{
     DebounceEventResult, Debouncer, RecommendedCache, new_debouncer,
     notify::{RecommendedWatcher, RecursiveMode},
 };
-use nyanpasu_config::profile::{
-    ExternalMode, ExternalProfilePath, LocalBinding, ProfileId, ProfileSource, Profiles,
-};
+use nyanpasu_config::profile::{ExternalMode, ExternalProfilePath, ProfileId, Profiles};
 use ractor::ActorRef;
 
 use super::actor::ProfilesActorMessage;
 
 struct WatchEntry {
     watch_path: PathBuf,
+    needs_check: bool,
     _debouncer: Debouncer<RecommendedWatcher, RecommendedCache>,
 }
 
@@ -33,11 +32,9 @@ impl ExternalWatchers {
         let desired: HashMap<ProfileId, PathBuf> = profiles
             .items
             .iter()
-            .filter_map(|(uid, item)| match item.definition.source() {
-                Some(ProfileSource::Local {
-                    binding: LocalBinding::External { target, mode, .. },
-                }) => Some((uid.clone(), watch_path(target, *mode))),
-                _ => None,
+            .filter_map(|(uid, item)| {
+                let (target, mode) = item.definition.source()?.external()?;
+                Some((uid.clone(), watch_path(target, mode)?))
             })
             .collect();
 
@@ -103,10 +100,18 @@ impl ExternalWatchers {
                 uid,
                 WatchEntry {
                     watch_path,
+                    needs_check: true,
                     _debouncer: debouncer,
                 },
             );
         }
+    }
+
+    /// A newly attached watcher may have missed edits while its volume was absent.
+    pub(super) fn take_initial_check(&mut self, uid: &ProfileId) -> bool {
+        self.entries
+            .get_mut(uid)
+            .is_some_and(|entry| std::mem::take(&mut entry.needs_check))
     }
 
     pub(super) fn shutdown(&mut self) {
@@ -114,10 +119,9 @@ impl ExternalWatchers {
     }
 }
 
-fn watch_path(target: &ExternalProfilePath, mode: ExternalMode) -> PathBuf {
+fn watch_path(target: &ExternalProfilePath, mode: ExternalMode) -> Option<PathBuf> {
     match mode {
-        ExternalMode::Symlink => std::fs::canonicalize(target.as_path())
-            .unwrap_or_else(|_| target.as_path().to_path_buf()),
-        ExternalMode::Mirror => target.as_path().to_path_buf(),
+        ExternalMode::Symlink => std::fs::canonicalize(target.as_path()).ok(),
+        ExternalMode::Mirror => Some(target.as_path().to_path_buf()),
     }
 }

@@ -11,6 +11,7 @@
 pub mod canonical;
 pub mod document;
 pub mod merge;
+pub mod restore;
 pub mod scope;
 
 pub use canonical::{CanonicalError, ObjectId, canonical_json, canonical_text};

@@ -35,6 +35,9 @@ dunce = '1.0.4'
 fs4 = { workspace = true }
 getrandom = '0.4'
 hex = '0.4'
+nanoid = '0.5'
+yaml_serde = { workspace = true }
+jiff = { version = '1', features = ['serde'] }
 if-addrs = '0.16'
 ipnet = '2.12'
 netdev = { version = '0.48', default-features = false, features = ['gateway'], optional = true }

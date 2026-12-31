@@ -3,6 +3,7 @@ extern crate self as nyanpasu_config;
 
 pub mod application;
 pub mod clash;
+pub mod machine;
 pub mod profile;
 pub mod runtime;
 pub mod script_storage;

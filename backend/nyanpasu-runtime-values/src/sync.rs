@@ -173,6 +173,8 @@ pub struct SyncConnectionReport {
 /// A device that has committed to the vault, from its newest commit.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct SyncDevice {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine_id: Option<String>,
     pub id: String,
     pub name: String,
     pub last_commit_at: String,

@@ -47,6 +47,7 @@ pub use error::{
     RemoteSnafu, StateSnafu, VaultMismatchSnafu, VaultTooNewSnafu,
 };
 use local::{FileObjects, blocks, fixed_key, read_disk_items, scanned_file, stage_profile_files};
+pub use restore::RestoreReport;
 pub(super) use restore::restore_snapshot;
 
 /// The directory a vault occupies below the provider root.
@@ -121,12 +122,6 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
         tokio::task::spawn_blocking(move || state_store.load()).await,
     )
     .context(StateSnafu)?;
-    // A device names itself on its first cycle; the id is saved with the
-    // baseline, so every later commit carries the same one.
-    loaded
-        .meta
-        .device_id
-        .get_or_insert_with(|| DeviceId::new(&nanoid::nanoid!()));
     let mut scan = scan(ports).await?;
     report.blocked.clone_from(&scan.blocked);
     status.blocked_items.clone_from(&report.blocked);
@@ -134,6 +129,19 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     enter(ports, status, SyncPhase::Fetching);
     let rejoin = approval.and_then(|approval| approval.rejoin.as_ref());
     let (history, previous) = fetch_for_cycle(store.as_ref(), &mut loaded, rejoin).await?;
+    // Preserve pre-V3 vault identities on upgrade. A new vault or a copied
+    // baseline gets a fresh author id, independent of the installation id.
+    let machine = &ports.machine;
+    if loaded.meta.device_id.is_none()
+        || loaded
+            .meta
+            .machine_id
+            .as_ref()
+            .map_or(machine.cloned_from.is_some(), |id| id != &machine.id)
+    {
+        loaded.meta.device_id = Some(DeviceId::new(&nanoid::nanoid!()));
+    }
+    loaded.meta.machine_id = Some(machine.id.clone());
     let rebuild = rejoin.is_some() && loaded.meta.vault_id.is_none();
     let diverged =
         resolve_base_documents(store.as_ref(), &mut loaded, &history.commits, &scan).await?;
@@ -191,7 +199,7 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
         policy,
         pinned: &pinned,
         resolutions: &BTreeMap::new(),
-        active_profile: scan.active_profile.as_deref(),
+        active_dependencies: &scan.active_dependencies,
         pending: &pending,
     };
     let resolutions = current_resolutions(&loaded.conflicts, &input, &skipped)?;
@@ -295,7 +303,7 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
     // A pre-image must be a pair that actually existed: file bytes come from
     // the guarded capture, and the documents are read now. Profiles keeps the
     // catalog bytes captured under the same guard as its files.
-    capture_and_store_snapshot(ports, &plan, &scan).await?;
+    capture_and_store_snapshot(ports, &plan, &scan, loaded.meta.vault_id.clone()).await?;
 
     let merged = merged_objects(&plan, &scan);
 
@@ -580,6 +588,7 @@ struct Scan {
     clash_version: Version,
     profiles_version: Version,
     active_profile: Option<String>,
+    active_dependencies: indexmap::IndexSet<nyanpasu_config::profile::ProfileId>,
     profile_files: BTreeSet<String>,
     /// The full on-disk catalog bytes captured under the same guard as the
     /// profile files, so a pre-image is a pair that existed.
@@ -679,6 +688,7 @@ async fn scan(ports: &SyncPorts) -> Result<Scan, CycleError> {
         clash_version: clash.version,
         profiles_version: profiles.version,
         active_profile: active.map(|id| id.0.clone()),
+        active_dependencies: profiles.state.runtime_profile_dependencies(active),
         profile_files: portable_profile_files(&profiles.state),
         documents,
         objects,
@@ -733,9 +743,6 @@ async fn fetch_for_cycle(
     // Plan against a fresh baseline without losing the state that is
     // still on disk until the replacement vault commits successfully.
     let previous = reset.then(|| std::mem::take(loaded));
-    if let Some(before) = &previous {
-        loaded.meta.device_id.clone_from(&before.meta.device_id);
-    }
     loaded.meta.vault_id = id;
     Ok((history, previous))
 }
@@ -802,6 +809,7 @@ async fn capture_and_store_snapshot(
     ports: &SyncPorts,
     plan: &Plan,
     scan: &Scan,
+    vault: Option<VaultId>,
 ) -> Result<(), CycleError> {
     let mut targets = Vec::new();
     for item in &plan.items {
@@ -815,7 +823,7 @@ async fn capture_and_store_snapshot(
         };
         targets.push((item.logical.clone(), source));
     }
-    store_snapshot(ports, targets, None).await
+    store_snapshot(ports, targets, None, vault).await
 }
 
 /// Where the current bytes of one item come from.
@@ -831,6 +839,7 @@ async fn store_snapshot(
     ports: &SyncPorts,
     targets: Vec<(LogicalPath, PreImage)>,
     keep: Option<String>,
+    vault: Option<VaultId>,
 ) -> Result<(), CycleError> {
     if targets.is_empty() {
         return Ok(());
@@ -856,7 +865,11 @@ async fn store_snapshot(
             }
             if !pre_images.is_empty() {
                 snapshots
-                    .capture(&pre_images, keep.as_deref())
+                    .capture_for(
+                        &pre_images,
+                        keep.as_deref(),
+                        vault.as_ref().map(VaultId::as_str),
+                    )
                     .context(ApplySnafu)?;
             }
             Ok::<_, CycleError>(())
@@ -1664,6 +1677,8 @@ fn offered(
         .chain(downloaded)
         .filter(|(logical, _)| logical.as_str().starts_with("profiles/"))
         .collect();
+    let offered =
+        ObjectId::of(format!("{offered} {:?}", scan.active_profile.as_deref()).as_bytes());
     Some(files.into_iter().fold(offered, |id, (logical, bytes)| {
         ObjectId::of(format!("{id} {logical} {}", ObjectId::of(bytes)).as_bytes())
     }))
@@ -1733,6 +1748,7 @@ async fn commit(
         torn,
     } = input;
     let device = CommitDevice {
+        machine_id: meta.machine_id.clone(),
         id: meta
             .device_id
             .clone()

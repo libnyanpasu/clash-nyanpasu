@@ -78,7 +78,7 @@
     "clsx": "2.1.1",
     "core-js": "3.52.0",
     "filesize": "11.0.40",
-    "meta-json-schema": "1.19.34",
+    "meta-json-schema": "1.19.36",
     "monaco-yaml": "5.5.1",
     "nanoid": "6.0.2",
     "oxc-transform-react": "0.164.0",

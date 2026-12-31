@@ -587,8 +587,8 @@ importers:
         specifier: 11.0.40
         version: 11.0.40
       meta-json-schema:
-        specifier: 1.19.34
-        version: 1.19.34
+        specifier: 1.19.36
+        version: 1.19.36
       monaco-yaml:
         specifier: 5.5.1
         version: 5.5.1(monaco-editor@0.58.0)
@@ -852,8 +852,8 @@ importers:
         specifier: 2.15.0
         version: 2.15.0
       meta-json-schema:
-        specifier: 1.19.34
-        version: 1.19.34
+        specifier: 1.19.36
+        version: 1.19.36
       nyan-builtin-dedent:
         specifier: npm:dedent@1.7.0
         version: dedent@1.7.0
@@ -5840,8 +5840,8 @@ packages:
     resolution: {integrity: sha512-8uCLCSeow+N6CrNzAB54lbNFipC1DOPXZeOTeSlfvJaNUohg0A9eebmJNxs4Ik/OyEDqmF2thvyCzkwkmNnTtg==}
     engines: {node: '>=22.12.0'}
 
-  meta-json-schema@1.19.34:
-    resolution: {integrity: sha512-qHxS3TXS2b+Ac4V75uFyuAj7e3vhO1S8AoTyUzU8riC7lOhR7vSoD5lx+FwVKZX157nKr+C4lnnkWTqHyFh+6g==}
+  meta-json-schema@1.19.36:
+    resolution: {integrity: sha512-gS4pPWoLXyV67Wcal7wZPtquYNeG1V1cZUfeMw8fGs+L8bWzfNhi7BFTMG84ftsTTBPQMrl7dQJWRtkAhaTZnw==}
     engines: {node: '>=22.12.0', pnpm: '>=10'}
 
   micromark-core-commonmark@2.0.1:
@@ -12056,7 +12056,7 @@ snapshots:
       stylis: 4.4.0
       ts-dedent: 2.3.0
 
-  meta-json-schema@1.19.34: {}
+  meta-json-schema@1.19.36: {}
 
   micromark-core-commonmark@2.0.1:
     dependencies:

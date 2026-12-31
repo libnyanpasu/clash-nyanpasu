@@ -70,8 +70,8 @@ pub(crate) fn map_postprocessing(
             }
             SnapshotNodeKey::GlobalTransform { step_index, .. } => {
                 let uid = profiles
-                    .global_transforms
-                    .get(*step_index as usize)
+                    .effective_global_transforms()
+                    .nth(*step_index as usize)
                     .map(|uid| uid.0.clone())
                     .unwrap_or_else(|| format!("global-{step_index}"));
                 out.global.insert(uid, logs);

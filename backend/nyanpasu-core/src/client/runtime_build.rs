@@ -73,8 +73,9 @@ impl RuntimeBuildPort for RuntimeBuildService {
             if let Some(item) = profiles.items.get(&uid)
                 && let Some(source_path) = item.definition.source()
             {
-                if self.final_artifact_policy.forbid_external_profiles
-                    && nyanpasu_config::profile::Profiles::is_external_item(item)
+                if source_path.inactive()
+                    || self.final_artifact_policy.forbid_external_profiles
+                        && nyanpasu_config::profile::Profiles::is_external_item(item)
                 {
                     continue;
                 }

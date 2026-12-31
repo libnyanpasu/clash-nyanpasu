@@ -887,7 +887,11 @@ export function createRpcClient(
       ),
     /**  Devices that committed to the vault, newest first; names are user-chosen. */
     listSyncDevices: (options?: InvokeOptions) =>
-      __RPC_INVOKE<SyncDevice[]>('list_sync_devices', undefined, options),
+      __RPC_INVOKE<SyncDevice_Serialize[]>(
+        'list_sync_devices',
+        undefined,
+        options,
+      ),
     writeClipboardText: (text: string, options?: InvokeOptions) =>
       __RPC_INVOKE<null>('write_clipboard_text', { text }, options),
     showNativeNotification: (
@@ -1477,6 +1481,25 @@ export function createRpcClient(
         { uid, patch },
         options,
       ),
+    takeOverProfile: (
+      review: BindingReview_Deserialize,
+      target: ExternalProfilePath,
+      options?: InvokeOptions,
+    ) =>
+      __RPC_INVOKE<RpcUnitMutationOutcome_Serialize>(
+        'take_over_profile',
+        { review, target },
+        options,
+      ),
+    detachProfile: (
+      review: BindingReview_Deserialize,
+      options?: InvokeOptions,
+    ) =>
+      __RPC_INVOKE<RpcUnitMutationOutcome_Serialize>(
+        'detach_profile',
+        { review },
+        options,
+      ),
     replaceProfileDefinition: (
       uid: ProfileId,
       definition: ProfileDefinition_Deserialize,
@@ -1826,7 +1849,11 @@ export function createRpcClient(
       ),
     /**  Re-applies a snapshot's pre-images; the next cycle pushes them. */
     restoreSyncSnapshot: (snapshotId: string, options?: InvokeOptions) =>
-      __RPC_INVOKE<null>('restore_sync_snapshot', { snapshotId }, options),
+      __RPC_INVOKE<RestoreReport>(
+        'restore_sync_snapshot',
+        { snapshotId },
+        options,
+      ),
   }
 
   const events = {
@@ -3981,6 +4008,23 @@ export type BackgroundChangeOrigin =
   | 'action_tun_mode'
   /**  A tray item or a global shortcut changing the transparent proxy. */
   | 'action_transparent_proxy'
+
+/**  The external binding visible when the user confirmed the action. */
+export type BindingReview = BindingReview_Serialize | BindingReview_Deserialize
+
+/**  The external binding visible when the user confirmed the action. */
+export type BindingReview_Deserialize = {
+  uid: ProfileId
+  revision: number
+  binding: LocalBinding_Deserialize
+}
+
+/**  The external binding visible when the user confirmed the action. */
+export type BindingReview_Serialize = {
+  uid: ProfileId
+  revision: number
+  binding: LocalBinding_Serialize
+}
 
 /**  A failed comparison with a syntactically valid policy. */
 export type BlockReason =
@@ -8391,7 +8435,8 @@ export type LocalBinding_Deserialize =
       type: 'external'
       file: ManagedProfilePath
       updated_at?: number | null
-      target: ExternalProfilePath
+      machine_id?: MachineId_Deserialize | null
+      target?: ExternalProfilePath | null
       mode: ExternalMode
     }
 
@@ -8401,7 +8446,8 @@ export type LocalBinding_Serialize =
       type: 'external'
       file: ManagedProfilePath
       updated_at?: number
-      target: ExternalProfilePath
+      machine_id?: MachineId_Serialize | null
+      target?: ExternalProfilePath | null
       mode: ExternalMode
     }
 
@@ -8764,6 +8810,15 @@ export type LogoEasterEgg =
   | 'pumpkin'
   /**  October 17. */
   | 'witch_hat'
+
+/**  A random installation id, independent of sync targets and subscription headers. */
+export type MachineId = MachineId_Serialize | MachineId_Deserialize
+
+/**  A random installation id, independent of sync targets and subscription headers. */
+export type MachineId_Deserialize = string
+
+/**  A random installation id, independent of sync targets and subscription headers. */
+export type MachineId_Serialize = string
 
 /**  A runtime config field that Nyanpasu may take over from the profiles. */
 export type ManageableField<T> =
@@ -10488,6 +10543,7 @@ export type ProfileDocument =
   ProfileDocument_Serialize | ProfileDocument_Deserialize
 
 export type ProfileDocument_Deserialize = {
+  revision?: number
   current?: ProfileId | null
   global_transforms?: ProfileId[]
   valid: string[]
@@ -10497,6 +10553,7 @@ export type ProfileDocument_Deserialize = {
 }
 
 export type ProfileDocument_Serialize = {
+  revision?: number
   current?: ProfileId | null
   global_transforms?: ProfileId[]
   valid: string[]
@@ -10620,12 +10677,24 @@ export type ProfileListingBinding =
 export type ProfileListingBinding_Deserialize =
   | { type: 'managed'; updated_at?: number | null }
   /**  The target path is the user's file system layout: only its mode is listed. */
-  | { type: 'external'; updated_at?: number | null; mode: ExternalMode }
+  | {
+      type: 'external'
+      updated_at?: number | null
+      mode: ExternalMode
+      machine_id?: MachineId_Deserialize | null
+      inactive?: boolean
+    }
 
 export type ProfileListingBinding_Serialize =
   | { type: 'managed'; updated_at?: number }
   /**  The target path is the user's file system layout: only its mode is listed. */
-  | { type: 'external'; updated_at?: number; mode: ExternalMode }
+  | {
+      type: 'external'
+      updated_at?: number
+      mode: ExternalMode
+      machine_id?: MachineId_Serialize
+      inactive: boolean
+    }
 
 export type ProfileListingConfig =
   ProfileListingConfig_Serialize | ProfileListingConfig_Deserialize
@@ -10991,6 +11060,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11020,6 +11090,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11050,6 +11121,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11086,6 +11158,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11121,6 +11194,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11154,6 +11228,7 @@ export type ProfileValidationError =
       CurrentNotFound?: never
       DuplicateMaterializedFile?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11189,6 +11264,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11225,6 +11301,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11261,6 +11338,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11296,6 +11374,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11331,6 +11410,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11366,6 +11446,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11402,6 +11483,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11438,6 +11520,7 @@ export type ProfileValidationError =
       CurrentNotFound?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11472,6 +11555,42 @@ export type ProfileValidationError =
       CurrentNotFound?: never
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
+      ExternalProfileInactive?: never
+      FolderDuplicateId?: never
+      FolderMemberDuplicate?: never
+      FolderMemberNotConfig?: never
+      FolderMemberNotFound?: never
+      FolderNameEmpty?: never
+      FolderNotFound?: never
+      ItemKeyMismatch?: never
+      LayoutMissingProfile?: never
+      LayoutUnknownProfile?: never
+      ProxyGroupDuplicate?: never
+      ProxyGroupFolderDuplicateId?: never
+      ProxyGroupFolderNameEmpty?: never
+      ProxyGroupLayoutProfileNotConfig?: never
+      ProxyGroupNameEmpty?: never
+      TransformTargetNotFound?: never
+      TransformTargetNotTransform?: never
+      UnsupportedRemoteUrlScheme?: never
+    })
+  | ({
+      ExternalProfileInactive: {
+        profile: ProfileId
+      }
+    } & {
+      CompositionBaseAlsoContributor?: never
+      CompositionDuplicateContributor?: never
+      CompositionMemberNotDirectFileConfig?: never
+      CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
+      CompositionSelfReference?: never
+      CurrentNotConfig?: never
+      CurrentNotFound?: never
+      DuplicateMaterializedFile?: never
+      EmptyCompositionConfig?: never
+      ExternalProfileDisabled?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11508,6 +11627,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11542,6 +11662,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
       FolderMemberNotFound?: never
@@ -11576,6 +11697,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11611,6 +11733,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11646,6 +11769,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotFound?: never
@@ -11680,6 +11804,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberNotConfig?: never
       FolderMemberNotFound?: never
@@ -11714,6 +11839,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11748,6 +11874,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11782,6 +11909,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11816,6 +11944,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11851,6 +11980,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11886,6 +12016,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11920,6 +12051,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11955,6 +12087,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -13682,6 +13815,11 @@ export type RestoreReceipt = {
   restored_ids: HistoryId[]
   skipped: number
   evicted_ids: HistoryId[]
+}
+
+/**  Number of items restored through their owners. */
+export type RestoreReport = {
+  restored: number
 }
 
 /**  History payloads stay on the server. */
@@ -16040,7 +16178,22 @@ export type SyncConnectionReport_Serialize = {
 }
 
 /**  A device that has committed to the vault, from its newest commit. */
-export type SyncDevice = {
+export type SyncDevice = SyncDevice_Serialize | SyncDevice_Deserialize
+
+/**  A device that has committed to the vault, from its newest commit. */
+export type SyncDevice_Deserialize = {
+  machine_id?: string | null
+  id: string
+  name: string
+  last_commit_at: string
+  generation: number
+  /**  Whether this is the device answering. */
+  this_device: boolean
+}
+
+/**  A device that has committed to the vault, from its newest commit. */
+export type SyncDevice_Serialize = {
+  machine_id?: string
   id: string
   name: string
   last_commit_at: string

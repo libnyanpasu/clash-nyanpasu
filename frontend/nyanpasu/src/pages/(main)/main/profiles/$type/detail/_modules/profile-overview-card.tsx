@@ -25,16 +25,20 @@ import ProfileCardContentSummary from '../../../_modules/profile-card-content-su
 import ProfileCardFeatures, {
   ProfileCardChip,
 } from '../../../_modules/profile-card-features'
-import ProfileCardSubscription, {
-  ProfileCardTraffic,
+import {
   ProfileCardUpdate,
+  ProfileCardUsage,
 } from '../../../_modules/profile-card-subscription'
 import {
   ProfileMoveDropdownMenu,
   useProfileMove,
 } from '../../../_modules/profile-move-menu'
 import { useActiveProfile } from '../../../_modules/use-active-profile'
-import { hasMaterializedFile, isProxyProfile } from '../../../_modules/utils'
+import {
+  externalBindingOf,
+  hasMaterializedFile,
+  isProxyProfile,
+} from '../../../_modules/utils'
 import ViewContent from '../../../_modules/view-content'
 import { useShowInFileManager } from './use-show-in-file-manager'
 
@@ -56,6 +60,7 @@ export default function ProfileOverviewCard({
 
   const remote = getRemoteSource(profile)
   const hasFile = hasMaterializedFile(profile)
+  const inactive = !!externalBindingOf(profile) && !hasFile
 
   const cardRef = useRef<HTMLDivElement>(null)
 
@@ -96,11 +101,7 @@ export default function ProfileOverviewCard({
             }
           />
 
-          {remote ? (
-            <ProfileCardSubscription profile={profile} featured />
-          ) : isConfigItem(profile) ? (
-            <ProfileCardTraffic profile={profile} featured />
-          ) : null}
+          <ProfileCardUsage profile={profile} inactive={inactive} featured />
 
           {remote && isConfigItem(profile) && (
             <ProfileCardContentSummary uid={profile.uid} />
@@ -112,7 +113,9 @@ export default function ProfileOverviewCard({
             <Button
               variant="stroked"
               className="flex shrink-0 items-center gap-2 px-4 text-xs"
-              disabled={activeProfile.isPending}
+              disabled={
+                activeProfile.isPending || (inactive && !activeProfile.isActive)
+              }
               aria-label={
                 activeProfile.isActive
                   ? m.profile_deactivate_title()

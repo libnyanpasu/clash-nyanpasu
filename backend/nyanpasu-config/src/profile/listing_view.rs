@@ -131,6 +131,10 @@ pub enum ProfileListingBinding {
         #[specta(type = Option<i64>)]
         updated_at: Option<Timestamp>,
         mode: ExternalMode,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        machine_id: Option<crate::machine::MachineId>,
+        #[serde(default)]
+        inactive: bool,
     },
 }
 
@@ -222,12 +226,12 @@ impl From<&ProfileSource> for ProfileListingSource {
                     },
                     LocalBinding::External {
                         materialized,
-                        // A file system path: not listed.
-                        target: _,
-                        mode,
+                        bound,
                     } => ProfileListingBinding::External {
                         updated_at: materialized.updated_at,
-                        mode: *mode,
+                        mode: bound.value.portable.mode,
+                        machine_id: bound.machine_id.clone(),
+                        inactive: bound.value.local.is_none(),
                     },
                 },
             },
@@ -433,7 +437,7 @@ items:
                             "type": "file",
                             "source": {
                                 "type": "local",
-                                "binding": { "type": "external", "mode": "mirror" }
+                                "binding": { "type": "external", "mode": "mirror", "inactive": false }
                             },
                             "transforms": []
                         }

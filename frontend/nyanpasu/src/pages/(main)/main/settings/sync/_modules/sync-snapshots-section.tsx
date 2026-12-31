@@ -3,7 +3,7 @@ import HistoryRounded from '~icons/material-symbols/history-rounded'
 import ImageOutlineRounded from '~icons/material-symbols/image-outline-rounded'
 import ListAltOutlineRounded from '~icons/material-symbols/list-alt-outline-rounded'
 import TuneRounded from '~icons/material-symbols/tune-rounded'
-import type { ComponentType } from 'react'
+import { useRef, type ComponentType } from 'react'
 import { Button } from '@nyanpasu/ui/button'
 import {
   DialogBody,
@@ -28,6 +28,7 @@ import {
   ItemTrailing,
 } from '@nyanpasu/ui/item-group'
 import { Modal, ModalTrigger, useModal } from '@nyanpasu/ui/modal'
+import { ScrollArea } from '@nyanpasu/ui/scroll-area'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
 import { formatDate } from '@/utils/date'
@@ -72,17 +73,16 @@ const RESTORE_KINDS: {
 const formatTaken = (snapshot: SnapshotSummary) =>
   formatDate(snapshot.created_at, 'yyyy-MM-dd HH:mm')
 
-/** Says what restoring `snapshot` replaces, and restores on confirmation. */
-function SyncRestoreDialog({ snapshot }: { snapshot: SnapshotSummary }) {
-  const sync = useSync()
+function RestoreDialog({ snapshot }: { snapshot: SnapshotSummary }) {
   const { setOpen } = useModal()
-  const restoring = sync.restoreSnapshot.isPending
+  const { restoreSnapshot } = useSync()
+  const cancel = useRef<HTMLButtonElement>(null)
 
   const handleRestore = useLockFn(async () => {
     try {
-      await sync.restoreSnapshot.mutateAsync(snapshot.id)
-      message(m.settings_sync_restored())
+      await restoreSnapshot.mutateAsync(snapshot.id)
       setOpen(false)
+      message(m.settings_sync_restored())
     } catch (error) {
       message(formatError(error), { kind: 'error', error })
     }
@@ -90,62 +90,82 @@ function SyncRestoreDialog({ snapshot }: { snapshot: SnapshotSummary }) {
 
   return (
     <DialogContent
-      surfaceClassName="w-[min(28rem,calc(100vw-2rem))]"
-      dismissible={!restoring}
+      size="lg"
       data-slot="sync-restore-dialog"
+      dismissible={!restoreSnapshot.isPending}
+      onOpenAutoFocus={(event) => {
+        event.preventDefault()
+        cancel.current?.focus()
+      }}
     >
       <DialogHeader>
         <DialogTitle>
-          {m.settings_sync_restore_title({ date: formatTaken(snapshot) })}
+          {m.settings_sync_restore_title({
+            date: formatTaken(snapshot),
+          })}
         </DialogTitle>
-      </DialogHeader>
-
-      <DialogBody>
         <DialogDescription>
           {m.settings_sync_restore_description()}
         </DialogDescription>
+      </DialogHeader>
 
-        <ItemGroup data-slot="sync-restore-items">
-          {RESTORE_KINDS.map(({ path, label, icon: Icon }) => {
-            const folder = path.endsWith('/')
-            const items = snapshot.items.filter((item) =>
-              folder ? item.startsWith(path) : item === path,
-            )
+      <DialogBody className="p-0">
+        <ScrollArea
+          fade="vertical"
+          className="min-h-0"
+          viewportClassName="max-h-[45vh]"
+        >
+          <ItemGroup data-slot="sync-restore-items" className="px-4 py-2">
+            {RESTORE_KINDS.map(({ path, label, icon: Icon }) => {
+              const folder = path.endsWith('/')
+              const items = snapshot.items.filter((item) =>
+                folder ? item.startsWith(path) : item === path,
+              )
 
-            if (items.length === 0) {
-              return null
-            }
+              if (items.length === 0) {
+                return null
+              }
 
-            return (
-              <Item key={path}>
-                <ItemLeading>
-                  <Icon />
-                </ItemLeading>
+              return (
+                <Item
+                  key={path}
+                  className="bg-surface-container dark:bg-surface-container-highest"
+                >
+                  <ItemLeading>
+                    <Icon />
+                  </ItemLeading>
 
-                <ItemContent>
-                  <ItemTitle>{label()}</ItemTitle>
+                  <ItemContent>
+                    <ItemTitle>{label()}</ItemTitle>
 
-                  {folder && (
-                    <ItemDescription className="break-all">
-                      {items.map((item) => item.slice(path.length)).join(', ')}
-                    </ItemDescription>
-                  )}
-                </ItemContent>
-              </Item>
-            )
-          })}
-        </ItemGroup>
+                    {folder && (
+                      <ItemDescription className="break-all">
+                        {items
+                          .map((item) => item.slice(path.length))
+                          .join(', ')}
+                      </ItemDescription>
+                    )}
+                  </ItemContent>
+                </Item>
+              )
+            })}
+          </ItemGroup>
+        </ScrollArea>
       </DialogBody>
-
       <DialogFooter>
-        <DialogClose disabled={restoring}>{m.common_cancel()}</DialogClose>
-
+        <DialogClose
+          ref={cancel}
+          disabled={restoreSnapshot.isPending}
+          data-slot="sync-restore-cancel"
+        >
+          {m.common_cancel()}
+        </DialogClose>
         <Button
           variant="flat"
-          loading={restoring}
-          disabled={restoring}
-          onClick={handleRestore}
+          loading={restoreSnapshot.isPending}
           data-slot="sync-restore-confirm"
+          disabled={restoreSnapshot.isPending}
+          onClick={handleRestore}
         >
           {m.settings_sync_restore()}
         </Button>
@@ -174,8 +194,7 @@ function SyncSnapshotItem({ snapshot }: { snapshot: SnapshotSummary }) {
           <ModalTrigger asChild>
             <Button variant="stroked">{m.settings_sync_restore()}</Button>
           </ModalTrigger>
-
-          <SyncRestoreDialog snapshot={snapshot} />
+          <RestoreDialog snapshot={snapshot} />
         </Modal>
       </ItemTrailing>
     </Item>
@@ -193,7 +212,8 @@ export default function SyncSnapshotsSection() {
       </ItemSectionHeader>
 
       <ItemSectionDescription>
-        {m.settings_sync_snapshots_description()}
+        {m.settings_sync_snapshots_description()}{' '}
+        {m.settings_sync_external_notice()}
       </ItemSectionDescription>
 
       <ItemGroup>

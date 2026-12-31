@@ -147,6 +147,8 @@ impl StartupFailureHost for TauriStartupFailureHost {
 
 #[derive(Debug, snafu::Snafu)]
 pub(crate) enum Error {
+    #[snafu(display("failed to resolve the machine identity"))]
+    MachineIdentity { source: anyhow::Error },
     #[snafu(display("failed to prepare migrations"))]
     PrepareMigrations {
         source: nyanpasu_migration::runner::Error,
@@ -434,6 +436,7 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
             })
         },
         host_adapters: ClientHostAdapters {
+            machine: nyanpasu_os::machine::resolve(&paths).context(MachineIdentitySnafu)?,
             icon_fetcher: network.clone(),
             network_diagnostics: network,
             network_environment: Some(Arc::new(

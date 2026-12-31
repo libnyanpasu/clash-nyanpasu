@@ -275,7 +275,7 @@ test('restoring a snapshot asks first and says what it replaces', async ({
         items: ['app/profiles', 'profiles/a.yaml', 'profiles/b.yaml'],
       },
     ],
-    restore_sync_snapshot: () => null,
+    restore_sync_snapshot: () => ({ restored: 3 }),
   })
 
   await view.getByRole('button', { name: m.settings_sync_restore() }).click()
@@ -285,6 +285,10 @@ test('restoring a snapshot asks first and says what it replaces', async ({
     .element(dialog.getByText(m.settings_sync_restore_profiles()))
     .toBeVisible()
   await expect.element(dialog.getByText('a.yaml, b.yaml')).toBeVisible()
+  await expect
+    .element(dialog.getByRole('button', { name: m.common_cancel() }))
+    .toHaveFocus()
+  expect(dialog.getByRole('checkbox').query()).toBeNull()
   expect(dialog.getByText(m.settings_sync_restore_icons()).query()).toBeNull()
 
   await dialog.getByRole('button', { name: m.common_cancel() }).click()
@@ -810,6 +814,40 @@ test('stopping sync keeps the vault and the configuration', async ({
     .click()
 
   await expect.poll(() => calls(testRpc, 'disable_sync')).toHaveLength(1)
+})
+
+test('only items with a newer schema prompt an app update', async ({
+  onTestFinished,
+}) => {
+  const status: SyncStatus = {
+    ...SYNCED,
+    last_result: 'degraded',
+    blocked_items: [{ item: 'profiles/a.yaml', reason: { kind: 'not_utf8' } }],
+  }
+  const { view, client } = await mount(onTestFinished, {
+    get_sync_status: () => status,
+    get_sync_settings: () => RUNNING,
+  })
+  const hint = view.getByText(m.settings_sync_schema_too_new())
+  await expect
+    .element(
+      view.getByText(m.settings_sync_blocked({ items: 'profiles/a.yaml' })),
+    )
+    .toBeVisible()
+  expect(hint.query()).toBeNull()
+
+  client.setQueryData<SyncStatus>(['getSyncStatus'], {
+    ...status,
+    revision: 3,
+    blocked_items: [
+      ...status.blocked_items,
+      {
+        item: 'app/profiles',
+        reason: { kind: 'schema_too_new', remote_revision: 3, supported: 2 },
+      },
+    ],
+  })
+  await expect.element(hint).toBeVisible()
 })
 
 test('a failed cycle says why', async ({ onTestFinished }) => {

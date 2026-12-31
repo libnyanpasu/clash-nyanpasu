@@ -291,6 +291,8 @@ impl CommitItem {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CommitDevice {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine_id: Option<nyanpasu_config::machine::MachineId>,
     pub id: DeviceId,
     pub name: String,
 }
@@ -430,6 +432,7 @@ mod tests {
 
     fn device() -> CommitDevice {
         CommitDevice {
+            machine_id: None,
             id: DeviceId::new("Qm3x"),
             name: "keiko-laptop".to_owned(),
         }

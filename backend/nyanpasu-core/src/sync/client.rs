@@ -164,7 +164,11 @@ impl SyncClient {
             .await
     }
 
-    pub async fn restore_snapshot(&self, snapshot_id: String) -> Result<(), SyncFailure> {
+    /// Restore a snapshot through the serial sync owner.
+    pub async fn restore_snapshot(
+        &self,
+        snapshot_id: String,
+    ) -> Result<super::engine::RestoreReport, SyncFailure> {
         self.call(|reply| Message::RestoreSnapshot { snapshot_id, reply })
             .await
     }

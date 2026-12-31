@@ -321,6 +321,16 @@ export const useProfileMutations = () => {
     onSuccess: invalidate,
   })
 
+  const takeOver = useMutation({
+    ...api.mutations.takeOverProfile(),
+    onSuccess: invalidate,
+  })
+
+  const detach = useMutation({
+    ...api.mutations.detachProfile(),
+    onSuccess: invalidate,
+  })
+
   const replaceDefinition = useMutation({
     mutationKey: replaceProfileDefinition.mutationKey,
     mutationFn: async ({
@@ -518,6 +528,8 @@ export const useProfileMutations = () => {
     patchMetadata,
     patchRemoteOptions,
     replaceDefinition,
+    takeOver,
+    detach,
     activate,
     setValidFields,
     setGlobalTransforms,

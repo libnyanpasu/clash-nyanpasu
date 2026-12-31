@@ -44,6 +44,8 @@ fn check_transform_deletions(active: Option<&str>, expected: &[&str]) {
         "global-step",
     ];
     let mut local_state = PortableState::new();
+    let active_dependencies =
+        profiles.runtime_profile_dependencies(active.map(|id| ProfileId(id.into())).as_ref());
     let mut expected_remote = profiles;
     for uid in transform_ids {
         remote.payload["items"].as_object_mut().unwrap().remove(uid);
@@ -73,7 +75,7 @@ fn check_transform_deletions(active: Option<&str>, expected: &[&str]) {
         policy: ConflictPolicy::Manual,
         pinned: &pinned,
         resolutions,
-        active_profile: active,
+        active_dependencies: &active_dependencies,
         pending: &pending,
     };
     let no_resolutions = BTreeMap::new();
@@ -205,7 +207,12 @@ fn plan_catalog(
         policy: ConflictPolicy::Manual,
         pinned: &BTreeSet::new(),
         resolutions,
-        active_profile: Some("composition"),
+        active_dependencies: &nyanpasu_config::sync::document::decode_profiles(
+            &Profiles::default(),
+            &document(local),
+        )
+        .unwrap()
+        .runtime_profile_dependencies(Some(&ProfileId("composition".into()))),
         pending: &BTreeSet::new(),
     })
     .unwrap()

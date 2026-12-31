@@ -429,7 +429,7 @@ fn run(
     // unmanaged → managed settings → defaults → builtin×N → include-all
     // expansion. Nyanpasu's own steps record the patch they made instead of
     // diffing the trees.
-    for (index, transform_id) in inputs.profiles.global_transforms.iter().enumerate() {
+    for (index, transform_id) in inputs.profiles.effective_global_transforms().enumerate() {
         let (next, kind, entries, failed) = or_halt!(
             apply_transform(
                 inputs.profiles,

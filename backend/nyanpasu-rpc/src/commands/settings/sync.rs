@@ -142,7 +142,7 @@ pub async fn resolve_sync_conflicts(
 pub async fn restore_sync_snapshot(
     client: RpcState<'_, NyanpasuClient>,
     snapshot_id: String,
-) -> Result<()> {
+) -> Result<nyanpasu_core::sync::engine::RestoreReport> {
     Ok(client.restore_sync_snapshot(snapshot_id).await?)
 }
 

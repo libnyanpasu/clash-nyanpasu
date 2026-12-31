@@ -141,6 +141,14 @@ pub trait PortableStatePort: Send + Sync + 'static {
         files: ProfileFiles,
     ) -> Result<ApplyOutcome, ApplyError>;
 
+    /// A verified snapshot candidate bypasses the untrusted vault decoder.
+    async fn restore_profiles(
+        &self,
+        expected: Version,
+        candidate: Profiles,
+        files: ProfileFiles,
+    ) -> Result<ApplyOutcome, ApplyError>;
+
     async fn apply_profile_file(
         &self,
         files: &dyn SyncFilePort,
@@ -241,11 +249,24 @@ pub(crate) fn apply_profile_file(
         return Ok(ApplyOutcome::VersionConflict);
     }
     let name = change.logical.as_str().strip_prefix("profiles/");
+    let slot = name
+        .and_then(|path| nyanpasu_config::profile::ManagedProfilePath::new(path).ok())
+        .map(|path| path.slot_key());
     let holder = profiles
         .items
         .values()
         .filter_map(|item| item.definition.source())
-        .find(|source| Some(source.materialized().file.as_str()) == name);
+        .find(|source| Some(source.reserved_file().slot_key()) == slot);
+    if holder.is_some_and(|source| Some(source.reserved_file().as_str()) != name) {
+        return Ok(if change.replacement.is_none() {
+            ApplyOutcome::Committed { deferred: false }
+        } else {
+            ApplyOutcome::VersionConflict
+        });
+    }
+    if change.replacement.is_none() && holder.is_some_and(ProfileSource::inactive) {
+        return Ok(ApplyOutcome::Committed { deferred: false });
+    }
     if let Some(ProfileSource::Local {
         binding: LocalBinding::External { .. },
     }) = holder
@@ -275,20 +296,38 @@ pub trait SyncSnapshotPort: Send + Sync + 'static {
         pre_images: &std::collections::BTreeMap<LogicalPath, Vec<u8>>,
         keep: Option<&str>,
     ) -> Result<String, ApplyError>;
+    /// Associate a snapshot with the selected vault when one has been initialized.
+    fn capture_for(
+        &self,
+        images: &BTreeMap<LogicalPath, Vec<u8>>,
+        keep: Option<&str>,
+        _vault: Option<&str>,
+    ) -> Result<String, ApplyError> {
+        self.capture(images, keep)
+    }
     fn load(&self, snapshot_id: &str) -> Result<BTreeMap<LogicalPath, Vec<u8>>, ApplyError>;
 
     fn load_for_restore(&self, snapshot_id: &str) -> Result<SnapshotContents, ApplyError> {
         Ok(SnapshotContents {
             pre_images: self.load(snapshot_id)?,
-            failures: Vec::new(),
+            ..Default::default()
         })
     }
 }
 
 #[derive(Debug, Default)]
 pub struct SnapshotContents {
+    pub origin: SnapshotOrigin,
     pub pre_images: BTreeMap<LogicalPath, Vec<u8>>,
     pub failures: Vec<ApplyError>,
+}
+
+/// Trust is conferred only by the local snapshot adapter.
+#[derive(Debug, Default)]
+pub enum SnapshotOrigin {
+    #[default]
+    Foreign,
+    Verified(nyanpasu_config::sync::restore::LocalProfiles),
 }
 
 /// The manifest of one snapshot, for the UI.
@@ -312,6 +351,7 @@ pub trait SyncStatusSink: Send + Sync + 'static {
 
 /// Everything a sync actor is constructed with.
 pub struct SyncPorts {
+    pub machine: Arc<nyanpasu_contracts::sync::MachineIdentity>,
     pub dirty: super::SyncDirty,
     /// Creates a restorable local configuration backup on a blocking worker.
     pub backup: Arc<dyn Fn() -> Result<(), ApplyError> + Send + Sync>,

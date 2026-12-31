@@ -174,7 +174,7 @@ pub struct PlanInput<'a> {
     /// Units the remote must not delete on this device.
     pub pinned: &'a BTreeSet<LogicalPath>,
     pub resolutions: &'a BTreeMap<String, ConflictSide>,
-    pub active_profile: Option<&'a str>,
+    pub active_dependencies: &'a indexmap::IndexSet<nyanpasu_config::profile::ProfileId>,
     pub pending: &'a BTreeSet<String>,
 }
 
@@ -408,9 +408,9 @@ fn ownership(input: &PlanInput<'_>, skipped: &BTreeSet<&str>) -> Ownership {
     let held = profiles_naming(skipped, &catalogs);
     rules.decide(held.iter().copied(), None);
 
-    let active: BTreeSet<&str> = local
-        .document
-        .runtime_profile_dependencies(input.active_profile)
+    let active: BTreeSet<&str> = input
+        .active_dependencies
+        .iter()
         .filter_map(|uid| local.entries.get_key_value(uid.0.as_str()))
         .map(|(uid, _)| uid.as_str())
         .collect();
@@ -798,10 +798,10 @@ fn bind_file_identity(value: &mut Option<Value>, state: &PortableState) {
 fn materialized_profile_file(raw: &Value, include_remote: bool) -> Option<LogicalPath> {
     let item = serde_json::from_value::<ProfileItem>(raw.clone()).ok()?;
     let source = item.definition.source()?;
-    if source.is_remote() && !include_remote {
+    if source.portable_file().is_none() && !include_remote {
         return None;
     }
-    LogicalPath::parse(&format!("profiles/{}", source.materialized().file.as_str())).ok()
+    LogicalPath::parse(&format!("profiles/{}", source.reserved_file().as_str())).ok()
 }
 
 fn file_of(entry: &CatalogEntry) -> Option<LogicalPath> {
@@ -1040,7 +1040,7 @@ mod tests {
             policy,
             pinned: &BTreeSet::new(),
             resolutions: &BTreeMap::new(),
-            active_profile: None,
+            active_dependencies: &Default::default(),
             pending: &BTreeSet::new(),
         })
         .unwrap()
@@ -1161,7 +1161,7 @@ mod tests {
             policy: ConflictPolicy::RemoteWins,
             pinned: &pinned,
             resolutions: &BTreeMap::new(),
-            active_profile: None,
+            active_dependencies: &Default::default(),
             pending: &BTreeSet::new(),
         })
         .unwrap();
@@ -1202,7 +1202,7 @@ mod tests {
             policy: ConflictPolicy::Manual,
             pinned: &BTreeSet::new(),
             resolutions: &BTreeMap::new(),
-            active_profile: None,
+            active_dependencies: &Default::default(),
             pending: &BTreeSet::new(),
         })
         .unwrap();
@@ -1220,6 +1220,7 @@ mod tests {
             None,
             Vec::new(),
             CommitDevice {
+                machine_id: None,
                 id: DeviceId::new("x"),
                 name: "device".to_owned(),
             },

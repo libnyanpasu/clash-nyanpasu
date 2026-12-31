@@ -11,6 +11,7 @@ pub mod core_version;
 pub mod device_identity;
 pub mod elevation;
 pub mod local_networks;
+pub mod machine;
 #[cfg(feature = "network-environment")]
 pub mod network_environment;
 #[cfg(not(target_os = "android"))]

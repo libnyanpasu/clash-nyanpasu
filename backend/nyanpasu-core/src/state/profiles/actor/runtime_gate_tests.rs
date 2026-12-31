@@ -372,31 +372,63 @@ async fn a_failed_preparation_undoes_the_steps_before_it() {
 }
 
 #[cfg(unix)]
+async fn add_symlink(client: &ProfilesClient, target: &std::path::Path) -> ProfileId {
+    use nyanpasu_config::profile::{ExternalMode, NewProfileRequest};
+
+    let item = profiles::external_item(
+        "link",
+        ExternalMode::Symlink,
+        profiles::external_path(target),
+    );
+    let request = NewProfileRequest {
+        metadata: item.metadata,
+        definition: item.definition,
+        folder: None,
+    };
+    client.add(request, None).await.unwrap().created.unwrap()
+}
+
+#[cfg(unix)]
 #[tokio::test]
 async fn an_external_link_is_read_only_for_the_current_profile() {
-    use nyanpasu_config::profile::ExternalMode;
+    let (client, gate, dir) = fixture(None).await;
+    let target = dir.path().join("target.yaml");
+    std::fs::write(&target, "proxies: []\n").unwrap();
+    let selected = add_symlink(&client, &target).await;
+    client.set_current(Some(selected.clone())).await.unwrap();
+    let snapshot = client.snapshot();
+    let definition = &snapshot.items[&selected].definition;
+    let path = definition.source().unwrap().reserved_file().to_string();
+    gate.events.lock().unwrap().clear();
 
-    let (client, gate, dir) = fixture(Some("selected")).await;
-    let link = |id: &str, target: &str| {
-        let target = profiles::external_path(&dir.path().join(target));
-        let item = profiles::external_item(id, ExternalMode::Symlink, target);
-        client.replace_definition(item.uid, item.definition)
-    };
-
-    // The check of the current profile covers the content behind the link.
-    std::fs::write(dir.path().join("target.yaml"), "proxies: []\n# linked\n").unwrap();
-    let report = link("selected", "target.yaml").await.unwrap();
-    let staged = BTreeMap::from([("selected.yaml".into(), "proxies: []\n# linked\n".into())]);
+    // An ordinary edit cannot grant a managed profile access to the target.
+    assert!(matches!(
+        client
+            .replace_definition(ProfileId("spare".into()), definition.clone())
+            .await,
+        Err(ProfilesError::ProfileFileNotWritable { .. })
+    ));
+    // Rebuilding a locally authorized link checks the target's current bytes.
+    let content = "proxies: []\n# linked\n";
+    std::fs::write(&target, content).unwrap();
+    let report = client
+        .restore_profiles(
+            (*snapshot).clone(),
+            client.version(),
+            ProfileFiles::default(),
+        )
+        .await
+        .unwrap();
     assert_eq!(
         *gate.events.lock().unwrap(),
         [
-            Event::Check(staged),
-            Event::Effects(vec![ProfileId("selected".into())]),
+            Event::Check(BTreeMap::from([(path, content.into())])),
+            Event::Effects(Vec::new()),
             Event::Committed(ConfigDomain::Profiles, report.version),
         ]
     );
     // A profile that does not run may name a target that is not there yet.
-    link("spare", "missing.yaml").await.unwrap();
+    add_symlink(&client, &dir.path().join("missing.yaml")).await;
 }
 
 #[tokio::test]
@@ -644,65 +676,37 @@ async fn retained_synced_update_leaves_the_previous_pair_if_preparation_fails() 
 #[cfg(unix)]
 #[tokio::test]
 async fn departing_external_symlink_unlinks_managed_link_without_touching_target() {
-    use nyanpasu_config::profile::ExternalMode;
-
     let (client, _gate, dir) = fixture(None).await;
     let target = dir.path().join("external-live.yaml");
     std::fs::write(&target, "proxies: []\n# external\n").unwrap();
     let missing = dir.path().join("external-missing.yaml");
+    let live = add_symlink(&client, &target).await;
+    let dangling = add_symlink(&client, &missing).await;
 
-    for (id, ext_path) in [("selected", &target), ("spare", &missing)] {
-        let item =
-            profiles::external_item(id, ExternalMode::Symlink, profiles::external_path(ext_path));
-        client
-            .replace_definition(item.uid, item.definition)
-            .await
-            .unwrap();
-    }
-    assert!(
-        dir.path()
-            .join("profiles/selected.yaml")
-            .symlink_metadata()
-            .unwrap()
-            .file_type()
-            .is_symlink()
-    );
-    assert!(
-        dir.path()
-            .join("profiles/spare.yaml")
-            .symlink_metadata()
-            .unwrap()
-            .file_type()
-            .is_symlink()
-    );
-
-    let version = client.version();
     let mut next = client.snapshot().as_ref().clone();
-    next.items.shift_remove(&ProfileId("selected".into()));
-    next.items.shift_remove(&ProfileId("spare".into()));
-    let mut files = ProfileFiles::default();
-    files.scanned.insert(
-        "selected.yaml".into(),
-        ObjectId::of(b"proxies: []\n# external\n"),
-    );
-
+    let links = [live, dangling].map(|uid| {
+        let item = next.items.shift_remove(&uid).unwrap();
+        let file = item.definition.source().unwrap().reserved_file();
+        let path = dir.path().join("profiles").join(file.as_path());
+        assert!(path.symlink_metadata().unwrap().file_type().is_symlink());
+        path
+    });
+    // External files contribute no managed bytes to the sync scan.
     client
-        .replace_for(next, Some(version), files, Default::default())
+        .replace_for(
+            next,
+            Some(client.version()),
+            ProfileFiles::default(),
+            Default::default(),
+        )
         .await
         .unwrap();
-
-    assert!(
-        dir.path()
-            .join("profiles/selected.yaml")
-            .symlink_metadata()
-            .is_err()
-    );
-    assert!(
-        dir.path()
-            .join("profiles/spare.yaml")
-            .symlink_metadata()
-            .is_err()
-    );
+    for link in links {
+        assert_eq!(
+            link.symlink_metadata().unwrap_err().kind(),
+            std::io::ErrorKind::NotFound
+        );
+    }
     assert_eq!(
         std::fs::read_to_string(&target).unwrap(),
         "proxies: []\n# external\n",

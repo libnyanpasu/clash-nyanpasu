@@ -11,12 +11,14 @@ import {
   HoverCardTrigger,
 } from '@nyanpasu/ui/hover-card'
 import { m } from '@/paraglide/messages'
+import { useMatchesPlatform } from '@nyanpasu/platform/react'
 import {
   compositionMembersOf,
   getProfileSource,
   getRemoteSource,
   isConfigItem,
   scopedTransformsOf,
+  useSyncDeviceName,
 } from '@nyanpasu/query'
 import type { ProfileItem_Serialize } from '@nyanpasu/rpc/types'
 import { cn } from '@nyanpasu/utils'
@@ -41,9 +43,22 @@ export const sourceLabelOf = (profile: ProfileItem_Serialize) => {
   if (!source) return m.profile_kind_composition()
   if (source.type === 'remote') return m.profile_source_remote()
 
+  if (source.binding.type === 'external' && !source.binding.target) {
+    return m.profile_external_inactive({
+      owner: m.profile_source_external(),
+    })
+  }
+
   return source.binding.type === 'external'
     ? m.profile_source_external()
     : m.profile_source_local()
+}
+
+function InactiveSourceLabel({ machineId }: { machineId: string }) {
+  const owner = useSyncDeviceName(machineId)
+  return m.profile_external_inactive({
+    owner: owner || m.profile_source_external(),
+  })
 }
 
 const updateIntervalLabel = (minutes: number) => {
@@ -69,6 +84,13 @@ export default function ProfileCardFeatures({
 }) {
   const remote = getRemoteSource(profile)
   const source = getProfileSource(profile)
+  const desktop = useMatchesPlatform('desktop')
+  const inactiveOwner =
+    desktop &&
+    source?.type === 'local' &&
+    source.binding.type === 'external' &&
+    !source.binding.target &&
+    source.binding.machine_id
   const transforms = scopedTransformsOf(profile)
   const transformLabel = transformLabelOf(profile)
   const transformDetailsId = useId()
@@ -103,7 +125,11 @@ export default function ProfileCardFeatures({
           ) : (
             <FolderCodeRounded className="size-3.5" aria-hidden />
           ))}
-        {sourceLabelOf(profile)}
+        {inactiveOwner ? (
+          <InactiveSourceLabel machineId={inactiveOwner} />
+        ) : (
+          sourceLabelOf(profile)
+        )}
       </ProfileCardChip>
 
       {!compact && remote && remote.option.update_interval_minutes > 0 && (

@@ -403,6 +403,7 @@ struct NyanpasuClientInner {
     icons: crate::service::icon::IconService,
     network_diagnostics: Arc<dyn NetworkDiagnostics>,
     outbound_policy: nyanpasu_contracts::net::OutboundPolicy,
+    machine: Arc<nyanpasu_contracts::sync::MachineIdentity>,
     allow_external_profiles: bool,
     local_networks: Arc<dyn nyanpasu_contracts::local_networks::LocalNetworkSource>,
     local_source: Arc<traffic::LocalSourceCache>,
@@ -489,6 +490,7 @@ impl NyanpasuClient {
             file_ports.fs.clone(),
             file_ports.fetcher,
             file_ports.materialization,
+            host_adapters.machine.clone(),
             host_adapters.allow_external_profiles,
             shutdown.child_token(),
             &tasks,
@@ -889,6 +891,7 @@ impl NyanpasuClient {
             activity.reporter(activity::Producer::Sync),
         ));
         let sync = crate::client::sync::SyncSetup {
+            machine: host_adapters.machine.clone(),
             storage: storage.clone(),
             bundle_metadata,
             paths: &paths,
@@ -963,6 +966,7 @@ impl NyanpasuClient {
                 icons,
                 network_diagnostics: host_adapters.network_diagnostics,
                 outbound_policy: host_adapters.outbound_policy,
+                machine: host_adapters.machine,
                 allow_external_profiles: host_adapters.allow_external_profiles,
                 local_networks: host_adapters.local_networks,
                 local_source,
@@ -2522,40 +2526,61 @@ impl NyanpasuClient {
         Ok(usage)
     }
 
-    fn read_script_transform_entry(
+    async fn read_script_transform_entry(
         &self,
         transform_id: &ProfileId,
     ) -> Result<(
+        nyanpasu_state_engine::Version,
         nyanpasu_config::profile::ScriptRuntime,
         std::collections::BTreeMap<String, serde_json::Value>,
         String,
     )> {
         use nyanpasu_config::profile::TransformDefinition;
 
-        let snapshot = self.inner.profiles.snapshot();
-        let Some(item) = snapshot.items.get(transform_id) else {
-            return Err(ProfileNotFoundSnafu {
-                uid: transform_id.clone(),
-            }
-            .build()
-            .into());
-        };
-        let ProfileDefinition::Transform {
-            transform: TransformDefinition::Script(script),
-        } = &item.definition
-        else {
-            return Err(ScriptOptionsError::NotScriptTransform {
-                profile_id: transform_id.0.clone(),
-            }
-            .into());
-        };
-        let source_code = snafu::ResultExt::context(
-            self.inner.fs.read(&script.source.materialized().file),
-            ReadProfileFileSnafu {
-                uid: transform_id.clone(),
-            },
-        )?;
-        Ok((script.runtime, script.options.clone(), source_code))
+        self.inner
+            .profiles
+            .content_reader()
+            .committed(|versioned| async move {
+                let snapshot = &versioned.state;
+                let Some(item) = snapshot.items.get(transform_id) else {
+                    return Err(ProfileNotFoundSnafu {
+                        uid: transform_id.clone(),
+                    }
+                    .build()
+                    .into());
+                };
+                let ProfileDefinition::Transform {
+                    transform: TransformDefinition::Script(script),
+                } = &item.definition
+                else {
+                    return Err(ScriptOptionsError::NotScriptTransform {
+                        profile_id: transform_id.0.clone(),
+                    }
+                    .into());
+                };
+                if script.source.inactive()
+                    || (!self.inner.allow_external_profiles && Profiles::is_external_item(item))
+                {
+                    return Err(ProfilesError::ProfileHasNoFile {
+                        uid: transform_id.clone(),
+                    }
+                    .into());
+                }
+                let source_code = snafu::ResultExt::context(
+                    self.inner.fs.read(&script.source.materialized().file),
+                    ReadProfileFileSnafu {
+                        uid: transform_id.clone(),
+                    },
+                )?;
+                Ok((
+                    versioned.version,
+                    script.runtime,
+                    script.options.clone(),
+                    source_code,
+                ))
+            })
+            .await
+            .map_err(crate::state::profiles::actor::ProfilesActor::recovery_required)?
     }
 
     pub async fn get_script_transform_options(
@@ -2566,8 +2591,8 @@ impl NyanpasuClient {
             ScriptTransformOptionsSnapshot, resolve_script_options,
         };
 
-        let (runtime, saved_values, source_code) =
-            self.read_script_transform_entry(transform_id)?;
+        let (_, runtime, saved_values, source_code) =
+            self.read_script_transform_entry(transform_id).await?;
         match self
             .inner
             .runtime_build
@@ -2615,7 +2640,8 @@ impl NyanpasuClient {
             validate_script_options,
         };
 
-        let (runtime, _saved, source_code) = self.read_script_transform_entry(transform_id)?;
+        let (expected, runtime, _, source_code) =
+            self.read_script_transform_entry(transform_id).await?;
         let manifest = match self
             .inner
             .runtime_build
@@ -2643,7 +2669,7 @@ impl NyanpasuClient {
         let Some(report) = self
             .inner
             .profiles
-            .set_script_options(transform_id.clone(), options.clone())
+            .set_script_options(transform_id.clone(), expected, options.clone())
             .await?
         else {
             return Err(ScriptOptionsError::NotScriptTransform {
@@ -2673,10 +2699,11 @@ impl NyanpasuClient {
         &self,
         transform_id: &ProfileId,
     ) -> Result<nyanpasu_config::script_transform::ScriptTransformOptionsSnapshot> {
+        let (expected, ..) = self.read_script_transform_entry(transform_id).await?;
         let Some(report) = self
             .inner
             .profiles
-            .set_script_options(transform_id.clone(), Default::default())
+            .set_script_options(transform_id.clone(), expected, Default::default())
             .await?
         else {
             return Err(ScriptOptionsError::NotScriptTransform {
@@ -2805,6 +2832,27 @@ impl NyanpasuClient {
         Ok(self.after_commit(&report).await)
     }
 
+    pub async fn take_over_profile(
+        &self,
+        review: nyanpasu_config::profile::BindingReview,
+        target: nyanpasu_config::profile::ExternalProfilePath,
+    ) -> Result<nyanpasu_runtime_values::runtime::MutationOutcome<()>> {
+        let report = self
+            .inner
+            .profiles
+            .change_binding(review, Some(target))
+            .await?;
+        Ok(self.after_commit(&report).await)
+    }
+
+    pub async fn detach_profile(
+        &self,
+        review: nyanpasu_config::profile::BindingReview,
+    ) -> Result<nyanpasu_runtime_values::runtime::MutationOutcome<()>> {
+        let report = self.inner.profiles.change_binding(review, None).await?;
+        Ok(self.after_commit(&report).await)
+    }
+
     pub async fn replace_profile_definition(
         &self,
         uid: ProfileId,
@@ -2843,28 +2891,47 @@ impl NyanpasuClient {
     }
 
     pub async fn get_profile_materialized_path(&self, uid: ProfileId) -> Result<PathBuf> {
-        let snapshot = self.inner.profiles.snapshot();
-        let item = snapshot
-            .items
-            .get(&uid)
-            .ok_or_else(|| ProfileNotFoundSnafu { uid: uid.clone() }.build())?;
-        let source = item
-            .definition
-            .source()
-            .ok_or_else(|| ProfileHasNoFileSnafu { uid }.build())?;
-        Ok(self
-            .inner
-            .profiles_dir
-            .join(source.materialized().file.as_path()))
+        self.inner
+            .profiles
+            .content_reader()
+            .committed(|versioned| async move {
+                let snapshot = &versioned.state;
+                let item = snapshot
+                    .items
+                    .get(&uid)
+                    .ok_or_else(|| ProfileNotFoundSnafu { uid: uid.clone() }.build())?;
+                let source = item
+                    .definition
+                    .source()
+                    .filter(|source| {
+                        !source.inactive()
+                            && (self.inner.allow_external_profiles
+                                || !Profiles::is_external_item(item))
+                    })
+                    .ok_or_else(|| ProfileHasNoFileSnafu { uid }.build())?;
+                Ok(self
+                    .inner
+                    .profiles_dir
+                    .join(source.materialized().file.as_path()))
+            })
+            .await
+            .map_err(crate::state::profiles::actor::ProfilesActor::recovery_required)?
     }
 
     pub async fn read_profile_file(&self, uid: ProfileId) -> Result<String> {
-        let snapshot = self.inner.profiles.snapshot();
+        self.inner.profiles.content_reader().committed(|versioned| async move {
+        let snapshot = &versioned.state;
         let item = snapshot
             .items
             .get(&uid)
             .ok_or_else(|| ProfileNotFoundSnafu { uid: uid.clone() }.build())?;
-        if !self.inner.allow_external_profiles && Profiles::is_external_item(item) {
+        if item.definition.source().is_some_and(|source| source.inactive()) {
+            return Err(ProfilesError::ValidationFailed {
+                errors: vec![nyanpasu_config::profile::ProfileValidationError::ExternalProfileInactive { profile: uid }],
+            }.into());
+        }
+        if !self.inner.allow_external_profiles && Profiles::is_external_item(item)
+        {
             return Err(ProfilesError::ValidationFailed {
                 errors: vec![
                     nyanpasu_config::profile::ProfileValidationError::ExternalProfileDisabled {
@@ -2882,6 +2949,7 @@ impl NyanpasuClient {
             self.inner.fs.read(&source.materialized().file),
             ReadProfileFileSnafu { uid },
         )?)
+        }).await.map_err(crate::state::profiles::actor::ProfilesActor::recovery_required)?
     }
 
     pub async fn save_profile_file(
@@ -3319,11 +3387,11 @@ pub(crate) mod tests {
                 config: ConfigDefinition::File(FileConfig {
                     source: ProfileSource::Local {
                         binding: LocalBinding::External {
-                            target: ExternalProfilePath::new(
-                                ext_file.to_string_lossy().into_owned(),
-                            )
-                            .unwrap(),
-                            mode: ExternalMode::Mirror,
+                            bound: nyanpasu_config::profile::ExternalBinding::new(
+                                ExternalProfilePath::new(ext_file.to_string_lossy().into_owned())
+                                    .unwrap(),
+                                ExternalMode::Mirror,
+                            ),
                             materialized: MaterializedFile {
                                 file: ManagedProfilePath::new("ext.yaml").unwrap(),
                                 updated_at: None,

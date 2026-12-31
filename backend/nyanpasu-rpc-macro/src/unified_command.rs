@@ -983,6 +983,7 @@ mod tests {
                 "create_profile_folder",
                 "create_proxy_group_folder",
                 "delete_profile",
+                "detach_profile",
                 "discard_app_update_package",
                 "download_app_update",
                 "import_profile",
@@ -1013,6 +1014,7 @@ mod tests {
                 "set_release_channel",
                 "set_remote_access",
                 "set_service_mode",
+                "take_over_profile",
                 "update_profile",
             ]
         );
@@ -1528,7 +1530,7 @@ mod tests {
                     "duplicate {platform} command"
                 );
             }
-            assert_eq!(rows.len(), 276, "{platform} command inventory");
+            assert_eq!(rows.len(), 278, "{platform} command inventory");
             inventories.push((platform, rows));
         }
         render_capability_inventory(&inventories)

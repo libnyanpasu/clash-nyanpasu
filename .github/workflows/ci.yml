@@ -291,6 +291,8 @@ jobs:
 
       - name: Prepare sidecar and resources
         if: env.BACKEND == 'true'
+        env:
+          NYANPASU_PREPARE_GITHUB_TOKEN: ${{ github.token }}
         run: pnpm run prepare:check --cli-profile dev
 
       - name: Lint formatting
@@ -427,6 +429,8 @@ jobs:
 
       - name: Prepare sidecar and resources
         if: env.BACKEND == 'true'
+        env:
+          NYANPASU_PREPARE_GITHUB_TOKEN: ${{ github.token }}
         run: pnpm run prepare:check --cli-profile dev
 
       - name: Download frontend build outputs
@@ -539,6 +543,8 @@ jobs:
 
       - name: Prepare sidecar and resources
         if: env.BACKEND == 'true'
+        env:
+          NYANPASU_PREPARE_GITHUB_TOKEN: ${{ github.token }}
         run: pnpm run prepare:check --cli-profile dev
 
       - name: Download frontend build outputs

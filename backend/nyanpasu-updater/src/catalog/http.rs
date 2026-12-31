@@ -72,12 +72,31 @@ impl ParserInput {
     }
 }
 
+fn github_release_metadata(url: &str) -> bool {
+    let Some(path) = url.strip_prefix("https://api.github.com/repos/") else {
+        return false;
+    };
+    if path.contains(['?', '#']) {
+        return false;
+    }
+    let mut segments = path.splitn(5, '/').skip(2);
+    segments.next() == Some("releases")
+        && segments.next() == Some("tags")
+        && segments.next().is_some_and(|tag| !tag.is_empty())
+}
+
 pub(super) async fn parser_input(
     client: &Client,
     plan: &RequestPlan,
     limits: &Limits,
+    github_api: Option<&Client>,
 ) -> Result<ParserInput, TransferError> {
-    let response = open(client, plan).await?;
+    let response = match github_api {
+        Some(api) if github_release_metadata(plan.canonical_url()) => {
+            get(api, plan.canonical_url()).await?
+        }
+        _ => open(client, plan).await?,
+    };
     let headers = response
         .headers()
         .iter()
@@ -85,4 +104,24 @@ pub(super) async fn parser_input(
         .collect();
     let body = text(response, limits.body_bytes()).await?;
     Ok(ParserInput { body, headers })
+}
+
+#[test]
+fn only_canonical_github_release_requests_use_the_ci_client() {
+    assert!(github_release_metadata(
+        "https://api.github.com/repos/MetaCubeX/meta-rules-dat/releases/tags/latest"
+    ));
+    for other in [
+        "https://mirror.test/https://api.github.com/repos/a/b/releases/tags/latest",
+        "https://api.github.com.example.org/repos/a/b/releases/tags/latest",
+        "https://api.github.com@mirror.test/repos/a/b/releases/tags/latest",
+        "http://api.github.com/repos/a/b/releases/tags/latest",
+        "https://github.com/a/b/releases/download/latest/db",
+        "https://api.github.com/repos/a/b/releases/assets/123",
+        "https://api.github.com/repos/a/b/contents/config",
+        "https://api.github.com/repos/a/b/contents/config?q=/releases/tags/latest",
+        "https://api.github.com/repos/a/b?q=/releases/tags/latest",
+    ] {
+        assert!(!github_release_metadata(other));
+    }
 }

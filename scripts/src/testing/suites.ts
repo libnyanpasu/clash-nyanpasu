@@ -20,6 +20,7 @@ export const TEST_SUITES = {
     summary: 'Test core version manifest and prepare asset metadata',
     globs: [
       'manifest/*_test.ts',
+      'prepare/check_test.ts',
       'prepare/binaries_test.ts',
       'prepare/resources_test.ts',
     ],

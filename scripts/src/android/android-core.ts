@@ -2,7 +2,9 @@
 
 import { mkdir, readFile, rename } from 'node:fs/promises'
 import path from 'node:path'
-import { gunzipFile, type downloadFile } from '../prepare/download.ts'
+import { promisify } from 'node:util'
+import { gunzip } from 'node:zlib'
+import type { downloadFile } from '../prepare/download.ts'
 import { pathExists } from '../shared/path-exists.ts'
 
 const ELF_CLASS_64 = 2
@@ -69,7 +71,5 @@ export async function fetchCore(
     )
     await rename(`${archive}.part`, archive)
   }
-  const core = archive.slice(0, -'.gz'.length)
-  await gunzipFile(archive, core)
-  return readFile(core)
+  return promisify(gunzip)(await readFile(archive))
 }

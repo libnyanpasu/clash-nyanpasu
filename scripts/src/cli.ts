@@ -148,7 +148,7 @@ export const OPS_GROUPS: readonly RouterGroup[] = [
   },
   {
     name: 'gen',
-    summary: 'Code, metadata, manifest, and asset generators',
+    summary: 'Code, metadata, and asset generators',
     commands: [
       script(
         'git-info',
@@ -190,11 +190,6 @@ export const OPS_GROUPS: readonly RouterGroup[] = [
         name: 'theme-wasm',
         command: generateThemeWasmCommand,
       },
-      script(
-        'manifest',
-        'Resolve and write latest core versions to the version manifest',
-        'manifest/generate-latest-version.ts',
-      ),
     ],
   },
   {

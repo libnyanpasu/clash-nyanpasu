@@ -22,7 +22,6 @@ Put handwritten script source under `scripts/src/`, grouped by responsibility:
 | `release/`             | Version publication, build configuration, package finalization, signing and multi-version Web Demo assembly |
 | `android/`             | Placing the core in the Android app                                                                         |
 | `updater/`             | Updater manifests, release channels, platform selection and release notes                                   |
-| `manifest/`            | Core version resolution and version manifest generation                                                     |
 | `artifacts/`           | Build cache and artifact/file-server operations                                                             |
 | `notifications/`       | Release notifications                                                                                       |
 | `generate/`            | Git metadata, data slots, offline map, credits, tray icons and script editor types                          |

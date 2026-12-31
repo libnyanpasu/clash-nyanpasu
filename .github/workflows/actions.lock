@@ -12,12 +12,6 @@ workflows:
         - 'pnpm/action-setup@v6.1.1'
         - 'swatinem/rust-cache@v2.9.3'
         - 'taiki-e/install-action@v2.90.8'
-    '.github/workflows/daily.yml':
-        - 'actions/checkout@v7.0.1'
-        - 'actions/create-github-app-token@v3.4.0'
-        - 'actions/setup-node@v7.2.0'
-        - 'oleksiyrudenko/gha-git-credentials@v2.1.2'
-        - 'pnpm/action-setup@v6.1.1'
     '.github/workflows/deploy-web-demo.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/configure-pages@v6.0.0'

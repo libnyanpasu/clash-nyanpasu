@@ -12,6 +12,8 @@ const ELF_LITTLE_ENDIAN = 1
 const EM_AARCH64 = 183
 const PT_INTERP = 3
 const ANDROID_INTERPRETER = '/system/bin/linker64'
+// Android is outside the signed catalog's desktop platform set.
+const ANDROID_MIHOMO_VERSION = 'v1.19.36'
 
 /** Throws unless the file is an aarch64 ELF that Android can load. */
 export function verifyAndroidElf(
@@ -55,11 +57,7 @@ export async function fetchCore(
   workspaceRoot: string,
   download: typeof downloadFile,
 ): Promise<Buffer> {
-  const manifest = JSON.parse(
-    await readFile(path.join(workspaceRoot, 'manifest/version.json'), 'utf8'),
-  ) as { latest: { mihomo: string } }
-  const version = manifest.latest.mihomo
-  // Not in the manifest's `arch_template`, which lists desktop sidecar hosts only.
+  const version = ANDROID_MIHOMO_VERSION
   const asset = `mihomo-android-arm64-v8-${version}.gz`
   const cacheDir = path.join(workspaceRoot, 'node_modules/.verge/android')
   const archive = path.join(cacheDir, asset)

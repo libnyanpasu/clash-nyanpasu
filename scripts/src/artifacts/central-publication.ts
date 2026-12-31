@@ -1,6 +1,14 @@
-import { copyFile, mkdir, readdir, rm, writeFile } from 'node:fs/promises'
+import {
+  constants,
+  copyFile,
+  mkdir,
+  readdir,
+  rm,
+  writeFile,
+} from 'node:fs/promises'
 import * as path from 'node:path'
 import { isNotFound } from '../shared/errors.ts'
+import { nightlyAssetName } from '../updater/nightly-assets.ts'
 import {
   createIaItemIdentifier,
   preparePublicationManifest,
@@ -25,6 +33,8 @@ export interface CentralPublicationOptions {
   attempt: string
   itemPrefix: string
   publishedAt?: string
+  // Recovery must reproduce the exact filenames in pre-versioning reports.
+  legacyUpdaterNames?: boolean
 }
 
 export function classifyPublicationArtifactDirectory(
@@ -233,6 +243,10 @@ export async function prepareCentralPublication(
     options.channel === 'nightly'
       ? `${options.runId}-${options.attempt}-${options.commit}`
       : options.tag!
+  const updaterBuildId =
+    options.channel === 'nightly' && !options.legacyUpdaterNames
+      ? globalBuildId
+      : undefined
   const folderPath =
     options.channel === 'nightly'
       ? `nightly/${options.runId}-${options.attempt}-${options.commit}`
@@ -266,8 +280,12 @@ export async function prepareCentralPublication(
     for (const artifact of byTarget
       .get(target)!
       .sort((a, b) => a.fileName.localeCompare(b.fileName))) {
-      const destination = path.join(targetDir, artifact.fileName)
-      await copyFile(artifact.path, destination)
+      // Validate installer/archive pairs under their build names first.
+      const destination = path.join(
+        targetDir,
+        nightlyAssetName(artifact.fileName, updaterBuildId),
+      )
+      await copyFile(artifact.path, destination, constants.COPYFILE_EXCL)
       files.push(destination)
     }
     const buildId = `${options.runId}-${options.attempt}-${options.commit}-${target}`
@@ -304,6 +322,7 @@ export async function prepareCentralPublication(
   }
   const context = {
     schemaVersion: 1,
+    updaterBuildId,
     channel: options.channel,
     buildId: globalBuildId,
     folderPath,

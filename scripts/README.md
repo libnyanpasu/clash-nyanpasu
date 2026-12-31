@@ -135,9 +135,14 @@ is the existing nightly baseline. Publishing requires an existing nightly releas
 The publisher checks the six manifests, symbols, updater signatures and core
 policies before staging changed assets. It checks sizes and SHA-256 digests
 again after renaming and moves the tag only once the final inventory matches.
-The updater, Homebrew and Linux jobs select those published IDs while older
-assets are still present. Cleanup waits for the base updater and rechecks the
-tag and obsolete IDs. If a later job fails, rerun that job to complete publication.
+Nightly updater archives, signatures and core policies use the same
+`nightly-<run>-<attempt>-<sha>-` prefix on GitHub and SourceForge. A retry
+cannot replace those names with different bytes. The updater, Homebrew and
+Linux jobs select the published IDs while older assets are still present.
+Cleanup waits for the base updater, rechecks the tag and obsolete IDs, and
+keeps the packages referenced by both previous feeds through the next
+successful publication. If the previous feeds cannot be established, keep
+older updater packages. If a later job fails, rerun that job to complete publication.
 
 ## Updater distribution
 
@@ -229,7 +234,8 @@ identities during recovery; it does not enable IA publication.
 SourceForge uploads two targets concurrently with jittered retries for
 transient SFTP connection failures, and public verification checks four files
 concurrently. Normal publication hashes the mirror once in its independent
-verification job. Nightly cleanup requires archived copies of all six targets
+verification job. Nightly cleanup keeps the newest two SourceForge directories
+and any older build advertised by the previous feeds. It requires archived copies of all six targets
 (Telegram, or legacy ready IA entries) before deleting an old SF folder. Missing
 credentials or archives retain the folder. Releases are never pruned.
 

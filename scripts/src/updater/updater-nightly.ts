@@ -5,6 +5,7 @@ import { Octokit } from 'octokit'
 import { listReleaseAssets } from '../release/release-assets.ts'
 import { execText } from '../shared/command.ts'
 import { colorize, consola } from '../shared/logger.ts'
+import { assetsForCommit } from './nightly-assets.ts'
 import { latestBuild, publishUpdater } from './publish-updater.ts'
 import {
   attachNightlySourceforgeMirrors,
@@ -89,21 +90,23 @@ async function resolveUpdater() {
     tag: 'pre-release',
   })
 
-  const assets = await listReleaseAssets(
+  const publishedIds = process.env['PUBLISHED_ASSET_IDS'] || undefined
+  const inventory = await listReleaseAssets(
     github,
     options,
     latestPreRelease.id,
-    process.env['PUBLISHED_ASSET_IDS'] || undefined,
+    publishedIds,
   )
+  const commit = await execText('git', {
+    args: ['rev-parse', '--verify', 'refs/tags/pre-release^{commit}'],
+  })
+  const assets = publishedIds ? inventory : assetsForCommit(inventory, commit)
   const latestContent = assets.find((asset) => asset.name === 'latest.json')
   let shortHash = latestContent
     ? await latestBuild(latestContent.browser_download_url)
     : undefined
 
   if (!shortHash) {
-    const commit = await execText('git', {
-      args: ['rev-parse', '--verify', 'refs/tags/pre-release^{commit}'],
-    })
     // Must match the fixed-length hash prepare-nightly.ts signs into the build.
     shortHash = commit.slice(0, 7)
   }

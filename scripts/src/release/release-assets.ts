@@ -13,6 +13,7 @@ export const assetSchema = z.object({
 export type Asset = z.infer<typeof assetSchema>
 export interface LocalAsset {
   name: string
+  immutable?: boolean
   size: number
   digest: string
   body: () => Promise<Blob>
@@ -212,6 +213,8 @@ export async function replaceAssets(
         expected.set(file.name, old.id)
         continue
       }
+      if (old && file.immutable)
+        throw new Error(`Cannot replace immutable asset ${file.name}`)
       const name = 'nyanpasu-stage-' + randomUUID()
       pending.set(name, undefined)
       const asset = await api.upload(name, file)

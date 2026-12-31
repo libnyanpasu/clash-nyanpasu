@@ -51,7 +51,9 @@ backend-specific `storage-publication-sourceforge` or `storage-publication-teleg
 lock. Nightly publication checks the six manifests and updater signatures, stages
 the assets and verifies their final IDs and digests before moving the tag.
 Updater generation and mirror uploads then run independently. Only a successful
-base updater permits cleanup of the previous nightly IDs. A second updater job attaches verified SourceForge metadata
+base updater permits cleanup of obsolete IDs. Updater archive URLs include
+the run, attempt and commit. Cleanup preserves packages and signed metadata
+from the previous feeds. A second updater job attaches verified SourceForge metadata
 only after the base updater and mirror verification succeed. The legacy core feed
 is frozen for older clients. GitHub-generated Copilot workflows are managed by GitHub rather than
 these YAML files.

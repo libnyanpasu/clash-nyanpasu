@@ -13,12 +13,21 @@ import { hashFile } from '../artifacts/sourceforge.ts'
 import { defineCommand } from '../shared/cli.ts'
 import { WORKSPACE_ROOT } from '../shared/repo-paths.ts'
 import {
+  canRetireUpdater,
+  nightlyAssetName,
+  nightlyFeed,
+  nightlyPrefix,
+  retainedNightlyFiles,
+  type NightlyFeed,
+} from '../updater/nightly-assets.ts'
+import {
   collectUpdaterPlatforms,
   UPDATER_TARGETS,
 } from '../updater/updater-platforms.ts'
 import {
   assetSchema,
   githubAssets,
+  listReleaseAssets,
   replaceAssets,
   retireAssets,
   UnconfirmedPublication,
@@ -45,18 +54,20 @@ function repository(env: z.infer<typeof environment>) {
   return { github, repo: { owner, repo }, readTag }
 }
 
-export async function releaseFiles(root: string) {
+export async function releaseFiles(root: string, buildId?: string) {
   const names = new Set<string>()
   const files = []
   for (const path of await filesUnder(root)) {
     const file = relative(root, path)
-    const name = publicationName(file)
+    const original = publicationName(file)
+    const name = nightlyAssetName(original, buildId)
     if (names.has(name)) throw new Error(`Duplicate release asset ${name}`)
     names.add(name)
     const { fileSize, sha256 } = await hashFile(path)
     if (!fileSize) throw new Error(`Empty release asset ${name}`)
     files.push({
       name,
+      immutable: nightlyPrefix.test(name),
       size: fileSize,
       digest: 'sha256:' + sha256,
       body: () => openAsBlob(path),
@@ -88,24 +99,26 @@ export async function verifyNightly(
   reports: string,
   commit: string,
   runId: string,
+  expectedBuildId: string,
 ) {
   const packages = new Map(files.map((file) => [file.name, file]))
-  let buildId: string | undefined
+  const [run, attempt, sha, extra] = expectedBuildId.split('-')
+  if (
+    run !== runId ||
+    !/^\d+$/.test(attempt) ||
+    sha !== commit ||
+    extra !== undefined
+  )
+    throw new Error('Wrong build identity for nightly publication')
   for (const target of CENTRAL_PUBLICATION_TARGETS) {
     const manifest = report.parse(
       JSON.parse(
         await readFile(join(reports, 'manifests', target + '.json'), 'utf8'),
       ),
     )
-    buildId ??= manifest.buildId.slice(0, -target.length - 1)
-    const [run, attempt, sha, extra] = buildId.split('-')
     if (
-      run !== runId ||
-      !/^\d+$/.test(attempt) ||
-      sha !== commit ||
-      extra !== undefined ||
       manifest.target !== target ||
-      manifest.buildId !== buildId + '-' + target
+      manifest.buildId !== expectedBuildId + '-' + target
     )
       throw new Error(`Wrong build identity for ${target}`)
     for (const entry of manifest.artifacts) {
@@ -170,14 +183,17 @@ const managedNightly = [
   /^Clash\.Nyanpasu_\d+\.\d+\.\d+-alpha\.\d{14}\.g[a-f0-9]{7}_(?:amd64|arm64)\.(?:deb|AppImage(?:\.tar\.gz(?:\.sig|\.core-compat\.json)?)?)(?:\.sha256)?$/,
   /^Clash\.Nyanpasu-\d+\.\d+\.\d+-0\.alpha\.\d{14}\.g[a-f0-9]{7}\.(?:x86_64|aarch64)\.rpm(?:\.sha256)?$/,
   /^Clash\.Nyanpasu_[a-f0-9]{9,40}_windows-(?:x86_64|aarch64)_symbols\.7z$/,
-  /^Clash\.Nyanpasu_\d+\.\d+\.\d+_(?:fixed-webview-)?(?:arm64|x64)-(?:setup\.nsis\.zip(?:\.sig|\.core-compat\.json)?|(?:setup|updater)\.exe)$/,
+  /^Clash\.Nyanpasu_\d+\.\d+\.\d+(?:-alpha\+[a-f0-9]{7})?_(?:fixed-webview-)?(?:arm64|x64)-(?:(?:setup\.nsis|updater)\.zip|(?:installer|setup|updater)\.exe)(?:\.sig|\.core-compat\.json)?$/,
+  /^Clash\.Nyanpasu\.(?:x86_64|aarch64)\.app\.tar\.gz(?:\.sig|\.core-compat\.json)?$/,
   /^linuxdeploy-[a-f0-9]{7}-x86_64\.AppImage$/,
 ]
 
 function managed(asset: Asset) {
   return (
     asset.state === 'uploaded' &&
-    (managedNightly.some((pattern) => pattern.test(asset.name)) ||
+    (managedNightly.some((pattern) =>
+      pattern.test(asset.name.replace(nightlyPrefix, '')),
+    ) ||
       (asset.name.slice(0, -36) === 'nyanpasu-backup-' + asset.id + '-' &&
         z.uuid().safeParse(asset.name.slice(-36)).success))
   )
@@ -187,13 +203,55 @@ export function obsoleteAssets(
   previous: Asset[],
   published: Asset[],
   backups: Asset[],
+  prior: NightlyFeed[] = [],
 ) {
   const names = new Set(published.map((asset) => asset.name))
+  const protectedFiles = retainedNightlyFiles(prior, names)
 
   return [
     ...backups,
-    ...previous.filter((asset) => !names.has(asset.name) && managed(asset)),
+    ...previous.filter(
+      (asset) =>
+        !names.has(asset.name) &&
+        managed(asset) &&
+        canRetireUpdater(asset.name, protectedFiles),
+    ),
   ]
+}
+
+async function previousFeeds(
+  github: Octokit,
+  repo: { owner: string; repo: string },
+  token: string,
+) {
+  try {
+    const { data } = await github.rest.repos.getReleaseByTag({
+      ...repo,
+      tag: 'updater',
+    })
+    const assets = await listReleaseAssets(github, repo, data.id)
+    const feeds: NightlyFeed[] = []
+    for (const name of ['update-nightly.json', 'update-nightly-proxy.json']) {
+      const asset = assets.find((item) => item.name === name)
+      if (!asset) return []
+      const response = await fetch(asset.url, {
+        headers: {
+          accept: 'application/octet-stream',
+          authorization: `Bearer ${token}`,
+        },
+        signal: AbortSignal.timeout(30_000),
+      })
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+      feeds.push(nightlyFeed.parse(await response.json()))
+    }
+
+    return feeds
+  } catch {
+    console.warn(
+      'Cannot establish the previous nightly feeds. Keeping older updater files.',
+    )
+    return []
+  }
 }
 
 export const publishAssetsCommand = defineCommand({
@@ -220,16 +278,30 @@ export const publishAssetsCommand = defineCommand({
   async run({ env, options, positionals }) {
     const tag = env.RELEASE_TAG
     const nightly = tag === nightlyTag
-    const files = await releaseFiles(positionals[0])
+    let files: Awaited<ReturnType<typeof releaseFiles>>
     if (nightly) {
       if (!options.reports)
         throw new Error('Missing nightly publication reports')
+      const { updaterBuildId } = z
+        .object({ updaterBuildId: z.string().regex(/^\d+-\d+-[a-f0-9]{40}$/) })
+        .parse(
+          JSON.parse(
+            await readFile(
+              join(options.reports, 'publication-context.json'),
+              'utf8',
+            ),
+          ),
+        )
+      files = await releaseFiles(positionals[0], updaterBuildId)
       await verifyNightly(
         files,
         options.reports,
         env.GITHUB_SHA,
         env.GITHUB_RUN_ID,
+        updaterBuildId,
       )
+    } else {
+      files = await releaseFiles(positionals[0])
     }
     const { github, repo, readTag } = repository(env)
     const { data: release } = await github.rest.repos.getReleaseByTag({
@@ -238,6 +310,9 @@ export const publishAssetsCommand = defineCommand({
     })
     const api = githubAssets(github, repo, env.GITHUB_TOKEN, release.id)
     const original = nightly ? await readTag() : undefined
+    const prior = nightly
+      ? await previousFeeds(github, repo, env.GITHUB_TOKEN)
+      : []
     const result = await replaceAssets(api, files, async () => {
       if (!nightly) return
       if ((await readTag()) !== original)
@@ -271,10 +346,17 @@ export const publishAssetsCommand = defineCommand({
       result.previous,
       result.published,
       result.backups,
+      prior,
     )
+    const priorMirrors = new Set<string>()
+    for (const feed of prior) {
+      for (const platform of Object.values(feed.platforms)) {
+        if (platform.build_id) priorMirrors.add(platform.build_id)
+      }
+    }
     await appendFile(
       env.GITHUB_OUTPUT,
-      `published_ids=${JSON.stringify(result.published.map((asset) => asset.id))}\nobsolete=${JSON.stringify(obsolete)}\n`,
+      `published_ids=${JSON.stringify(result.published.map((asset) => asset.id))}\nobsolete=${JSON.stringify(obsolete)}\nprior_mirrors=${prior.length ? JSON.stringify([...priorMirrors]) : ''}\n`,
     )
   },
 })

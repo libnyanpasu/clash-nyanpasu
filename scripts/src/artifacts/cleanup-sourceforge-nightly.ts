@@ -1,6 +1,7 @@
 import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import * as path from 'node:path'
+import { z } from 'zod'
 import { runCommand } from '../shared/command.ts'
 import {
   sftpQuote,
@@ -44,6 +45,7 @@ function compareRunIdentity(a: string, b: string): number {
 export function selectNightlyCleanupTargets(
   directories: readonly string[],
   promotedBuildId: string,
+  priorMirrors: readonly string[] = [],
 ): string[] | null {
   if (!MANAGED_BUILD.test(promotedBuildId)) {
     throw new Error('Invalid promoted nightly build id')
@@ -51,9 +53,13 @@ export function selectNightlyCleanupTargets(
   if (!directories.includes(promotedBuildId)) {
     throw new Error('Promoted nightly directory is missing')
   }
-  const newest = directories.toSorted(compareRunIdentity).at(-1)
-  if (newest !== promotedBuildId) return null
-  return directories.filter((directory) => directory !== promotedBuildId)
+  const ordered = directories.toSorted(compareRunIdentity)
+  if (ordered.at(-1) !== promotedBuildId) return null
+  // The last uploaded directory can belong to a run whose manifest failed.
+  // Keep the last advertised mirrors as well as the newest two directories.
+  return ordered
+    .slice(0, -2)
+    .filter((directory) => !priorMirrors.includes(directory))
 }
 
 export async function isArchiveBuildReady(
@@ -226,7 +232,14 @@ async function main(): Promise<void> {
       )
     }
     const directories = parseManagedNightlyDirectories(listing.stdout)
-    const cleanupTargets = selectNightlyCleanupTargets(directories, buildId)
+    const priorMirrors = z
+      .array(z.string().regex(MANAGED_BUILD))
+      .parse(JSON.parse(process.env['PRIOR_MIRRORS'] || '[]'))
+    const cleanupTargets = selectNightlyCleanupTargets(
+      directories,
+      buildId,
+      priorMirrors,
+    )
     if (cleanupTargets === null) {
       report.status = 'skipped-stale'
     } else {

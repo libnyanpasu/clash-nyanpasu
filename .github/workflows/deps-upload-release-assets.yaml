@@ -12,6 +12,8 @@ on:
         value: ${{ jobs.upload.outputs.published_ids }}
       obsolete:
         value: ${{ jobs.upload.outputs.obsolete }}
+      prior_mirrors:
+        value: ${{ jobs.upload.outputs.prior_mirrors }}
 
 jobs:
   upload:
@@ -22,6 +24,7 @@ jobs:
     outputs:
       published_ids: ${{ steps.publish.outputs.published_ids }}
       obsolete: ${{ steps.publish.outputs.obsolete }}
+      prior_mirrors: ${{ steps.publish.outputs.prior_mirrors }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7.0.1

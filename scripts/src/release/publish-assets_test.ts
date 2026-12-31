@@ -67,7 +67,8 @@ test('preflight binds all target reports and the two symbol archives before chec
         : directory
     await writeFile(join(dir, name), 'package')
   }
-  const files = await releaseFiles(artifacts)
+  const buildId = `123-1-${commit}`
+  const files = await releaseFiles(artifacts, buildId)
   for (const [index, target] of CENTRAL_PUBLICATION_TARGETS.entries()) {
     const file = files.find((entry) =>
       entry.directory.endsWith(directories[index]),
@@ -90,11 +91,11 @@ test('preflight binds all target reports and the two symbol archives before chec
   }
 
   await assert.rejects(
-    verifyNightly(files, root, commit, '123'),
+    verifyNightly(files, root, commit, '123', buildId),
     /Missing signature/,
   )
   await assert.rejects(
-    verifyNightly(files, root, commit, '124'),
+    verifyNightly(files, root, commit, '124', buildId),
     /Wrong build identity/,
   )
   await assert.rejects(
@@ -103,12 +104,13 @@ test('preflight binds all target reports and the two symbol archives before chec
       root,
       commit,
       '123',
+      buildId,
     ),
     /Missing Clash/,
   )
   const changed = files.map((file) => ({ ...file, digest: 'sha256:different' }))
   await assert.rejects(
-    verifyNightly(changed, root, commit, '123'),
+    verifyNightly(changed, root, commit, '123', buildId),
     /Inventory mismatch/,
   )
 

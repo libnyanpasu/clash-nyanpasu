@@ -77,6 +77,7 @@ export async function recoverCentralPublication(
     attempt: identity[2],
     itemPrefix,
     publishedAt: previous.publishedAt,
+    legacyUpdaterNames: !previous.updaterBuildId,
   })
   // Paths move between runners; all published metadata and bytes must stay identical.
   for (const [index, target] of CENTRAL_PUBLICATION_TARGETS.entries()) {

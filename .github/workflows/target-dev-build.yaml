@@ -517,8 +517,8 @@ jobs:
 
   cleanup_sourceforge_nightly:
     name: Clean Previous SourceForge Nightlies
-    if: ${{ vars.SOURCEFORGE_PROJECT != '' }}
-    needs: [updater_sourceforge, verify_sourceforge]
+    if: ${{ vars.SOURCEFORGE_PROJECT != '' && needs.upload_release_assets.outputs.prior_mirrors != '' }}
+    needs: [updater_sourceforge, verify_sourceforge, upload_release_assets]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -537,11 +537,13 @@ jobs:
 
       - name: Install script dependencies
         run: pnpm install --frozen-lockfile --filter @nyanpasu/scripts
-      - name: Retain current build and defer cleanup until old archives are ready
+
+      - name: Retain current and previous builds until older archives are ready
         run: pnpm run ops storage sourceforge-cleanup ./sourceforge-cleanup-report.json
         env:
           SOURCEFORGE_PROJECT: ${{ needs.verify_sourceforge.outputs.sourceforge_project }}
           SOURCEFORGE_BUILD_ID: ${{ needs.verify_sourceforge.outputs.sourceforge_build_id }}
+          PRIOR_MIRRORS: ${{ needs.upload_release_assets.outputs.prior_mirrors }}
           SOURCEFORGE_USERNAME: ${{ vars.SOURCEFORGE_USERNAME || secrets.SOURCEFORGE_USERNAME }}
           SOURCEFORGE_SSH_KEY: ${{ secrets.SOURCEFORGE_SSH_KEY }}
           SOURCEFORGE_KNOWN_HOSTS: ${{ secrets.SOURCEFORGE_KNOWN_HOSTS }}

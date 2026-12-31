@@ -765,8 +765,10 @@
   "settings_list_empty": "Записей нет.",
   "settings_web_ui_title": "Web UI",
   "settings_web_ui_add_button": "Добавить",
+  "settings_web_ui_edit_title": "Изменить Web UI",
   "settings_web_ui_empty_item": "Не найдено записей, попробуйте добавить одну",
   "settings_web_ui_input_label": "Введите HTTP-адрес",
+  "settings_web_ui_input_invalid": "Введите адрес, начинающийся с http:// или https://",
   "settings_web_ui_replace_with_label": "Заменить хост, порт и секрет на",
   "settings_web_ui_preview_title": "Предварительный просмотр",
   "settings_clash_core_manager_card_loading": "Выполнение операции...",
@@ -1056,6 +1058,35 @@
   "settings_remote_access_token_expiry_7_days": "Через 7 дней",
   "settings_remote_access_token_expiry_30_days": "Через 30 дней",
   "settings_remote_access_token_expiry_90_days": "Через 90 дней",
+  "settings_remote_access_token_permissions": "Права",
+  "settings_remote_access_token_permissions_read": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Чтение {count} вида данных без права изменения",
+        "countPlural=few": "Чтение {count} видов данных без права изменения",
+        "countPlural=many": "Чтение {count} видов данных без права изменения",
+        "countPlural=other": "Чтение {count} вида данных без права изменения"
+      }
+    }
+  ],
+  "settings_remote_access_token_permissions_write": [
+    {
+      "declarations": [
+        "input count",
+        "input writes",
+        "local countPlural = count: plural"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Чтение {count} вида данных, изменение: {writes}",
+        "countPlural=few": "Чтение {count} видов данных, изменение: {writes}",
+        "countPlural=many": "Чтение {count} видов данных, изменение: {writes}",
+        "countPlural=other": "Чтение {count} вида данных, изменение: {writes}"
+      }
+    }
+  ],
   "settings_remote_access_token_created_title": "Токен создан",
   "settings_remote_access_token_created_warning": "Скопируйте этот токен сейчас. Он показывается только один раз, и восстановить его потом нельзя.",
   "settings_remote_access_token_copy": "Копировать токен",
@@ -3133,6 +3164,9 @@
   "settings_sync_test_empty": "Подключено. Место пустое, это устройство создаст хранилище.",
   "settings_sync_test_found": "Подключено. Найдено хранилище, последняя запись — {device} (поколение {generation}).",
   "settings_sync_this_device_label": "Это устройство",
+  "settings_sync_field_required": "Обязательное поле",
+  "settings_sync_field_address": "Введите адрес, начинающийся с http:// или https://",
+  "settings_sync_fix_field": "Сначала исправьте поле «{field}».",
   "settings_sync_device_name": "Имя устройства",
   "settings_sync_policy_title": "Если изменены обе стороны",
   "settings_sync_policy_manual": "Спрашивать",
@@ -3174,10 +3208,17 @@
   "settings_sync_conflicts_applied": "Выбор применён.",
   "settings_sync_no_conflicts": "Конфликтов нет.",
   "settings_sync_snapshots_title": "Снимки",
-  "settings_sync_snapshots_description": "Создаются перед тем, как синхронизация заменит локальные элементы. Восстановление вернёт их, а следующая синхронизация отправит.",
+  "settings_sync_snapshots_description": "Создаются перед тем, как синхронизация или восстановление заменит локальные элементы. Восстановление вернёт их, а следующая синхронизация отправит.",
   "settings_sync_snapshot_items": "Элементов: {count}",
   "settings_sync_no_snapshots": "Снимков пока нет.",
   "settings_sync_restore": "Восстановить",
+  "settings_sync_restore_title": "Восстановить состояние на {date}?",
+  "settings_sync_restore_description": "Сначала текущее содержимое сохранится в новый снимок. Восстановленные элементы отправятся на другие устройства при следующей синхронизации.",
+  "settings_sync_restore_application": "Настройки приложения",
+  "settings_sync_restore_clash": "Настройки Clash",
+  "settings_sync_restore_profiles": "Список профилей",
+  "settings_sync_restore_profile_files": "Файлы профилей",
+  "settings_sync_restore_icons": "Значки в трее",
   "settings_sync_restored": "Снимок восстановлен; следующая синхронизация отправит его.",
   "editor_lua_global_ctx": "Единый контекст выполнения трансформации (`config / storage / options`), совместимый с JavaScript `defineTransform`. `ctx.config` ссылается на глобальный `config`, а `ctx.storage` — на глобальный `storage`.",
   "editor_lua_global_storage": "Изолированное JSON-хранилище ключ-значение, привязанное к скрипту (`\"script\"`) или целевому профилю (`scope = \"profile\"`). Только для чтения во время сборки конфигурации.",

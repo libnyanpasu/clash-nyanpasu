@@ -787,8 +787,10 @@
   "settings_list_empty": "No records found.",
   "settings_web_ui_title": "Web UI",
   "settings_web_ui_add_button": "Add new",
+  "settings_web_ui_edit_title": "Edit Web UI",
   "settings_web_ui_empty_item": "No records found, try adding one.",
   "settings_web_ui_input_label": "Enter HTTP address",
+  "settings_web_ui_input_invalid": "Enter an address that starts with http:// or https://",
   "settings_web_ui_replace_with_label": "Replace host, port and secret with",
   "settings_web_ui_preview_title": "Preview",
   "settings_clash_core_manager_card_loading": "Executing operation...",
@@ -1070,6 +1072,31 @@
   "settings_remote_access_token_expiry_7_days": "In 7 days",
   "settings_remote_access_token_expiry_30_days": "In 30 days",
   "settings_remote_access_token_expiry_90_days": "In 90 days",
+  "settings_remote_access_token_permissions": "Permissions",
+  "settings_remote_access_token_permissions_read": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Can read {count} kind of data and change nothing",
+        "countPlural=other": "Can read {count} kinds of data and change nothing"
+      }
+    }
+  ],
+  "settings_remote_access_token_permissions_write": [
+    {
+      "declarations": [
+        "input count",
+        "input writes",
+        "local countPlural = count: plural"
+      ],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Can read {count} kind of data and change {writes}",
+        "countPlural=other": "Can read {count} kinds of data and change {writes} of them"
+      }
+    }
+  ],
   "settings_remote_access_token_created_title": "Token created",
   "settings_remote_access_token_created_warning": "Copy this token now. It is shown only once and cannot be recovered later.",
   "settings_remote_access_token_copy": "Copy token",
@@ -3190,6 +3217,9 @@
   "settings_sync_test_empty": "Connected. The location is empty, so this device will create the vault.",
   "settings_sync_test_found": "Connected. Found a vault last written by {device} (generation {generation}).",
   "settings_sync_this_device_label": "This device",
+  "settings_sync_field_required": "Required",
+  "settings_sync_field_address": "Enter an address that starts with http:// or https://",
+  "settings_sync_fix_field": "Fix “{field}” first.",
   "settings_sync_device_name": "Device name",
   "settings_sync_policy_title": "When both sides changed",
   "settings_sync_policy_manual": "Ask me",
@@ -3231,10 +3261,17 @@
   "settings_sync_conflicts_applied": "Choices applied.",
   "settings_sync_no_conflicts": "No conflicts.",
   "settings_sync_snapshots_title": "Snapshots",
-  "settings_sync_snapshots_description": "Taken before sync replaces local items. Restoring one puts those items back, and the next sync sends them.",
+  "settings_sync_snapshots_description": "Taken before sync or a restore replaces local items. Restoring one puts those items back, and the next sync sends them.",
   "settings_sync_snapshot_items": "Items: {count}",
   "settings_sync_no_snapshots": "No snapshots yet.",
   "settings_sync_restore": "Restore",
+  "settings_sync_restore_title": "Restore to {date}?",
+  "settings_sync_restore_description": "What is there now is saved as a new snapshot first. The restored items are sent to your other devices at the next sync.",
+  "settings_sync_restore_application": "App settings",
+  "settings_sync_restore_clash": "Clash settings",
+  "settings_sync_restore_profiles": "Profile list",
+  "settings_sync_restore_profile_files": "Profile files",
+  "settings_sync_restore_icons": "Tray icons",
   "settings_sync_restored": "Snapshot restored; the next sync pushes it.",
   "editor_lua_global_ctx": "Unified transform execution context (`config / storage / options`), aligned with JavaScript `defineTransform`. `ctx.config` aliases global `config` and `ctx.storage` aliases global `storage`.",
   "editor_lua_global_storage": "Scoped JSON key-value storage bound to this script (`\"script\"` scope, default) or target subscription (`scope = \"profile\"`). Read-only during runtime pipeline builds.",

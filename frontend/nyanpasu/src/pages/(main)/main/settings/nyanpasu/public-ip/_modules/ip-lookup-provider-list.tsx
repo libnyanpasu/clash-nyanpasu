@@ -40,7 +40,7 @@ function PrivacyNoticeDialog({
   const name = IP_LOOKUP_PROVIDER_NAMES[provider.provider]
 
   return (
-    <AlertDialogContent className="w-[28rem] max-w-full">
+    <AlertDialogContent className="w-[min(28rem,calc(100vw-2rem))]">
       <div
         className="flex min-h-0 flex-1 flex-col"
         data-slot="ip-lookup-privacy-notice"

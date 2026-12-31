@@ -255,9 +255,12 @@ pub trait SyncSnapshotPort: Send + Sync + 'static {
     ///
     /// The bytes come from the cycle's guarded capture, not from a second read
     /// of the live files, so a pre-image is a pair that actually existed.
+    ///
+    /// Retention never drops `keep`, the snapshot a restore is reading.
     fn capture(
         &self,
         pre_images: &std::collections::BTreeMap<LogicalPath, Vec<u8>>,
+        keep: Option<&str>,
     ) -> Result<String, ApplyError>;
     fn load(&self, snapshot_id: &str) -> Result<BTreeMap<LogicalPath, Vec<u8>>, ApplyError>;
 

@@ -24,6 +24,7 @@ use std::{
 
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64_STANDARD};
 use nyanpasu_config::application::ClashCore;
+use nyanpasu_contracts::core_compat::{BinarySha256, InstalledCoreRecord};
 use nyanpasu_rpc_protocol::RpcError;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -1067,13 +1068,57 @@ fn data_dir(config: &RpcdConfig, runner: &dyn ProcessRunner) -> PathBuf {
         .map_or_else(|| config.data_dir.clone(), PathBuf::from)
 }
 
-/// The first installed core, looked up in the directories the server uses, in its order.
-fn installed_core(data_dir: &Path, install_dir: &Path) -> Option<PathBuf> {
-    CORE_EXECUTABLES.iter().find_map(|name| {
-        [data_dir, install_dir]
-            .into_iter()
-            .map(|directory| directory.join(name))
-            .find(|path| path.is_file())
+struct InstalledCore {
+    path: PathBuf,
+    managed_version: Option<String>,
+}
+
+/// A damaged managed slot must not be reported as a working package binary.
+fn installed_core(data_dir: &Path, install_dir: &Path) -> Option<InstalledCore> {
+    CORE_EXECUTABLES.iter().find_map(|&name| {
+        let slot = data_dir.join("core-bin").join(name);
+        let current = slot.join("current.json");
+        match fs::symlink_metadata(&slot) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                let path = install_dir.join(name);
+                return fs::symlink_metadata(&path)
+                    .ok()?
+                    .is_file()
+                    .then_some(InstalledCore {
+                        path,
+                        managed_version: None,
+                    });
+            }
+            Ok(meta) if meta.is_dir() => {}
+            _ => return None,
+        }
+        let meta = fs::symlink_metadata(&current).ok()?;
+        if !meta.is_file() || meta.len() > InstalledCoreRecord::MAX_BYTES {
+            return None;
+        }
+        let mut bytes = Vec::new();
+        File::open(current)
+            .ok()?
+            .take(InstalledCoreRecord::MAX_BYTES + 1)
+            .read_to_end(&mut bytes)
+            .ok()?;
+        if bytes.len() as u64 > InstalledCoreRecord::MAX_BYTES {
+            return None;
+        }
+        let record: InstalledCoreRecord = serde_json::from_slice(&bytes).ok()?;
+        let directory = slot.join(record.identity.binary_sha256().to_string());
+        let path = directory.join(name);
+        if !fs::symlink_metadata(directory).ok()?.is_dir()
+            || !fs::symlink_metadata(&path).ok()?.is_file()
+        {
+            return None;
+        }
+        let digest = BinarySha256::read(File::open(&path).ok()?).ok()?;
+        record.verify(name.parse().ok()?, digest).ok()?;
+        Some(InstalledCore {
+            path,
+            managed_version: Some(record.identity.version().to_owned()),
+        })
     })
 }
 
@@ -1180,7 +1225,7 @@ fn handle_diagnostics_bundle(
         packages = keep_lines_containing(&packages, &["nyanpasu", "mihomo"]);
     }
     let uci = capture_text(runner, "/sbin/uci", &["show", "nyanpasu"]);
-    let core = installed_core(&data_dir(config, runner), &config.install_dir);
+    let data = data_dir(config, runner);
     let netd = if config.netd_bin.is_file() {
         capture_text(runner, &config.netd_bin.to_string_lossy(), &["diagnostics"])
     } else {
@@ -1196,9 +1241,12 @@ fn handle_diagnostics_bundle(
     // --- Phase 2: service user (650) ---
     dropper.drop_to(config.target_uid, config.target_gid)?;
     let server_version = capture_text(runner, &config.server_bin.to_string_lossy(), &["--version"]);
-    let core_version = core.map_or_else(
+    let core_version = installed_core(&data, &config.install_dir).map_or_else(
         || "(no core installed)".to_owned(),
-        |core| capture_text(runner, &core.to_string_lossy(), &["-v"]),
+        |core| {
+            core.managed_version
+                .unwrap_or_else(|| capture_text(runner, &core.path.to_string_lossy(), &["-v"]))
+        },
     );
     let core_status = pretty_rpc(rpc, config, "get_core_status_summary");
     let core_log_status = pretty_rpc(rpc, config, "get_core_log_status_summary");
@@ -1228,7 +1276,11 @@ fn handle_diagnostics_bundle(
         "nyanpasu-server --version (uid 650)",
         &server_version,
     );
-    bundle.section("Core version", "<core> -v (uid 650)", &core_version);
+    bundle.section(
+        "Core version",
+        "verified record or packaged core -v (uid 650)",
+        &core_version,
+    );
     bundle.section(
         "Core status",
         "nyanpasu-server RPC get_core_status_summary",
@@ -1288,7 +1340,7 @@ pub fn dispatch_call(
                 "enabled": enabled,
                 "socket_path": config.socket_path.to_string_lossy(),
                 "socket_present": socket_present,
-                "core": core.map(|core| core.to_string_lossy().into_owned()),
+                "core": core.map(|core| core.path.to_string_lossy().into_owned()),
                 "geodata": collect_geodata_status(&data_dir),
                 "webui_dir": config.webui_dir.to_string_lossy(),
                 "webui_present": webui_present,
@@ -1630,7 +1682,7 @@ mod tests {
     }
 
     #[test]
-    fn service_status_looks_for_a_core_in_the_data_dir_before_the_package_dir() {
+    fn service_status_requires_verified_managed_cores_and_ignores_loose_files() {
         let dir = tempfile::tempdir().unwrap();
         let (data, packaged) = (dir.path().join("data"), dir.path().join("bin"));
         std::fs::create_dir(&data).unwrap();
@@ -1659,7 +1711,35 @@ mod tests {
         std::fs::write(packaged.join("mihomo"), "").unwrap();
         assert_eq!(status()["core"], packaged.join("mihomo").to_str().unwrap());
         std::fs::write(data.join("mihomo"), "").unwrap();
-        assert_eq!(status()["core"], data.join("mihomo").to_str().unwrap());
+        assert_eq!(status()["core"], packaged.join("mihomo").to_str().unwrap());
+
+        use nyanpasu_contracts::core_compat::{CoreIdentity, CoreProvenance};
+        let digest = BinarySha256::read(&b"program"[..]).unwrap();
+        let record = InstalledCoreRecord {
+            identity: CoreIdentity::from_banner(
+                ClashCore::Mihomo,
+                digest,
+                "Mihomo Meta v1.19.36 linux amd64",
+                None,
+            )
+            .unwrap(),
+            provenance: CoreProvenance::Manifest {
+                tags: ["channel:stable".to_owned()].into(),
+                anchored: true,
+            },
+        };
+        let slot = data.join("core-bin").join("mihomo");
+        let binary = slot.join(digest.to_string()).join("mihomo");
+        fs::create_dir_all(binary.parent().unwrap()).unwrap();
+        fs::write(&binary, "program").unwrap();
+        fs::write(
+            slot.join("current.json"),
+            serde_json::to_vec(&record).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(status()["core"], binary.to_str().unwrap());
+        fs::write(&binary, "damaged").unwrap();
+        assert_eq!(status()["core"], Value::Null);
     }
 
     #[test]
@@ -2184,13 +2264,14 @@ mod tests {
         std::fs::write(&netd, "").unwrap();
         let data = dir.path().join("data");
         std::fs::create_dir(&data).unwrap();
-        let core = data.join("mihomo");
+        let core = dir.path().join("mihomo");
         std::fs::write(&core, "").unwrap();
         let core_key = format!("{} -v", core.display());
         let configured_data = format!("{}\n", data.display());
         let config = RpcdConfig {
             release_file: release,
             netd_bin: netd.clone(),
+            install_dir: dir.path().to_owned(),
             ..test_config(dir.path())
         };
 

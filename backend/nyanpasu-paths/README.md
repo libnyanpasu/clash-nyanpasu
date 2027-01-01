@@ -10,7 +10,7 @@ Frontend-independent application directory and binary resolution.
 - `with_base_dirs` supplies explicit roots without a host, for tests and tools; its install dir is `InstallDirError::Unknown`. The `test-support` feature adds `test_support::resolve`, which runs the source resolution on injected defaults, environment and registry values.
 - Roots are borrowed from the context as `&Utf8Path`. Paths derived from them (profiles, config files, storage, logs, cache, backups) are pure joins returning `Utf8PathBuf`. A path that is not UTF-8 is rejected once, in `discover` and `installation_dir`, so later joins cannot fail.
 - `create_base_dirs` is the explicit IO step: the config dir, then the data dir, both propagating errors, then the profiles, logs and cache dirs best-effort. `create_dir_all` replaces a file standing where a directory belongs.
-- `find_binary_path` checks explicit overrides, the data directory, the install directory and the development candidate on each call. Managed cores use a separate `core-bin/<name>/current.json` record and a digest-specific executable path under `core-bin/<name>/`.
+- `find_binary_path` checks explicit overrides, the install directory and the development candidate on each call. It ignores loose executables in the data directory. Managed cores use a separate `core-bin/<name>/current.json` record and a digest-specific executable path under `core-bin/<name>/`.
 - `registry` (Windows) reads and clears the custom config dir older versions wrote. A relocation absorbs it into the location file, then clears it.
 - Errors are snafu domain errors: `InstallDirError`, `DiscoverError`, `StorageLocationError`, `CreateDirError` and, on Windows, `RegistryError`. `InstallDirError` is `Clone` because the resolver stores it.
 

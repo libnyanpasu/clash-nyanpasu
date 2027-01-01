@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
+import { parse as parseYaml } from 'nyan-builtin-yaml'
 import {
   buildWingetManifests,
   manifestDirectory,
@@ -88,19 +89,19 @@ describe('selectWingetInstallers', () => {
   it('selects x64 and arm64 installers with per-arch VC++ dependencies', () => {
     const installers = selectWingetInstallers('2.0.1', [
       {
-        name: 'Clash.Nyanpasu_2.0.1_x64-setup.exe',
+        name: 'Clash.Nyanpasu_2.0.1_x64-installer.exe',
         browser_download_url:
-          'https://github.com/libnyanpasu/clash-nyanpasu/releases/download/v2.0.1/Clash.Nyanpasu_2.0.1_x64-setup.exe',
+          'https://github.com/libnyanpasu/clash-nyanpasu/releases/download/v2.0.1/Clash.Nyanpasu_2.0.1_x64-installer.exe',
         digest: X64_DIGEST,
       },
       {
-        name: 'Clash.Nyanpasu_2.0.1_arm64-setup.exe',
+        name: 'Clash.Nyanpasu_2.0.1_arm64-installer.exe',
         browser_download_url:
-          'https://github.com/libnyanpasu/clash-nyanpasu/releases/download/v2.0.1/Clash.Nyanpasu_2.0.1_arm64-setup.exe',
+          'https://github.com/libnyanpasu/clash-nyanpasu/releases/download/v2.0.1/Clash.Nyanpasu_2.0.1_arm64-installer.exe',
         digest: ARM64_DIGEST,
       },
       {
-        name: 'Clash.Nyanpasu_2.0.1_fixed-webview-x64-setup.exe',
+        name: 'Clash.Nyanpasu_2.0.1_fixed-webview-x64-installer.exe',
         browser_download_url: 'https://example.com/ignored.exe',
         digest: X64_DIGEST,
       },
@@ -110,22 +111,40 @@ describe('selectWingetInstallers', () => {
       {
         architecture: 'x64',
         installerUrl:
-          'https://github.com/libnyanpasu/clash-nyanpasu/releases/download/v2.0.1/Clash.Nyanpasu_2.0.1_x64-setup.exe',
+          'https://github.com/libnyanpasu/clash-nyanpasu/releases/download/v2.0.1/Clash.Nyanpasu_2.0.1_x64-installer.exe',
         installerSha256: 'A'.repeat(64),
         dependencyIdentifier: 'Microsoft.VCRedist.2015+.x64',
       },
       {
         architecture: 'arm64',
         installerUrl:
-          'https://github.com/libnyanpasu/clash-nyanpasu/releases/download/v2.0.1/Clash.Nyanpasu_2.0.1_arm64-setup.exe',
+          'https://github.com/libnyanpasu/clash-nyanpasu/releases/download/v2.0.1/Clash.Nyanpasu_2.0.1_arm64-installer.exe',
         installerSha256: 'B'.repeat(64),
         dependencyIdentifier: 'Microsoft.VCRedist.2015+.arm64',
       },
     ])
   })
 
+  it('rejects partial releases even when the fixed ARM64 installer is present', () => {
+    assert.throws(
+      () =>
+        selectWingetInstallers(
+          '2.0.1',
+          ['x64', 'fixed-webview-arm64'].map((arch) => ({
+            name: `Clash.Nyanpasu_2.0.1_${arch}-installer.exe`,
+            browser_download_url: 'https://example.com/installer.exe',
+            digest: 'sha256:' + 'a'.repeat(64),
+          })),
+        ),
+      /arm64-installer\.exe/,
+    )
+  })
+
   it('throws when x64 installer is missing', () => {
-    assert.throws(() => selectWingetInstallers('2.0.1', []), /x64-setup\.exe/)
+    assert.throws(
+      () => selectWingetInstallers('2.0.1', []),
+      /x64-installer\.exe/,
+    )
   })
 })
 
@@ -158,15 +177,15 @@ describe('buildWingetManifests', () => {
   it('renders canonical 1.10.0 manifests with both architectures', () => {
     const installers = selectWingetInstallers('2.0.1', [
       {
-        name: 'Clash.Nyanpasu_2.0.1_x64-setup.exe',
+        name: 'Clash.Nyanpasu_2.0.1_x64-installer.exe',
         browser_download_url:
-          'https://github.com/libnyanpasu/clash-nyanpasu/releases/download/v2.0.1/Clash.Nyanpasu_2.0.1_x64-setup.exe',
+          'https://github.com/libnyanpasu/clash-nyanpasu/releases/download/v2.0.1/Clash.Nyanpasu_2.0.1_x64-installer.exe',
         digest: X64_DIGEST,
       },
       {
-        name: 'Clash.Nyanpasu_2.0.1_arm64-setup.exe',
+        name: 'Clash.Nyanpasu_2.0.1_arm64-installer.exe',
         browser_download_url:
-          'https://github.com/libnyanpasu/clash-nyanpasu/releases/download/v2.0.1/Clash.Nyanpasu_2.0.1_arm64-setup.exe',
+          'https://github.com/libnyanpasu/clash-nyanpasu/releases/download/v2.0.1/Clash.Nyanpasu_2.0.1_arm64-installer.exe',
         digest: ARM64_DIGEST,
       },
     ])
@@ -204,6 +223,48 @@ describe('buildWingetManifests', () => {
     assert.match(
       manifests.installerFile.content,
       /- Architecture: arm64[\s\S]*Microsoft\.VCRedist\.2015\+\.arm64/,
+    )
+    const manifest = parseYaml(manifests.installerFile.content)
+    assert.equal(manifest.InstallerType, 'exe')
+    assert.deepEqual(manifest.InstallModes, [
+      'interactive',
+      'silent',
+      'silentWithProgress',
+    ])
+    assert.deepEqual(manifest.AppsAndFeaturesEntries, [
+      {
+        DisplayName: 'Clash Nyanpasu',
+        Publisher: 'elaina',
+        ProductCode: 'Clash Nyanpasu',
+      },
+    ])
+    assert.deepEqual(
+      manifest.Installers,
+      installers.flatMap((installer) =>
+        ['user', 'machine'].map((scope) => ({
+          Architecture: installer.architecture,
+          Scope: scope,
+          InstallerUrl: installer.installerUrl,
+          InstallerSha256: installer.installerSha256,
+          ...(scope === 'machine'
+            ? {
+                ElevationRequirement: 'elevatesSelf',
+                Dependencies: {
+                  PackageDependencies: [
+                    { PackageIdentifier: installer.dependencyIdentifier },
+                  ],
+                },
+              }
+            : {}),
+          InstallerSwitches: {
+            Silent: '/S',
+            SilentWithProgress: '/P',
+            Custom: scope === 'user' ? '/CurrentUser' : '/AllUsers',
+            Upgrade: '/UPDATE',
+            InstallLocation: '/D=<INSTALLPATH>',
+          },
+        })),
+      ),
     )
     assert.match(manifests.installerFile.content, /ReleaseDate: 2026-10-31\n/)
   })

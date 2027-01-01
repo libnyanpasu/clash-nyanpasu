@@ -371,12 +371,6 @@ export default function TransparentProxyDiagnostics() {
         </p>
       )}
 
-      {data?.kind === 'update_required' && (
-        <p className="text-on-surface-variant text-sm">
-          {m.settings_system_proxy_transparent_diagnostics_update_required()}
-        </p>
-      )}
-
       {data?.kind === 'unsupported' && (
         <p className="text-on-surface-variant text-sm">
           {m.settings_system_proxy_transparent_diagnostics_unavailable()}

@@ -207,11 +207,7 @@ struct LogResource {
 
 impl LogResource {
     fn same_resource(&self, other: &Self) -> bool {
-        self.session == other.session
-            && matches!(
-                (self.source, other.source),
-                (LogSource::App, LogSource::App) | (LogSource::Service, LogSource::Service)
-            )
+        self.session == other.session && self.source == other.source
     }
 }
 

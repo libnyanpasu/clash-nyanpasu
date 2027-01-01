@@ -75,9 +75,9 @@ jobs:
 
       # `pnpm tauri build` generates the open source credits before the frontend.
       - name: Install cargo-about
-        uses: taiki-e/install-action@v2.90.8
+        uses: taiki-e/install-action@v2.91.15
         with:
-          tool: cargo-about@0.9.2
+          tool: cargo-about@0.9.3
 
       - name: Install Rust intel target
         if: ${{ inputs.aarch64 == false }}
@@ -153,7 +153,10 @@ jobs:
       - name: Rename updater files
         run: |
           pnpm run ops release upload-macos-updater
+          pnpm run ops release sign-core-compat ${{ inputs.nightly && '--nightly' || '' }}
         env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_KEY_PASSWORD }}
           TARGET_ARCH: ${{ inputs.aarch64 == true && 'aarch64' || 'x86_64' }}
 
       - name: Upload to Github Artifact
@@ -164,6 +167,7 @@ jobs:
             ./backend/target/**/*.dmg
             ./backend/target/**/*.tar.gz
             ./backend/target/**/*.tar.gz.sig
+            ./backend/target/**/*.app.tar.gz.core-compat.json
 
       - name: Set file server folder path
         if: ${{ env.ARCHIVE_UPLOAD_ENABLED == 'true' }}

@@ -5,14 +5,13 @@ import { downloadFile } from './download.ts'
 import type { ResolveInfo, ResolveOptions } from './types.ts'
 
 /**
- * Microsoft Visual C++ Redistributable embedded in the Windows NSIS installer.
+ * Microsoft Visual C++ Redistributable embedded in the offline fixed WebView2 installer.
  *
  * nyanpasu-service, clash-rs and meow link the dynamic CRT (VCRUNTIME140.dll,
  * MSVCP140.dll). A clean Windows install does not ship it, so without the
  * runtime every service probe pops a modal "system error" dialog and the
  * service never starts. The installer runs it only when the runtime is missing
- * or older than this build (see the VCRedist section in
- * backend/tauri/templates/installer.nsi).
+ * or outdated. Standard and updater packages download it on demand.
  *
  * Pinned to an exact build: the `aka.ms/vc14` links move with every release.
  * To update, download the latest `https://aka.ms/vc14/vc_redist.<arch>.exe`,

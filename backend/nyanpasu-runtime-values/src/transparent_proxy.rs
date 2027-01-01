@@ -11,8 +11,6 @@ pub enum TransparentProxyDiagnostics {
     Available {
         diagnostics: NetworkTransparentProxyDiagnostics,
     },
-    /// An installed service predates the diagnostics endpoint.
-    UpdateRequired,
     /// The host is not Linux or does not run the privileged service.
     Unsupported,
 }

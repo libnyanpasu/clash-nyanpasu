@@ -37,7 +37,7 @@ const DEFAULT_TEST_COMMANDS: DescribedCommand[] = [
     [
       ['set_remote_access', 'mutation', 'remote', 'write'],
       ['list_remote_access_tokens', 'query', 'remote', 'read'],
-      ['get_core_version', 'query', 'system', 'read'],
+      ['refresh_core_catalog', 'mutation', 'system', 'write'],
       ['list_config_backups', 'query', 'settings', 'read'],
       ['test_stun_server', 'mutation', 'settings', 'write'],
     ] as const

@@ -794,7 +794,7 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn provider_reads_preserve_order_and_reject_retired_instances() {
         let (url, server) = server(Router::new().route(
-            "/providers/rules/",
+            "/providers/rules",
             get(|| async {
                 Response::builder()
                     .header("content-type", "application/json")
@@ -828,7 +828,7 @@ pub(crate) mod tests {
         let (url, server) = server(
             Router::new()
                 .route(
-                    "/rules/",
+                    "/rules",
                     get(|| async {
                         Json(serde_json::json!({"rules":[
                             {"type":"Match","payload":"","proxy":"DIRECT"}
@@ -836,7 +836,7 @@ pub(crate) mod tests {
                     }),
                 )
                 .route(
-                    "/providers/rules/{name}/",
+                    "/providers/rules/{name}",
                     put(|Path(name): Path<String>| async move {
                         assert_eq!(name, "rules/日本 ?#");
                         StatusCode::NO_CONTENT

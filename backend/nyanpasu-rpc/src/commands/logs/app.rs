@@ -7,6 +7,14 @@ use crate::{
     registry::{RpcCaller, RpcState},
 };
 
+#[nyanpasu_rpc::rpc(result, query, sensitive, expose = [http])]
+#[specta::specta]
+pub async fn get_core_process_log_info(
+    client: RpcState<'_, NyanpasuClient>,
+) -> nyanpasu_logging::LogResult<nyanpasu_core::client::logs::ProcessLogInfo> {
+    client.process_log_info().await
+}
+
 nyanpasu_rpc::resource!(route "logs_archive", targets = [http], sensitive);
 
 #[nyanpasu_rpc::rpc(result, owner, operation = nyanpasu_rpc_protocol::operations::CloseLogSession, access = read)]

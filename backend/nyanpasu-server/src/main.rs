@@ -541,7 +541,7 @@ mod tests {
     }
 
     #[test]
-    fn cores_come_from_the_data_dir_before_the_package_dir() {
+    fn loose_data_files_never_shadow_packaged_cores() {
         let dir = tempfile::tempdir().unwrap();
         let (data, packaged) = (dir.path().join("data"), dir.path().join("bin"));
         std::fs::create_dir(&data).unwrap();
@@ -566,7 +566,7 @@ mod tests {
         std::fs::write(data.join("mihomo"), "").unwrap();
         assert_eq!(
             paths.find_binary_path("mihomo").unwrap(),
-            data.join("mihomo")
+            packaged.join("mihomo")
         );
     }
 }

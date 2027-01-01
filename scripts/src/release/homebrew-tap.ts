@@ -6,6 +6,7 @@ import semver from 'semver'
 import { z } from 'zod'
 import { CliUsageError, defineCommand, runCliCommand } from '../shared/cli.ts'
 import { consola } from '../shared/logger.ts'
+import { listReleaseAssets } from './release-assets.ts'
 
 export type HomebrewChannel = 'stable' | 'nightly'
 
@@ -319,6 +320,7 @@ function parseRepoSlug(repoSlug: string): { owner: string; repo: string } {
 const envSchema = z.object({
   GITHUB_TOKEN: z.string().optional(),
   GITHUB_REPOSITORY: z.string().optional(),
+  PUBLISHED_ASSET_IDS: z.string().optional(),
   RELEASE_TAG: z.string().optional(),
   HOMEBREW_TAP_TOKEN: z.string().optional(),
 })
@@ -414,8 +416,14 @@ export const homebrewTapCommand = defineCommand({
       return
     }
 
-    const fallbackDigests = await ensureMissingDigests(channel, release.assets)
-    const selected = selectMacosAssets(channel, release.assets, fallbackDigests)
+    const assets = await listReleaseAssets(
+      sourceOctokit,
+      { owner, repo },
+      release.id,
+      env.PUBLISHED_ASSET_IDS,
+    )
+    const fallbackDigests = await ensureMissingDigests(channel, assets)
+    const selected = selectMacosAssets(channel, assets, fallbackDigests)
     const caskContent = renderCask({
       selected,
       sourceRepo,

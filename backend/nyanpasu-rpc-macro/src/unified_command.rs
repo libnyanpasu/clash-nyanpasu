@@ -983,6 +983,7 @@ mod tests {
                 "create_profile_folder",
                 "create_proxy_group_folder",
                 "delete_profile",
+                "detach_profile",
                 "discard_app_update_package",
                 "download_app_update",
                 "import_profile",
@@ -1013,6 +1014,7 @@ mod tests {
                 "set_release_channel",
                 "set_remote_access",
                 "set_service_mode",
+                "take_over_profile",
                 "update_profile",
             ]
         );
@@ -1528,7 +1530,7 @@ mod tests {
                     "duplicate {platform} command"
                 );
             }
-            assert_eq!(rows.len(), 270, "{platform} command inventory");
+            assert_eq!(rows.len(), 280, "{platform} command inventory");
             inventories.push((platform, rows));
         }
         render_capability_inventory(&inventories)
@@ -1692,7 +1694,6 @@ mod tests {
             "patch_remote_profile_options",
             "replace_profile_definition",
             "save_profile_file",
-            "update_core",
         ] {
             let options = metadata(name);
             assert!(
@@ -1706,6 +1707,18 @@ mod tests {
                 options
                     .optional_capabilities
                     .iter()
+                    .any(|capability| capability == "elevation"),
+                "{name}"
+            );
+        }
+        for name in ["update_core", "refresh_core_catalog", "set_core_variant"] {
+            let options = metadata(name);
+            assert!(!options.http && !options.local, "{name}");
+            assert!(
+                !options
+                    .capabilities
+                    .iter()
+                    .chain(&options.optional_capabilities)
                     .any(|capability| capability == "elevation"),
                 "{name}"
             );

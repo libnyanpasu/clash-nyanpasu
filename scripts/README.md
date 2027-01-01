@@ -50,7 +50,7 @@ pnpm run ops test release/windows-bundle
 | `ops test all`                             | Run all repository script tests                                                                                       |
 | `ops test release`                         | Test release preparation, versioning, packaging, and channel selection (`release/*_test.ts` + `release-channel`)      |
 | `ops test updater`                         | Test updater platform manifests, SourceForge mirrors, and release channels                                            |
-| `ops test manifest`                        | Test core version manifest resolution and Meow asset integrity metadata                                               |
+| `ops test manifest`                        | Test host resource selection and service downloads                                                                    |
 | `ops test <dir>` / `ops test <dir>/<name>` | Shorthand to run a directory or single `*_test.ts` file under `scripts/src/`                                          |
 | `ops test backend-musl`                    | Build neutral backend tests with musl in Docker and run them in ImmortalWrt or a supplied OpenWrt rootfs              |
 | `ops test http-ui`                         | Run the browser HTTP UI integration test                                                                              |
@@ -72,15 +72,18 @@ pnpm run ops test release/windows-bundle
 | `ops gen credits`                          | Generate the open source credits the about page lists                                                                 |
 | `ops gen tray-icons`                       | Render the bundled cat tray icons from the frontend logo SVGs                                                         |
 | `ops gen theme-wasm`                       | Build the theme generator as WebAssembly into `frontend/theme/wasm/`                                                  |
-| `ops gen manifest`                         | Resolve and write the latest core versions to the version manifest                                                    |
 | `ops release prepare`                      | Prepare the Tauri configuration for a release build                                                                   |
 | `ops release prepare-nightly`              | Prepare the Tauri configuration for a nightly build                                                                   |
 | `ops release prepare-preview`              | Prepare the Tauri configuration for a preview build                                                                   |
 | `ops release publish`                      | Bump monorepo versions for a release                                                                                  |
+| `ops release publish-assets <directory>`   | Stage and verify release files. Nightly requires `--reports <directory>` and moves the tag after verification.        |
+| `ops release retire-nightly`               | Remove the previous inventory's obsolete IDs from `OBSOLETE_ASSETS` after the updater succeeds.                       |
 | `ops release portable`                     | Create a Windows portable package: ZIP, or 7z with the fixed WebView2 runtime                                         |
+| `ops release bundle-windows`               | Pack [Windows installers and signed updates](../docs/testing/windows-bundle.md) for release and Nightly               |
 | `ops release finalize-linux`               | Finalize Linux release package metadata                                                                               |
 | `ops release finalize-macos-dmg`           | Keep the hidden DMG background inside the Finder scroll bounds                                                        |
-| `ops release sign-nightly-updater`         | Sign updater artifacts for a nightly build                                                                            |
+| `ops release sign-core-compat`             | Sign Linux and macOS Tauri archive policies. Pass `--nightly` for nightly builds.                                     |
+| `ops release sign-nightly-updater`         | Sign nightly Linux AppImage updates. Windows signing runs in `bundle-windows`.                                        |
 | `ops release updater`                      | Generate and upload stable or beta updater metadata                                                                   |
 | `ops release updater-nightly`              | Generate and upload nightly updater metadata                                                                          |
 | `ops release upload-macos-updater`         | Upload the macOS updater to GitHub Releases                                                                           |
@@ -128,8 +131,18 @@ If there are no build input changes, package builds, tag/release updates,
 uploads, updater publication, archive verification and Telegram notifications
 are skipped. The check reports its decision in the Actions summary. A missing
 `pre-release` tag allows the first build; Git failures fail the check. The tag
-is the existing nightly baseline and is moved after all package builds pass; if
-later publication steps fail, rerun those failed jobs to complete publication.
+is the existing nightly baseline. Publishing requires an existing nightly release.
+The publisher checks the six manifests, symbols, updater signatures and core
+policies before staging changed assets. It checks sizes and SHA-256 digests
+again after renaming and moves the tag only once the final inventory matches.
+Nightly updater archives, signatures and core policies use the same
+`nightly-<run>-<attempt>-<sha>-` prefix on GitHub and SourceForge. A retry
+cannot replace those names with different bytes. The updater, Homebrew and
+Linux jobs select the published IDs while older assets are still present.
+Cleanup waits for the base updater, rechecks the tag and obsolete IDs, and
+keeps the packages referenced by both previous feeds through the next
+successful publication. If the previous feeds cannot be established, keep
+older updater packages. If a later job fails, rerun that job to complete publication.
 
 ## Updater distribution
 
@@ -221,7 +234,8 @@ identities during recovery; it does not enable IA publication.
 SourceForge uploads two targets concurrently with jittered retries for
 transient SFTP connection failures, and public verification checks four files
 concurrently. Normal publication hashes the mirror once in its independent
-verification job. Nightly cleanup requires archived copies of all six targets
+verification job. Nightly cleanup keeps the newest two SourceForge directories
+and any older build advertised by the previous feeds. It requires archived copies of all six targets
 (Telegram, or legacy ready IA entries) before deleting an old SF folder. Missing
 credentials or archives retain the folder. Releases are never pruned.
 
@@ -301,7 +315,7 @@ merely to diagnose a storage quota error.
 Telegram notifications contain release/build information and the corresponding
 GitHub Release download page (`pre-release` for nightly builds). Notifications
 are available through manual dispatch; normal release/nightly jobs upload files
-through `telegram:publish`. The manual notification does not download or upload
+through `pnpm run ops storage telegram-publish`. The manual notification does not download or upload
 packages. Set the `TELEGRAM_RELEASE_CHANNEL` GitHub Actions variable to the
 public channel username, including its leading `@`. To resend a release
 notification after the updated workflow is available on GitHub, manually run
@@ -310,3 +324,22 @@ notification after the updated workflow is available on GitHub, manually run
 channel configured by the `TELEGRAM_RELEASE_CHANNEL` GitHub Actions variable; it
 does not rebuild packages. Re-running an older failed publication run uses that
 run's original workflow and scripts.
+
+### Signed build resources
+
+`prepare:check` filters tasks before building the Rust host tool. One locked
+Cargo invocation prepares all selected core and geodata outputs for the target
+architecture. For example, a Windows x64 runner can use
+`pnpm run prepare:check --arch arm64 --sidecar-host aarch64-pc-windows-msvc --only mihomo,mmdb`.
+Selecting only `fixed-webview` skips the host tool.
+
+Each output has a `.manifest.json` stamp in `backend/tauri/tmp/manifest/` with
+the catalog digest, platform,
+resource, tags, version, archive checksum and installed file hash. A mismatch
+or missing stamp triggers a fresh download. Use `--force` to bypass reuse.
+Preparation fails if verification fails or a rolling release disappears.
+Service, CLI, WebView and Windows helper tasks keep their own preparation paths.
+
+The static `manifest/version.json` remains available for 2.0.x clients. Desktop builds and v2 updates use the signed catalog.
+The catalog does not include Android. The Android packaging script pins the
+ARM64 Mihomo release in `src/android/android-core.ts` and checks its ELF format.

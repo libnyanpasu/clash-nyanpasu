@@ -46,6 +46,8 @@ pub type LocalSocketFactory = dyn Fn() -> BoxFuture<'static, Result<Arc<dyn Loca
 
 /// Host-built capabilities and factories consumed during facade assembly.
 pub struct ClientHostAdapters {
+    /// Resolved before any profile is materialized or watched.
+    pub machine: Arc<nyanpasu_contracts::sync::MachineIdentity>,
     /// Downloads icon bytes using the current port passed by the facade.
     pub icon_fetcher: Arc<dyn IconFetcher>,
     /// Performs diagnostics using the current port passed by the facade.

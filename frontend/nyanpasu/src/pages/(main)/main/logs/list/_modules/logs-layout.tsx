@@ -52,7 +52,13 @@ export const LogsSourceTabs = memo(function LogsSourceTabs({
         if (next)
           navigate({
             to: '/main/logs/list',
-            search: (previous) => ({ ...previous, source: next }),
+            search: (previous) => ({
+              ...previous,
+              source: next,
+              view: undefined,
+              stream: undefined,
+              at: undefined,
+            }),
           })
       }}
     >

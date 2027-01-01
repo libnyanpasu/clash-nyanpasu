@@ -1,3 +1,4 @@
+import { useState, type ReactNode } from 'react'
 import { expect, test, vi, type TestContext } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { SnackbarProvider } from '@nyanpasu/ui/snackbar'
@@ -9,6 +10,7 @@ import type {
   ProviderConfig,
   SnapshotSummary,
   SyncDevice,
+  SyncError,
   SyncRunView,
   SyncSettingsView,
   SyncStatus,
@@ -19,6 +21,7 @@ import {
   rpcWrapper,
   type RpcHandler,
 } from '../../query/tests/rpc-test-utils'
+import { SyncSetupDraftProvider } from '../src/pages/(main)/main/settings/_modules/sync-setup-draft'
 import { Route } from '../src/pages/(main)/main/settings/sync/index'
 import { AllPermissions } from './all-permissions'
 
@@ -48,6 +51,7 @@ const SETUP: SyncSettingsView = {
     conflict_policy: 'manual',
     interval_minutes: 30,
     sync_on_change: true,
+    join_strategy: 'prefer_remote',
     network: 'direct',
   },
   credentials_present: false,
@@ -118,6 +122,7 @@ const DEVICES: SyncDevice[] = [
 async function mount(
   onTestFinished: TestContext['onTestFinished'],
   handlers: Record<string, RpcHandler> = {},
+  page: ReactNode = <SyncPage />,
 ) {
   const testRpc = createTestRpc({
     get_sync_status: () => STATUS,
@@ -136,9 +141,7 @@ async function mount(
       <AllPermissions>
         <Wrapper>
           <TooltipProvider>
-            <SnackbarProvider>
-              <SyncPage />
-            </SnackbarProvider>
+            <SnackbarProvider>{page}</SnackbarProvider>
           </TooltipProvider>
         </Wrapper>
       </AllPermissions>
@@ -260,6 +263,50 @@ test('recovery stays visible while snapshots trigger a settings refetch', async 
     .toBeVisible()
 })
 
+test('restoring a snapshot asks first and says what it replaces', async ({
+  onTestFinished,
+}) => {
+  const { view, testRpc } = await mount(onTestFinished, {
+    get_sync_status: () => SYNCED,
+    get_sync_settings: () => RUNNING,
+    list_sync_snapshots: () => [
+      {
+        ...SNAPSHOTS[0],
+        items: ['app/profiles', 'profiles/a.yaml', 'profiles/b.yaml'],
+      },
+    ],
+    restore_sync_snapshot: () => ({ restored: 3 }),
+  })
+
+  await view.getByRole('button', { name: m.settings_sync_restore() }).click()
+
+  const dialog = view.getByRole('dialog')
+  await expect
+    .element(dialog.getByText(m.settings_sync_restore_profiles()))
+    .toBeVisible()
+  await expect.element(dialog.getByText('a.yaml, b.yaml')).toBeVisible()
+  await expect
+    .element(dialog.getByRole('button', { name: m.common_cancel() }))
+    .toHaveFocus()
+  expect(dialog.getByRole('checkbox').query()).toBeNull()
+  expect(dialog.getByText(m.settings_sync_restore_icons()).query()).toBeNull()
+
+  await dialog.getByRole('button', { name: m.common_cancel() }).click()
+  await expect.element(dialog).not.toBeInTheDocument()
+  expect(calls(testRpc, 'restore_sync_snapshot')).toHaveLength(0)
+
+  await view.getByRole('button', { name: m.settings_sync_restore() }).click()
+  await view
+    .getByRole('dialog')
+    .getByRole('button', { name: m.settings_sync_restore() })
+    .click()
+
+  await expect
+    .poll(() => calls(testRpc, 'restore_sync_snapshot')[0]?.[1])
+    .toEqual({ snapshotId: SNAPSHOTS[0].id })
+  await expect.element(view.getByRole('dialog')).not.toBeInTheDocument()
+})
+
 const calls = (
   testRpc: Awaited<ReturnType<typeof mount>>['testRpc'],
   method: string,
@@ -332,6 +379,78 @@ test('sync that is off offers setup rather than a switch', async ({
   expect(
     view.container.querySelector('[data-slot="sync-options-section"]'),
   ).toBeNull()
+})
+
+test('connecting with fields missing or invalid points at them', async ({
+  onTestFinished,
+}) => {
+  const { view, testRpc } = await mount(onTestFinished)
+  const enable = view.getByRole('button', { name: m.settings_sync_enable() })
+  const endpoint = view.getByRole('textbox', {
+    name: m.settings_sync_endpoint(),
+  })
+  const problem = () =>
+    view.container.querySelector('[data-slot="sync-setup-problem"]')
+
+  await expect.element(endpoint).toBeVisible()
+  expect(problem()).toBeNull()
+
+  await enable.click()
+  await expect
+    .element(view.getByText(m.settings_sync_field_required()))
+    .toBeVisible()
+  await expect.element(endpoint).toHaveAttribute('aria-invalid', 'true')
+  expect(problem()?.textContent).toContain(
+    m.settings_sync_fix_field({ field: m.settings_sync_endpoint() }),
+  )
+
+  await endpoint.fill('/dav')
+  await view
+    .getByRole('button', { name: m.settings_sync_test_connection() })
+    .click()
+  await expect
+    .element(view.getByText(m.settings_sync_field_address()))
+    .toBeVisible()
+
+  expect(calls(testRpc, 'test_sync_connection')).toHaveLength(0)
+  expect(calls(testRpc, 'configure_sync')).toHaveLength(0)
+
+  await endpoint.fill('https://dav.example.com')
+  await expect.poll(problem).toBeNull()
+})
+
+test('the unfinished setup is kept after leaving the page and coming back', async ({
+  onTestFinished,
+}) => {
+  function Harness() {
+    const [open, setOpen] = useState(true)
+
+    return (
+      <SyncSetupDraftProvider>
+        <button type="button" onClick={() => setOpen((value) => !value)}>
+          toggle
+        </button>
+        {open && <SyncPage />}
+      </SyncSetupDraftProvider>
+    )
+  }
+
+  const { view } = await mount(onTestFinished, {}, <Harness />)
+  const endpoint = view.getByRole('textbox', {
+    name: m.settings_sync_endpoint(),
+  })
+  await endpoint.fill('https://dav.example.com')
+  await view.getByLabelText(m.settings_sync_password()).fill('typed-password')
+
+  const toggle = view.getByRole('button', { name: 'toggle' })
+  await toggle.click()
+  await expect.element(endpoint).not.toBeInTheDocument()
+  await toggle.click()
+
+  await expect.element(endpoint).toHaveValue('https://dav.example.com')
+  await expect
+    .element(view.getByLabelText(m.settings_sync_password()))
+    .toHaveValue('typed-password')
 })
 
 test('a connection test says which vault the endpoint holds', async ({
@@ -439,6 +558,8 @@ test('switching from WebDAV to S3 omits the typed WebDAV password', async ({
     .getByRole('radio', { name: m.settings_sync_provider_s3(), exact: false })
     .click()
   await view.getByLabelText(m.settings_sync_secret_key()).fill('typed-key')
+  await view.getByLabelText(m.settings_sync_bucket()).fill('vault')
+  await view.getByLabelText(m.settings_sync_access_key()).fill('AKIA123')
 
   await expect.element(credentialStatus(view, false)).toBeVisible()
   expect(credentialStatus(view, true).query()).toBeNull()
@@ -454,12 +575,6 @@ test.for([
     scenario: 'sends empty secrets after changing the endpoint',
     field: 'endpoint' as const,
     nextValue: 'https://other.example.com/',
-    secrets: EMPTY_SECRETS,
-  },
-  {
-    scenario: 'sends empty secrets for a relative endpoint',
-    field: 'endpoint' as const,
-    nextValue: '/dav',
     secrets: EMPTY_SECRETS,
   },
   {
@@ -607,9 +722,22 @@ test('starting sync saves the choices, then runs the first cycle', async ({
   await view
     .getByRole('option', { name: m.settings_sync_policy_local_wins() })
     .click()
+  await expect
+    .element(view.getByText(m.settings_sync_backup_notice()))
+    .toBeVisible()
+  await view
+    .getByRole('combobox', { name: m.settings_sync_join_title() })
+    .click()
+  await view
+    .getByRole('option', { name: m.settings_sync_join_review() })
+    .click()
+  await expect
+    .element(view.getByText(m.settings_sync_join_review_description()))
+    .toBeVisible()
   await view.getByRole('button', { name: m.settings_sync_enable() }).click()
 
   await expect.poll(() => calls(testRpc, 'enable_sync')).toHaveLength(1)
+  expect(calls(testRpc, 'enable_sync')[0][1]).toEqual({ strategy: 'review' })
   expect(calls(testRpc, 'configure_sync')[0][1]).toMatchObject({
     settings: {
       enabled: false,
@@ -688,6 +816,40 @@ test('stopping sync keeps the vault and the configuration', async ({
   await expect.poll(() => calls(testRpc, 'disable_sync')).toHaveLength(1)
 })
 
+test('only items with a newer schema prompt an app update', async ({
+  onTestFinished,
+}) => {
+  const status: SyncStatus = {
+    ...SYNCED,
+    last_result: 'degraded',
+    blocked_items: [{ item: 'profiles/a.yaml', reason: { kind: 'not_utf8' } }],
+  }
+  const { view, client } = await mount(onTestFinished, {
+    get_sync_status: () => status,
+    get_sync_settings: () => RUNNING,
+  })
+  const hint = view.getByText(m.settings_sync_schema_too_new())
+  await expect
+    .element(
+      view.getByText(m.settings_sync_blocked({ items: 'profiles/a.yaml' })),
+    )
+    .toBeVisible()
+  expect(hint.query()).toBeNull()
+
+  client.setQueryData<SyncStatus>(['getSyncStatus'], {
+    ...status,
+    revision: 3,
+    blocked_items: [
+      ...status.blocked_items,
+      {
+        item: 'app/profiles',
+        reason: { kind: 'schema_too_new', remote_revision: 3, supported: 2 },
+      },
+    ],
+  })
+  await expect.element(hint).toBeVisible()
+})
+
 test('a failed cycle says why', async ({ onTestFinished }) => {
   const { view } = await mount(onTestFinished, {
     get_sync_status: () => ({
@@ -704,4 +866,154 @@ test('a failed cycle says why', async ({ onTestFinished }) => {
   await expect
     .element(view.getByText(m.settings_sync_error_unauthorized()))
     .toBeVisible()
+})
+
+const REVIEWS: [SyncError, () => string][] = [
+  [
+    { kind: 'vault_cleared', head: null, shared: false },
+    m.settings_sync_rebuild,
+  ],
+  [{ kind: 'vault_mismatch', found: 'vault_2' }, m.settings_sync_rejoin],
+  [
+    {
+      kind: 'mass_deletion',
+      total_files: 3,
+      items: ['profiles/home.yaml', 'profiles/office.yaml'],
+      plan_id: 'plan_1',
+    },
+    m.settings_sync_delete_files,
+  ],
+]
+
+test.for(REVIEWS)(
+  'requires explicit approval for %j',
+  async ([error, action], { onTestFinished }) => {
+    const { view, testRpc } = await mount(onTestFinished, {
+      get_sync_settings: () => RUNNING,
+      get_sync_status: () => ({
+        ...SYNCED,
+        last_result: 'failed',
+        last_error: error,
+      }),
+      sync_now: () => FIRST_CYCLE,
+    })
+    const review = view.getByRole('button', { name: m.settings_sync_review() })
+    await review.click()
+    const dialog = view.getByRole('alertdialog')
+    const cancel = dialog.getByRole('button', { name: m.common_cancel() })
+    await expect.element(cancel).toHaveFocus()
+    if (error.kind === 'mass_deletion') {
+      for (const item of error.items)
+        await expect.element(dialog.getByText(item)).toBeVisible()
+    } else {
+      await expect
+        .element(dialog.getByText(m.settings_sync_rejoin_notice()))
+        .toBeVisible()
+    }
+    await cancel.click()
+    await expect.element(dialog).not.toBeInTheDocument()
+    expect(calls(testRpc, 'sync_now')).toHaveLength(0)
+    await review.click()
+    if (error.kind !== 'mass_deletion') {
+      await dialog
+        .getByRole('combobox', { name: m.settings_sync_rejoin_strategy() })
+        .click()
+      await view
+        .getByRole('option', { name: m.settings_sync_join_local() })
+        .click()
+      await expect
+        .element(dialog.getByText(m.settings_sync_join_local_description()))
+        .toBeVisible()
+    }
+    await dialog.getByRole('button', { name: action() }).click()
+    await expect.poll(() => calls(testRpc, 'sync_now')).toHaveLength(1)
+    expect(calls(testRpc, 'sync_now')[0][1]).toEqual({
+      confirmRevision: SYNCED.revision,
+      strategy: error.kind === 'mass_deletion' ? null : 'prefer_local',
+    })
+  },
+)
+
+test('background refresh keeps cancel focused and prevents approving a replaced deletion plan', async ({
+  onTestFinished,
+}) => {
+  const error: SyncError = {
+    kind: 'mass_deletion',
+    total_files: 1,
+    items: ['profiles/a.yaml'],
+    plan_id: 'first',
+  }
+  const status: SyncStatus = {
+    ...SYNCED,
+    last_result: 'failed',
+    last_error: error,
+  }
+  const { view, client, testRpc } = await mount(onTestFinished, {
+    get_sync_settings: () => RUNNING,
+    get_sync_status: () => status,
+  })
+  await view.getByRole('button', { name: m.settings_sync_review() }).click()
+  const dialog = view.getByRole('alertdialog')
+  const cancel = dialog.getByRole('button', { name: m.common_cancel() })
+  const confirm = dialog.getByRole('button', {
+    name: m.settings_sync_delete_files(),
+  })
+  await expect.element(cancel).toHaveFocus()
+  const focus = document.activeElement
+  client.setQueryData(['getSyncStatus'], {
+    ...status,
+    phase: 'fetching',
+    revision: 3,
+  })
+  await expect
+    .element(view.getByText(m.settings_sync_status_running()))
+    .toBeVisible()
+  expect(document.activeElement).toBe(focus)
+  await expect.element(confirm).toBeEnabled()
+  client.setQueryData(['getSyncStatus'], {
+    ...status,
+    revision: 4,
+    last_error: { ...error, plan_id: 'second', items: ['profiles/b.yaml'] },
+  })
+  await expect
+    .element(dialog.getByText(m.settings_sync_stale_review()))
+    .toBeVisible()
+  await expect.element(confirm).toBeDisabled()
+  await expect.element(dialog.getByText('profiles/a.yaml')).toBeVisible()
+  expect(document.activeElement).toBe(focus)
+  await cancel.click()
+  await view.getByRole('button', { name: m.settings_sync_review() }).click()
+  await expect.element(dialog.getByText('profiles/b.yaml')).toBeVisible()
+  await expect.element(confirm).toBeEnabled()
+  expect(calls(testRpc, 'sync_now')).toHaveLength(0)
+})
+
+test('setup locks the device name and conflict policy while saving', async ({
+  onTestFinished,
+}) => {
+  const saving = Promise.withResolvers<null>()
+  const { view, testRpc } = await mount(onTestFinished, {
+    get_sync_settings: () => ({
+      ...RUNNING,
+      settings: { ...RUNNING.settings, enabled: false },
+    }),
+    configure_sync: () => saving.promise,
+    enable_sync: () => FIRST_CYCLE,
+  })
+  await view.getByRole('button', { name: m.settings_sync_enable() }).click()
+  try {
+    await expect
+      .element(
+        view.getByRole('textbox', { name: m.settings_sync_device_name() }),
+      )
+      .toBeDisabled()
+    await expect
+      .element(
+        view.getByRole('combobox', { name: m.settings_sync_policy_title() }),
+      )
+      .toBeDisabled()
+  } finally {
+    saving.resolve(null)
+  }
+  await expect.poll(() => calls(testRpc, 'enable_sync')).toHaveLength(1)
 })

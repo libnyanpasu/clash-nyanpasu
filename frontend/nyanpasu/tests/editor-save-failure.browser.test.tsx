@@ -92,7 +92,7 @@ const envelope = {
   domain_error: refused,
 }
 
-test('a refused editor save shows a snackbar that offers the kept candidate', async ({
+test('a refused editor save stays in the window and offers the kept candidate', async ({
   onTestFinished,
 }) => {
   const opened: unknown[] = []
@@ -114,6 +114,8 @@ test('a refused editor save shows a snackbar that offers the kept candidate', as
           return Promise.reject(envelope)
         case 'open_candidate_config_window':
           opened.push(params)
+          return
+        case 'set_window_close_guard':
           return
       }
       throw new Error(`Unexpected RPC ${method}`)
@@ -164,6 +166,7 @@ test('a refused editor save shows a snackbar that offers the kept candidate', as
   await userEvent.fill(content, 'mode: global')
   await userEvent.click(page.getByRole('button', { name: m.common_apply() }))
 
+  await expect.element(page.getByText(m.editor_not_saved())).toBeVisible()
   await page.getByRole('button', { name: m.common_details() }).click()
   await page.getByRole('button', { name: m.inspect_candidate_view() }).click()
   await expect.poll(() => opened).toEqual([{ snapshotId: candidate }])

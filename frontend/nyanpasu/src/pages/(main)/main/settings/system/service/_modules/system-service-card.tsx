@@ -35,7 +35,10 @@ import {
   SettingsCardFooter,
 } from '../../../../_modules/settings-card'
 import { ServiceActionsMenu } from './service-actions-menu'
-import { ServiceManualCommandDialog } from './service-manual-command-dialog'
+import {
+  manualServiceCommand,
+  ServiceManualCommandDialog,
+} from './service-manual-command-dialog'
 import {
   useServiceOperation,
   type ServiceOperation,
@@ -383,6 +386,9 @@ const ServiceNotice = ({
   isDesktop: boolean
 }) => {
   const { failure } = useServiceOperation()
+  const platform = usePlatform()
+  const isWindows =
+    platform.surface === 'desktop' && platform.clientOs === 'windows'
 
   if (failure) {
     return (
@@ -398,20 +404,21 @@ const ServiceNotice = ({
           <AlertDescription className="flex flex-col items-start gap-2">
             <span className="break-words">{formatError(failure.error)}</span>
 
-            {isDesktop && (
-              <DialogTrigger asChild>
-                <button
-                  type="button"
-                  className={cn(
-                    'cursor-pointer font-medium underline underline-offset-4',
-                    'rounded-extra-small focus-visible:outline-2',
-                    'focus-visible:outline-on-error-container focus-visible:outline-offset-2',
-                  )}
-                >
-                  {m.settings_system_proxy_system_service_ctrl_manual_command_link()}
-                </button>
-              </DialogTrigger>
-            )}
+            {isDesktop &&
+              manualServiceCommand(failure.operation, isWindows) && (
+                <DialogTrigger asChild>
+                  <button
+                    type="button"
+                    className={cn(
+                      'cursor-pointer font-medium underline underline-offset-4',
+                      'rounded-extra-small focus-visible:outline-2',
+                      'focus-visible:outline-on-error-container focus-visible:outline-offset-2',
+                    )}
+                  >
+                    {m.settings_system_proxy_system_service_ctrl_manual_command_link()}
+                  </button>
+                </DialogTrigger>
+              )}
           </AlertDescription>
         </AlertContent>
       </Alert>

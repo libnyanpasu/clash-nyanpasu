@@ -71,11 +71,8 @@ fn elevation_adapters(
                 consent.clone(),
                 runner.clone(),
             )),
-            dns: Arc::new(OsSystemDnsCache::new_with_runner(
-                consent.clone(),
-                runner.clone(),
-            )),
-            installer: Arc::new(FsBinaryInstaller::new_with_runner(consent, runner)),
+            dns: Arc::new(OsSystemDnsCache::new_with_runner(consent, runner)),
+            installer: Arc::new(FsBinaryInstaller::new(paths.clone())),
         };
     }
     ElevationAdapters {
@@ -84,8 +81,8 @@ fn elevation_adapters(
             paths.clone(),
             consent.clone(),
         )),
-        dns: Arc::new(OsSystemDnsCache::new(consent.clone())),
-        installer: Arc::new(FsBinaryInstaller::new(consent)),
+        dns: Arc::new(OsSystemDnsCache::new(consent)),
+        installer: Arc::new(FsBinaryInstaller::new(paths.clone())),
     }
 }
 
@@ -460,6 +457,7 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
                 .context("open script storage")?,
             );
             let host = host_adapters(
+                nyanpasu_os::machine::resolve(&storage_paths)?,
                 &storage_paths,
                 &host_runtime_paths,
                 bundle_metadata,
@@ -483,13 +481,7 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
             Ok(payload) => std::panic::resume_unwind(payload),
             Err(error) => anyhow::Error::from(error),
         })??;
-    // A router's packages own `/usr/bin`, and its unprivileged service cannot write there.
     let unbundled = host_profile == HostProfile::OpenWrt;
-    let destination = if unbundled {
-        paths.app_data_dir().as_std_path().to_owned()
-    } else {
-        install_dir.to_owned()
-    };
     let updater_paths = paths.clone();
     let secret_store = nyanpasu_os::remote_auth::FsSecretStore::new(
         paths.remote_access_secrets_path().into_std_path_buf(),
@@ -526,7 +518,6 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
             host_adapters,
             updater_backend_factory: Arc::new(move |ports| {
                 let backend = nyanpasu_updater::HttpUpdaterBackend::new(
-                    destination.clone(),
                     updater_paths.clone(),
                     ports,
                     bundle_metadata,
@@ -562,8 +553,8 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
             )),
             os_proxy,
             binary_installer: adapters.installer,
-            core_versions: Arc::new(nyanpasu_os::core_version::ProcessCoreVersionReader::new(
-                Arc::new(InstalledCores(paths.clone())),
+            core_versions: Arc::new(nyanpasu_os::core_version::CorePrograms::filesystem(
+                paths.clone(),
             )),
             effects,
             window: None,
@@ -642,29 +633,9 @@ fn system_proxy_source() -> Arc<dyn SystemProxySource> {
     Arc::new(NoSystemProxy)
 }
 
-/// The cores the runtime starts, found the same way.
-struct InstalledCores(PathResolver);
-
-impl nyanpasu_contracts::core_version::CoreBinarySource for InstalledCores {
-    fn core_binary(
-        &self,
-        core: nyanpasu_config::application::ClashCore,
-    ) -> Result<PathBuf, nyanpasu_contracts::core_version::CoreVersionError> {
-        let core_type: nyanpasu_utils::core::CoreType = (&core).into();
-        let path = self
-            .0
-            .find_binary_path(core_type.get_executable_name())
-            .map_err(anyhow::Error::from);
-        snafu::ResultExt::context(
-            path,
-            nyanpasu_contracts::core_version::RunCoreVersionSnafu { core },
-        )
-        .map(Into::into)
-    }
-}
-
 #[allow(clippy::too_many_arguments)]
 fn host_adapters(
+    machine: Arc<nyanpasu_contracts::sync::MachineIdentity>,
     paths: &PathResolver,
     runtime_paths: &RuntimePaths,
     metadata: BundleMetadata,
@@ -746,6 +717,7 @@ fn host_adapters(
             )?))
         });
     ClientHostAdapters {
+        machine,
         icon_fetcher: network.clone(),
         network_diagnostics: network,
         http_server: if enable_http_server {
@@ -787,9 +759,9 @@ fn host_adapters(
                 Arc::new(FsProfileContentSource::new(
                     paths.app_profiles_dir().into_std_path_buf(),
                 )),
-                Arc::new(move |core| {
-                    nyanpasu_core::actor_v2::local_host::core_spec(core, &spec_paths)
-                }),
+                nyanpasu_core::actor_v2::local_host::resolver(Arc::new(
+                    nyanpasu_os::core_version::CorePrograms::filesystem(spec_paths),
+                )),
                 runtime_paths.clone(),
                 script_runner_factory,
             )

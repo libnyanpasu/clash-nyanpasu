@@ -18,7 +18,13 @@ import {
   ItemTrailing,
 } from '@nyanpasu/ui/item-group'
 import { m } from '@/paraglide/messages'
+import type { RemoteProfileOptionsPatch_Deserialize } from '@nyanpasu/rpc/types'
 import { cn } from '@nyanpasu/utils'
+import {
+  ImportUrlAdvancedOptions,
+  optionOf,
+  optionsDraftOf,
+} from './import-url-options'
 import { importUrlRowVariants } from './import-url-row'
 import { subscriptionUrlSchema } from './subscription-url-schema'
 
@@ -68,21 +74,28 @@ export function ImportUrlLink({
   )
 }
 
+/** The link and how to download it, before it is downloaded. */
 export function ImportUrlEditor({
   url,
+  option,
   onSubmit,
 }: {
   url: string
-  onSubmit: (url: string) => void
+  option: RemoteProfileOptionsPatch_Deserialize | null
+  onSubmit: (
+    url: string,
+    option: RemoteProfileOptionsPatch_Deserialize | null,
+  ) => void
 }) {
   const [draft, setDraft] = useState(url)
+  const [options, setOptions] = useState(() => optionsDraftOf(option))
   const parsed = subscriptionUrlSchema.safeParse(draft)
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault()
 
     if (parsed.success) {
-      onSubmit(parsed.data)
+      onSubmit(parsed.data, optionOf(options))
     }
   }
 
@@ -93,17 +106,22 @@ export function ImportUrlEditor({
       noValidate
       onSubmit={handleSubmit}
     >
-      <DialogBody className="gap-2">
+      <DialogBody className="gap-3">
         <Input
           label={m.profile_import_url_link_label()}
           aria-label={m.profile_import_url_link_label()}
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
-          aria-invalid={!parsed.success}
+          aria-invalid={!!draft && !parsed.success}
           autoFocus
         />
 
-        <FormDialogError message={parsed.error?.issues[0]?.message} />
+        {/* Nothing typed yet is not a mistake to report. */}
+        <FormDialogError
+          message={draft ? parsed.error?.issues[0]?.message : undefined}
+        />
+
+        <ImportUrlAdvancedOptions draft={options} onChange={setOptions} />
       </DialogBody>
 
       <DialogFooter>

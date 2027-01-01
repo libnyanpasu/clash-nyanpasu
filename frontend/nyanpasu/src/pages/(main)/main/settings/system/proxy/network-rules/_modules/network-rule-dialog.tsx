@@ -199,7 +199,7 @@ export default function NetworkRuleDialog({
   return (
     <DialogContent
       dismissible={!form.formState.isSubmitting}
-      surfaceClassName="max-h-[calc(100dvh-4rem)] w-[30rem] max-w-full"
+      surfaceClassName="max-h-[calc(100dvh-4rem)] w-[min(30rem,calc(100vw-2rem))]"
       data-slot="network-rule-dialog"
     >
       <DialogHeader>

@@ -4,10 +4,17 @@ import EditSquareOutlineRounded from '~icons/material-symbols/edit-square-outlin
 import PlaylistAddRounded from '~icons/material-symbols/playlist-add-rounded'
 import SearchOffRounded from '~icons/material-symbols/search-off-rounded'
 import { cva } from 'class-variance-authority'
-import { useId, useMemo, useState } from 'react'
+import { useId, useMemo, useState, type ReactNode } from 'react'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@nyanpasu/ui/dropdown-menu'
 import { EmptyState } from '@nyanpasu/ui/empty-state'
-import { Modal, ModalTrigger } from '@nyanpasu/ui/modal'
+import { Modal, ModalAnchor, useModal } from '@nyanpasu/ui/modal'
 import { SearchField } from '@nyanpasu/ui/search-field'
+import { useImportUrl } from '@/components/profile-import/import-url-provider'
 import { m } from '@/paraglide/messages'
 import { openEditorWindow } from '@/utils/open-editor'
 import { cn } from '@nyanpasu/utils'
@@ -18,6 +25,8 @@ import {
 } from './compact-controls'
 import { ProfileType } from './consts'
 import CreateProfileModal from './create-profile-modal'
+import { type CreateSource } from './create-profile-schema'
+import { PROFILE_SOURCES } from './profile-sources'
 import { StepGroup, StepRowText, stepRowVariants } from './step-list'
 import { TransformTypeBadge } from './transform-type-icon'
 import type { TransformChainDraft } from './use-transform-chain-draft'
@@ -136,6 +145,51 @@ function LibraryRow({
 }
 
 /**
+ * The sources of a new transform, for a list with no import button of its own.
+ * A remote one goes through URL import; the others open the create dialog.
+ */
+function NewTransformMenu({
+  onPick,
+  children,
+}: {
+  onPick: (source: CreateSource) => void
+  /** The button that opens the menu. */
+  children: ReactNode
+}) {
+  const { setOpen } = useModal()
+  const importUrl = useImportUrl()
+
+  return (
+    <DropdownMenu>
+      <ModalAnchor className="w-fit">
+        <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
+      </ModalAnchor>
+
+      <DropdownMenuContent align="end">
+        {PROFILE_SOURCES.map(({ source, icon: Icon, label }) => (
+          <DropdownMenuItem
+            key={source}
+            onSelect={() => {
+              if (source === 'remote') {
+                // The import dialog reports its own failures.
+                importUrl({ url: '', name: null, option: null })
+                return
+              }
+
+              onPick(source)
+              setOpen(true)
+            }}
+          >
+            <Icon className="size-4" aria-hidden />
+            <span>{label()}</span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+/**
  * Every transform, with the ones in the chain marked: the list stays put while
  * transforms are added and removed. The caller frames it.
  */
@@ -152,6 +206,7 @@ export function TransformLibrary({
   const headingId = useId()
   const [search, setSearch] = useState('')
   const [type, setType] = useState<TypeFilter>(ALL)
+  const [source, setSource] = useState<CreateSource>('local')
 
   const positions = useMemo(
     () =>
@@ -196,12 +251,12 @@ export function TransformLibrary({
             {m.profile_global_library_title()}
           </h2>
 
-          <ModalTrigger asChild>
+          <NewTransformMenu onPick={setSource}>
             <CompactButton data-slot="profile-transform-library-create">
               <AddRounded aria-hidden />
               {m.profile_create_transform_title()}
             </CompactButton>
-          </ModalTrigger>
+          </NewTransformMenu>
         </div>
 
         <SearchField
@@ -252,11 +307,11 @@ export function TransformLibrary({
             message={m.profile_global_library_empty()}
             description={m.profile_global_library_empty_hint()}
           >
-            <ModalTrigger asChild>
+            <NewTransformMenu onPick={setSource}>
               <CompactButton>
                 {m.profile_create_transform_title()}
               </CompactButton>
-            </ModalTrigger>
+            </NewTransformMenu>
           </EmptyState>
         ) : matches.length === 0 ? (
           <EmptyState
@@ -283,7 +338,7 @@ export function TransformLibrary({
           </StepGroup>
         )}
 
-        <CreateProfileModal kind={ProfileType.JavaScript} source="local" />
+        <CreateProfileModal kind={ProfileType.JavaScript} source={source} />
       </section>
     </Modal>
   )

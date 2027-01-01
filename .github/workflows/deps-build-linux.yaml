@@ -70,13 +70,13 @@ jobs:
 
       # `pnpm tauri build` generates the open source credits before the frontend.
       - name: Install cargo-about
-        uses: taiki-e/install-action@v2.90.8
+        uses: taiki-e/install-action@v2.91.15
         with:
-          tool: cargo-about@0.9.2
+          tool: cargo-about@0.9.3
 
       - name: Setup Cargo binstall
         if: ${{ inputs.arch != 'x86_64' }}
-        uses: cargo-bins/cargo-binstall@v1.28.0
+        uses: cargo-bins/cargo-binstall@v1.31.0
 
       - name: Setup Cross Toolchain
         if: ${{ inputs.arch != 'x86_64' }}
@@ -128,6 +128,8 @@ jobs:
 
       - name: Prepare sidecars and resources
         shell: bash
+        env:
+          NYANPASU_REPO_ROOT: ${{ github.workspace }}
         run: |
           case "${{ inputs.arch }}" in
             "x86_64")
@@ -198,12 +200,14 @@ jobs:
           (cd backend/tauri && pnpm exec tauri build ${{ inputs.nightly == true && '-f nightly -c ./tauri.nightly.conf.json' || '' }})
           # Nightly and prerelease package versions differ from the app version.
           pnpm run ops release sign-nightly-updater
+          pnpm run ops release sign-core-compat ${{ inputs.nightly && '--nightly' || '' }}
 
       - name: Tauri build and upload (cross)
         if: ${{ inputs.arch != 'x86_64' }}
         shell: bash
         env:
           NYANPASU_SKILLS_DIR: ${{ github.workspace }}/skills
+          NYANPASU_REPO_ROOT: ${{ github.workspace }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NYANPASU_SOURCEFORGE_PROJECT: ${{ vars.SOURCEFORGE_PROJECT }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_PRIVATE_KEY }}
@@ -239,6 +243,7 @@ jobs:
             ./backend/target/**/*.AppImage
             ./backend/target/**/*.AppImage.tar.gz
             ./backend/target/**/*.AppImage.tar.gz.sig
+            ./backend/target/**/*.AppImage.tar.gz.core-compat.json
 
       - name: Upload deb to Github Artifact
         uses: actions/upload-artifact@v7.0.2

@@ -200,8 +200,10 @@ fn local_binding_variants_match_the_flat_wire_contract() {
 
     let external = LocalBinding::External {
         materialized: managed("external.yaml"),
-        target: ExternalProfilePath::new("/tmp/external.yaml").unwrap(),
-        mode: ExternalMode::Mirror,
+        bound: crate::profile::ExternalBinding::new(
+            ExternalProfilePath::new("/tmp/external.yaml").unwrap(),
+            ExternalMode::Mirror,
+        ),
     };
     let value = serde_json::to_value(external).unwrap();
     assert_flat_materialized(&value, "external", "external.yaml");
@@ -233,12 +235,14 @@ fn profile_timestamps_keep_the_legacy_integer_wire_shape() {
             json!({"type": "managed", "updated_at": seconds})
         );
         let external = ProfileListingBinding::External {
+            machine_id: None,
+            inactive: false,
             updated_at: file.updated_at,
             mode: ExternalMode::Mirror,
         };
         assert_eq!(
             serde_json::to_value(external).unwrap(),
-            json!({"type": "external", "updated_at": seconds, "mode": "mirror"})
+            json!({"type": "external", "updated_at": seconds, "mode": "mirror", "inactive": false})
         );
         let remote = ProfileListingSource::Remote {
             updated_at: file.updated_at,

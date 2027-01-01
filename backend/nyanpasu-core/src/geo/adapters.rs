@@ -216,8 +216,6 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let home = dir.path().join("missing-home");
         let adapter = FsCountryIndexSource::new(home.clone(), dir.path().join("cache"));
-        // notify 8.2 rejects missing paths in ReadDirectoryChangesWatcher::watch_inner,
-        // INotifyWatcher::add_single_watch and FsEventWatcher::append_path.
         let error = match adapter.watch(OnChange::new(|| {})) {
             Ok(_) => panic!("watching a missing home must fail"),
             Err(error) => error,
@@ -229,25 +227,12 @@ mod tests {
         let notify = source
             .downcast_ref::<notify_debouncer_full::notify::Error>()
             .expect("the original watcher error is retained");
-        #[cfg(windows)]
-        {
-            assert!(notify.paths.is_empty());
-            assert!(matches!(&notify.kind, ErrorKind::Generic(message)
-                if message == "Input watch path is neither a file nor a directory."));
-            assert_eq!(
-                source.to_string(),
-                "Input watch path is neither a file nor a directory."
-            );
-        }
-        #[cfg(not(windows))]
-        {
-            assert_eq!(notify.paths, [home.clone()]);
-            assert!(matches!(notify.kind, ErrorKind::PathNotFound));
-            assert_eq!(
-                source.to_string(),
-                format!("No path was found. about {:?}", [home])
-            );
-        }
+        assert_eq!(notify.paths, std::slice::from_ref(&home));
+        assert!(matches!(notify.kind, ErrorKind::PathNotFound));
+        assert_eq!(
+            source.to_string(),
+            format!("No path was found. about {:?}", [home])
+        );
     }
 
     struct Home {

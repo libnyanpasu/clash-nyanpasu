@@ -18,9 +18,7 @@ use super::{
 use crate::{
     application::NyanpasuAppConfig,
     clash::config::{ClashConfig, overrides::ManageableField},
-    profile::{
-        ProfileId, ProfileItem, Profiles, ProxyGroupRepairReport, runtime_profile_dependencies,
-    },
+    profile::{ProfileItem, Profiles, ProxyGroupRepairReport},
 };
 
 /// The portable revision this build writes and the highest it can read.
@@ -29,7 +27,8 @@ use crate::{
 /// breaking change bumps it and adds an upgrade from the previous revision.
 ///
 /// - 2: `overrides.ipv6` is a manageable field instead of a boolean.
-pub const PORTABLE_REVISION: u32 = 2;
+/// - 3: external files reserve a slot but only their owner and mode travel.
+pub const PORTABLE_REVISION: u32 = 3;
 
 /// Payload keys of the profiles projection.
 pub(super) const ITEMS: &str = "items";
@@ -75,8 +74,14 @@ pub enum DocumentError {
         kind: DocumentKind,
         source: serde_json::Error,
     },
+    #[snafu(display("profile materializations collide: {errors:?}"))]
+    ConflictingSlots {
+        errors: Vec<crate::profile::ProfileValidationError>,
+    },
     #[snafu(display("the merged catalog no longer contains the active profile {uid}"))]
     ActiveProfileMissing { uid: String },
+    #[snafu(display("switch profiles before changing the active external binding {uid}"))]
+    ActiveBindingChanged { uid: String },
 }
 
 impl PortableDocument {
@@ -116,6 +121,34 @@ impl PortableDocument {
             "portable_revision": self.portable_revision,
             "payload": self.payload,
         });
+        let mut value = value;
+        if self.document == DocumentKind::Profiles
+            && let Some(items) = value["payload"]
+                .get_mut(ITEMS)
+                .and_then(Value::as_object_mut)
+        {
+            for item in items.values_mut() {
+                // Tagged enums also accept positional arrays. Normalize those before
+                // removing local fields, without losing unknown fields on map inputs.
+                if ["config", "transform"].iter().any(|key| {
+                    item[*key].is_array()
+                        || item[*key]["source"].is_array()
+                        || item[*key]["source"]["binding"].is_array()
+                }) {
+                    *item = normalize_item(item);
+                }
+                for pointer in SOURCE_POINTERS {
+                    if let Some(Value::Object(source)) = item.pointer_mut(pointer) {
+                        source.remove("updated_at");
+                        source.remove("subscription");
+                        if let Some(Value::Object(binding)) = source.get_mut("binding") {
+                            binding.remove("target");
+                            binding.remove("updated_at");
+                        }
+                    }
+                }
+            }
+        }
         canonical_json(&value)
     }
 
@@ -123,32 +156,6 @@ impl PortableDocument {
     #[must_use]
     pub fn object_id(&self) -> super::canonical::ObjectId {
         super::canonical::ObjectId::of(&self.to_canonical_bytes())
-    }
-
-    /// Finds the profile IDs the local runtime uses without repairing the catalog.
-    /// The selection is supplied separately because it is not portable.
-    #[must_use]
-    pub fn runtime_profile_dependencies(
-        &self,
-        selected: Option<&str>,
-    ) -> impl Iterator<Item = ProfileId> {
-        let selected = selected.map(|uid| ProfileId(uid.to_owned()));
-        let globals = self
-            .payload
-            .get(GLOBAL_TRANSFORMS)
-            .and_then(Value::as_array);
-        let globals = globals
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .map(|uid| ProfileId(uid.to_owned()));
-        let definition = |uid: &ProfileId| {
-            let raw = self.payload.get(ITEMS)?.get(&uid.0)?;
-            serde_json::from_value::<ProfileItem>(raw.clone())
-                .ok()
-                .map(|item| item.definition)
-        };
-        runtime_profile_dependencies(selected.as_ref(), globals, definition).into_iter()
     }
 
     fn new(document: DocumentKind, payload: Map<String, Value>) -> Self {
@@ -308,8 +315,7 @@ fn repair_field(document: &mut Map<String, Value>, field: &str, value: Option<&V
 /// Items and folders are keyed by id with their order kept beside them, so a
 /// merge can treat each as one unit. `revision`, `current`, materialization
 /// times and subscription usage stay on the device. An externally bound local
-/// profile is emitted as a managed file: other devices receive its content,
-/// never its path.
+/// profile retains only its slot, mode and owner.
 ///
 /// # Errors
 ///
@@ -363,24 +369,32 @@ fn folder_id(folder: &Value) -> String {
 fn project_item(item: &ProfileItem) -> Result<Value, DocumentError> {
     let kind = DocumentKind::Profiles;
     let mut value = serde_json::to_value(item).context(EncodeSnafu { kind })?;
-    strip_item(&mut value);
+    let portable = match item.definition.source() {
+        Some(crate::profile::ProfileSource::Local {
+            binding: crate::profile::LocalBinding::External { bound, .. },
+        }) => Some(serde_json::to_value(bound.to_portable()).context(EncodeSnafu { kind })?),
+        _ => None,
+    };
+    strip_item(&mut value, portable.as_ref());
     Ok(value)
 }
 
-fn strip_item(item: &mut Value) {
+fn strip_item(item: &mut Value, portable: Option<&Value>) {
     for pointer in SOURCE_POINTERS {
         if let Some(Value::Object(source)) = item.pointer_mut(pointer) {
-            strip_device_state(source);
+            strip_device_state(source, portable);
         }
     }
 }
 
-fn strip_device_state(source: &mut Map<String, Value>) {
+fn strip_device_state(source: &mut Map<String, Value>, portable: Option<&Value>) {
     source.remove("updated_at");
     source.remove("subscription");
     if let Some(Value::Object(binding)) = source.get_mut("binding") {
-        binding.retain(|key, _| key == "file");
-        binding.insert("type".to_owned(), Value::from("managed"));
+        binding.retain(|key, _| matches!(key.as_str(), "type" | "file"));
+        if let Some(Value::Object(metadata)) = portable {
+            binding.extend(metadata.clone());
+        }
     }
 }
 
@@ -395,7 +409,9 @@ pub(super) fn normalize_item(raw: &Value) -> Value {
         .unwrap_or_else(|| raw.clone())
 }
 
-fn decode_profiles(
+/// Decodes a catalog without repairing references or applying it to an owner.
+/// Use an empty base to check a remote projection independently of this device.
+pub fn decode_profiles(
     current: &Profiles,
     merged: &PortableDocument,
 ) -> Result<Profiles, DocumentError> {
@@ -411,7 +427,9 @@ fn decode_profiles(
         let decoded: ProfileItem =
             serde_json::from_value(merged_items[&uid].clone()).context(RebuildSnafu { kind })?;
         let mut item = project_item(&decoded)?;
-        if let Some(existing) = current.items.iter().find(|(id, _)| id.0 == uid) {
+        if decoded.uid.0 == uid
+            && let Some(existing) = current.items.iter().find(|(id, _)| id.0 == uid)
+        {
             let existing = serde_json::to_value(existing.1).context(EncodeSnafu { kind })?;
             restore_device_state(&mut item, &existing);
         }
@@ -428,7 +446,12 @@ fn decode_profiles(
     for field in [PROXY_GROUP_LAYOUTS, GLOBAL_TRANSFORMS, VALID] {
         replace_field(&mut document, field, merged.payload.get(field));
     }
-    serde_json::from_value(Value::Object(document)).context(RebuildSnafu { kind })
+    let profiles: Profiles =
+        serde_json::from_value(Value::Object(document)).context(RebuildSnafu { kind })?;
+    let mut errors = Vec::new();
+    profiles.validate_slots(&mut errors);
+    ensure!(errors.is_empty(), ConflictingSlotsSnafu { errors });
+    Ok(profiles)
 }
 
 /// Repairs dangling references and emptied compositions in a merged profiles
@@ -653,7 +676,8 @@ fn repair_proxy_group_layout(layout: &mut Value, repaired: &Value) -> bool {
 /// # Errors
 ///
 /// [`DocumentError::ActiveProfileMissing`] when the merge would remove the
-/// profile this device has active, and [`DocumentError::Rebuild`] when the
+/// profile this device has active, [`DocumentError::ActiveBindingChanged`] for an
+/// active link takeover, and [`DocumentError::Rebuild`] when the
 /// result does not deserialize.
 pub fn apply_profiles(
     current: &Profiles,
@@ -669,6 +693,21 @@ pub fn apply_profiles(
             next.items.contains_key(active),
             ActiveProfileMissingSnafu { uid: &active.0 }
         );
+    }
+    for uid in current.external_profiles_in_graph(None) {
+        let Some(source) = current.items[&uid].definition.source() else {
+            continue;
+        };
+        if let Some(binding) = source.external() {
+            ensure!(
+                next.items
+                    .get(&uid)
+                    .and_then(|item| item.definition.source())
+                    .is_some_and(|next| next.reserved_file() == source.reserved_file()
+                        && next.external() == Some(binding)),
+                ActiveBindingChangedSnafu { uid: &uid.0 }
+            );
+        }
     }
     Ok(next)
 }
@@ -701,7 +740,10 @@ fn restore_device_state(item: &mut Value, existing: &Value) {
         else {
             continue;
         };
-        if source.get("type") != previous.get("type") {
+        if source.get("type") != previous.get("type")
+            || source.get("url") != previous.get("url")
+            || source.get("file") != previous.get("file")
+        {
             continue;
         }
         if let Some(subscription) = previous.get("subscription") {
@@ -715,15 +757,16 @@ fn restore_device_state(item: &mut Value, existing: &Value) {
         else {
             continue;
         };
-        if binding.get("file") == previous_binding.get("file") {
+        if ["file", "type", "machine_id", "mode"]
+            .iter()
+            .all(|key| binding.get(*key) == previous_binding.get(*key))
+        {
             *binding = previous_binding.clone();
         }
     }
 }
 
-/// The managed files whose content is portable: the file of every profile
-/// with a local source. A subscription download is fetched again by each
-/// device and is never an item.
+/// Only managed local files are portable. Downloads and external sources stay local.
 #[must_use]
 pub fn portable_profile_files(profiles: &Profiles) -> BTreeSet<String> {
     profiles.items.values().filter_map(portable_file).collect()
@@ -731,7 +774,7 @@ pub fn portable_profile_files(profiles: &Profiles) -> BTreeSet<String> {
 
 fn portable_file(item: &ProfileItem) -> Option<String> {
     let source = item.definition.source()?;
-    (!source.is_remote()).then(|| source.materialized().file.as_str().to_owned())
+    Some(source.portable_file()?.as_str().to_owned())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -782,7 +825,7 @@ mod tests {
                     "uid": "lLocal", "name": "Bound", "type": "config",
                     "config": {"type": "file", "source": {"type": "local", "binding": {
                         "type": "external", "file": "lLocal.yaml", "updated_at": 1700000001,
-                        "target": "/home/user/bound.yaml", "mode": "mirror"
+                        "target": "/home/user/bound.yaml", "mode": "mirror", "machine_id": "m_0123456789abcdef"
                     }}}
                 },
                 {
@@ -893,7 +936,7 @@ mod tests {
             "updated_at",
             "subscription",
             "/home/user",
-            "external",
+            "target",
             "\"revision\"",
         ] {
             assert!(!text.contains(device_only), "{device_only} leaked: {text}");
@@ -905,7 +948,7 @@ mod tests {
         );
         assert_eq!(
             projection.payload[ITEMS]["lLocal"]["config"]["source"]["binding"],
-            json!({"type": "managed", "file": "lLocal.yaml"})
+            json!({"type": "external", "file": "lLocal.yaml", "mode": "mirror", "machine_id": "m_0123456789abcdef"})
         );
         assert_eq!(
             projection.payload[ITEMS]["rRemote"]["config"]["source"]["url"],
@@ -925,21 +968,21 @@ mod tests {
     }
 
     #[test]
-    fn only_local_sources_have_portable_files() {
+    fn only_managed_sources_have_portable_files() {
         assert_eq!(
             portable_profile_files(&catalog()),
-            BTreeSet::from(["lLocal.yaml".to_owned(), "sScript.lua".to_owned()])
+            BTreeSet::from(["sScript.lua".to_owned()])
         );
     }
 
     #[test]
     fn a_newer_revision_is_reported_not_decoded() {
-        let bytes = br#"{"document":"clash","portable_revision":3,"payload":{}}"#;
+        let bytes = br#"{"document":"clash","portable_revision":4,"payload":{}}"#;
         assert!(matches!(
             PortableDocument::from_bytes(bytes),
             Err(DocumentError::SchemaTooNew {
-                remote: 3,
-                supported: 2
+                remote: 4,
+                supported: 3
             })
         ));
     }

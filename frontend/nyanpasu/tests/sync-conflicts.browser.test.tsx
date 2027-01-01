@@ -1,6 +1,7 @@
 import { createElement, type ComponentProps, type ReactNode } from 'react'
 import { expect, test, vi, type TestContext } from 'vitest'
 import { render } from 'vitest-browser-react'
+import { page } from 'vitest/browser'
 import { SnackbarProvider } from '@nyanpasu/ui/snackbar'
 import { TooltipProvider } from '@nyanpasu/ui/tooltip'
 import { m } from '@/paraglide/messages'
@@ -12,6 +13,7 @@ import type {
   SyncStatus,
 } from '@nyanpasu/rpc/types'
 import { QueryClient } from '@tanstack/react-query'
+import { RouterProvider } from '@tanstack/react-router'
 import {
   createTestRpc,
   rpcWrapper,
@@ -20,6 +22,7 @@ import {
 import { Route as ConflictsRoute } from '../src/pages/(main)/main/settings/sync/conflicts/index'
 import { Route as SyncRoute } from '../src/pages/(main)/main/settings/sync/index'
 import { AllPermissions } from './all-permissions'
+import { createPageRouter } from './page-router'
 
 const dialogs = vi.hoisted(() => ({ message: vi.fn(async () => undefined) }))
 vi.mock('@/utils/notification', () => ({ message: dialogs.message }))
@@ -51,6 +54,7 @@ const SETTINGS: SyncSettingsView = {
     conflict_policy: 'manual',
     interval_minutes: 30,
     sync_on_change: true,
+    join_strategy: 'prefer_remote',
     network: 'direct',
   },
   credentials_present: false,
@@ -87,7 +91,7 @@ const CONFLICTS: SyncConflict[] = [
 
 async function mount(
   onTestFinished: TestContext['onTestFinished'],
-  page: () => ReactNode,
+  page: Parameters<typeof createPageRouter>[1],
   handlers: Record<string, RpcHandler> = {},
 ) {
   const testRpc = createTestRpc({
@@ -110,12 +114,15 @@ async function mount(
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
   const Wrapper = rpcWrapper(testRpc.rpc, client)
+  const router = createPageRouter('/page', page)
   const view = await render(
     <PlatformProvider platform={desktop}>
       <AllPermissions>
         <Wrapper>
           <TooltipProvider>
-            <SnackbarProvider>{page()}</SnackbarProvider>
+            <SnackbarProvider>
+              <RouterProvider router={router as never} />
+            </SnackbarProvider>
           </TooltipProvider>
         </Wrapper>
       </AllPermissions>
@@ -128,7 +135,7 @@ async function mount(
     vi.clearAllMocks()
   })
 
-  return { view, testRpc }
+  return { view, testRpc, router }
 }
 
 const resolutions = (testRpc: Awaited<ReturnType<typeof mount>>['testRpc']) =>
@@ -139,7 +146,7 @@ const resolutions = (testRpc: Awaited<ReturnType<typeof mount>>['testRpc']) =>
 test('open conflicts lead to the conflicts page', async ({
   onTestFinished,
 }) => {
-  const { view } = await mount(onTestFinished, () => <SyncPage />)
+  const { view } = await mount(onTestFinished, SyncPage)
 
   await expect
     .element(
@@ -159,7 +166,7 @@ test('open conflicts lead to the conflicts page', async ({
 test('choosing a side for every conflict applies them in one request', async ({
   onTestFinished,
 }) => {
-  const { view, testRpc } = await mount(onTestFinished, () => <ConflictsPage />)
+  const { view, testRpc } = await mount(onTestFinished, ConflictsPage)
 
   await view
     .getByRole('button', {
@@ -181,7 +188,7 @@ test('choosing a side for every conflict applies them in one request', async ({
 })
 
 test('only the chosen conflicts are applied', async ({ onTestFinished }) => {
-  const { view, testRpc } = await mount(onTestFinished, () => <ConflictsPage />)
+  const { view, testRpc } = await mount(onTestFinished, ConflictsPage)
 
   const language = view.getByRole('radiogroup', {
     name: 'app/application · language',
@@ -213,11 +220,36 @@ test('only the chosen conflicts are applied', async ({ onTestFinished }) => {
 })
 
 test('without open conflicts the page says so', async ({ onTestFinished }) => {
-  const { view } = await mount(onTestFinished, () => <ConflictsPage />, {
+  const { view } = await mount(onTestFinished, ConflictsPage, {
     list_sync_conflicts: () => [],
   })
 
   await expect
     .element(view.getByText(m.settings_sync_no_conflicts()))
     .toBeVisible()
+})
+
+test('asks before leaving with choices that were not applied', async ({
+  onTestFinished,
+}) => {
+  const { view, testRpc, router } = await mount(onTestFinished, ConflictsPage)
+  const path = () => router.state.location.pathname
+
+  await view
+    .getByRole('button', {
+      name: m.settings_sync_conflicts_all_local(),
+      exact: false,
+    })
+    .click()
+  router.history.push('/elsewhere')
+
+  await expect
+    .element(page.getByText(m.settings_sync_conflicts_leave_title()))
+    .toBeVisible()
+  await page
+    .getByRole('button', { name: m.unsaved_leave_discard(), exact: true })
+    .click()
+
+  await expect.poll(path).toBe('/elsewhere')
+  expect(resolutions(testRpc)).toHaveLength(0)
 })

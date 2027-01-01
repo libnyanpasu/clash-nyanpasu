@@ -147,6 +147,8 @@ impl StartupFailureHost for TauriStartupFailureHost {
 
 #[derive(Debug, snafu::Snafu)]
 pub(crate) enum Error {
+    #[snafu(display("failed to resolve the machine identity"))]
+    MachineIdentity { source: anyhow::Error },
     #[snafu(display("failed to prepare migrations"))]
     PrepareMigrations {
         source: nyanpasu_migration::runner::Error,
@@ -246,15 +248,17 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
     // system proxy, hotkey and widget owners are built outside it.
     let shutdown = owners.shutdown.clone();
     let tasks = owners.tasks.clone();
+    let desktop_notifications = Arc::new(crate::adapters::os_notification::TauriOsNotification {
+        app: app_handle.clone(),
+        executor: main_thread.clone(),
+        portable: bundle_metadata.is_portable,
+        shutdown: shutdown.clone(),
+    });
+    app.manage(desktop_notifications.clone());
     let notifications = Arc::new(
         tauri::async_runtime::block_on(
             nyanpasu_core::client::activity::policy::NotificationClient::spawn(
-                Arc::new(crate::adapters::os_notification::TauriOsNotification {
-                    app: app_handle.clone(),
-                    executor: main_thread.clone(),
-                    portable: bundle_metadata.is_portable,
-                    shutdown: shutdown.clone(),
-                }),
+                desktop_notifications,
                 shutdown.child_token(),
                 &tasks,
             ),
@@ -424,14 +428,7 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
         updater_backend_factory: {
             let paths = paths.clone();
             Arc::new(move |ports| {
-                let executable = std::env::current_exe().map_err(|source| {
-                    nyanpasu_updater::BackendFactoryError::LocateExecutable { source }
-                })?;
-                let destination = executable
-                    .parent()
-                    .ok_or(nyanpasu_updater::BackendFactoryError::LocateExecutableParent)?;
                 Ok(Arc::new(nyanpasu_updater::HttpUpdaterBackend::new(
-                    destination.to_path_buf(),
                     paths.clone(),
                     ports,
                     bundle_metadata,
@@ -439,6 +436,7 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
             })
         },
         host_adapters: ClientHostAdapters {
+            machine: nyanpasu_os::machine::resolve(&paths).context(MachineIdentitySnafu)?,
             icon_fetcher: network.clone(),
             network_diagnostics: network,
             network_environment: Some(Arc::new(
@@ -500,12 +498,9 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
                     Arc::new(FsProfileContentSource::new(
                         paths.app_profiles_dir().into_std_path_buf(),
                     )),
-                    {
-                        let paths = paths.clone();
-                        Arc::new(move |core| {
-                            nyanpasu_core::actor_v2::local_host::core_spec(core, &paths)
-                        })
-                    },
+                    nyanpasu_core::actor_v2::local_host::resolver(Arc::new(
+                        nyanpasu_os::core_version::CorePrograms::filesystem(paths.clone()),
+                    )),
                     runtime_paths.clone(),
                     {
                         #[cfg(feature = "script-javascript")]
@@ -630,10 +625,10 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
         geo_index,
         os_proxy: Some(os_proxy.clone()),
         binary_installer: Arc::new(nyanpasu_os::core_install::FsBinaryInstaller::new(
-            elevation_consent,
+            paths.clone(),
         )),
-        core_versions: Arc::new(nyanpasu_os::core_version::ProcessCoreVersionReader::new(
-            Arc::new(crate::adapters::core_version::TauriCoreBinarySource),
+        core_versions: Arc::new(nyanpasu_os::core_version::CorePrograms::filesystem(
+            paths.clone(),
         )),
         effects,
         window: Some(Arc::new(TauriWindowControl::new(app_handle.clone()))),

@@ -12,8 +12,10 @@ import {
   stat,
 } from 'node:fs/promises'
 import path from 'node:path'
+import { Agent } from 'undici'
 import { runCommand } from '../shared/command.ts'
 import { WORKSPACE_ROOT } from '../shared/repo-paths.ts'
+import { retry, type RetryOptions } from '../shared/retry.ts'
 import {
   normalizeOpenWrtVersion,
   OPENWRT_PACKAGES,
@@ -78,19 +80,42 @@ function parseResolveSdkArgs(argv: string[]): ResolveSdkArgs {
   return { release: target.release, subarch: target.subarch }
 }
 
-async function fetchSnapshotSha256Sums(
+class PermanentSdkHttpError extends Error {}
+
+export async function fetchSnapshotSha256Sums(
   target: OpenWrtSdkTarget,
+  request = fetch,
+  delay?: RetryOptions['delay'],
 ): Promise<string | undefined> {
   if (target.sdkChannel !== 'snapshot') {
     return undefined
   }
-  const response = await fetch(`${target.sdkSnapshotBaseUrl}/sha256sums`)
-  if (!response.ok) {
-    throw new Error(
-      `Failed to fetch OpenWrt snapshot sha256sums for ${target.sdkTarget}/${target.sdkSubtarget}: HTTP ${response.status}`,
+
+  // Concurrent SDK jobs have hit HTTP/2 PROTOCOL_ERROR on downloads.openwrt.org.
+  const dispatcher = new Agent({ allowH2: false, connectTimeout: 30_000 })
+  const url = `${target.sdkSnapshotBaseUrl}/sha256sums`
+  try {
+    return await retry(
+      async () => {
+        const response = await request(url, { dispatcher })
+        if (response.ok) return await response.text()
+
+        await response.body?.cancel()
+        const message = `Failed to fetch ${url}: HTTP ${response.status}`
+        if (response.status === 429 || response.status >= 500) {
+          throw new Error(message)
+        }
+        throw new PermanentSdkHttpError(message)
+      },
+      {
+        maxAttempts: 5,
+        isRetriable: (error) => !(error instanceof PermanentSdkHttpError),
+        delay,
+      },
     )
+  } finally {
+    await dispatcher.close()
   }
-  return await response.text()
 }
 
 async function resolveSdk(args: ResolveSdkArgs): Promise<void> {

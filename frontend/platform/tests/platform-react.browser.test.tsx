@@ -41,6 +41,7 @@ const createWindow = (label: string): WindowAdapter => ({
   isMinimized: vi.fn().mockResolvedValue(false),
   theme: vi.fn().mockResolvedValue(null),
   setTheme: vi.fn().mockResolvedValue(undefined),
+  onCloseRequested: vi.fn().mockResolvedValue(() => {}),
   onThemeChanged: vi.fn().mockResolvedValue(() => {}),
 })
 

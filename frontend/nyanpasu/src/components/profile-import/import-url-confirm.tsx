@@ -69,6 +69,7 @@ export function ImportUrlConfirm({
   probe,
   importing,
   onImported,
+  onBack,
   children,
 }: {
   url: string
@@ -79,6 +80,8 @@ export function ImportUrlConfirm({
   probe: ProfileUrlProbe
   importing: boolean
   onImported: (uid: ProfileId) => void
+  /** Returns to the link; without it the footer cancels instead. */
+  onBack?: () => void
   /** Rows above the choices. */
   children: ReactNode
 }) {
@@ -262,9 +265,15 @@ export function ImportUrlConfirm({
       <FormDialogError className="px-4 py-1 wrap-break-word" message={error} />
 
       <DialogFooter>
-        <DialogClose type="button" disabled={importing}>
-          {m.common_cancel()}
-        </DialogClose>
+        {onBack ? (
+          <Button type="button" disabled={importing} onClick={onBack}>
+            {m.profile_back()}
+          </Button>
+        ) : (
+          <DialogClose type="button" disabled={importing}>
+            {m.common_cancel()}
+          </DialogClose>
+        )}
 
         <Button
           variant="flat"

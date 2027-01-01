@@ -1,6 +1,13 @@
-import { ComponentProps } from 'react'
+import ErrorOutlineRounded from '~icons/material-symbols/error-outline-rounded'
+import { ComponentProps, useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { z } from 'zod'
+import {
+  Alert,
+  AlertContent,
+  AlertDescription,
+  AlertTitle,
+} from '@nyanpasu/ui/alert'
 import { FormDialogError } from '@nyanpasu/ui/dialog'
 import { Input } from '@nyanpasu/ui/input'
 import { Modal, ModalTrigger, useModal } from '@nyanpasu/ui/modal'
@@ -11,7 +18,11 @@ import { formatError } from '@/utils'
 import { message } from '@/utils/notification'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useLockFn } from '@nyanpasu/hooks'
-import { getRemoteSource, useProfileMutations } from '@nyanpasu/query'
+import {
+  getRemoteSource,
+  MutationUnconfirmedError,
+  useProfileMutations,
+} from '@nyanpasu/query'
 import {
   type ProfileDefinition_Deserialize,
   type ProfileItem_Serialize,
@@ -53,11 +64,18 @@ function SubscriptionUrlEditorForm({
 }: ComponentProps<typeof ModalTrigger> & {
   profile: ProfileItem_Serialize
 }) {
-  const { replaceDefinition, update } = useProfileMutations()
+  const { replaceDefinition } = useProfileMutations()
 
   const { setOpen } = useModal()
 
   const currentUrl = getRemoteSource(profile)?.url ?? ''
+
+  // Why the last link could not replace the saved one.
+  const [failure, setFailure] = useState<{
+    reason: string
+    /** Whether the backend answered that nothing changed. */
+    refused: boolean
+  }>()
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -70,25 +88,23 @@ function SubscriptionUrlEditorForm({
     `update-remote-profile-url-${profile.uid}`,
     form.handleSubmit(
       async ({ url }) => {
+        setFailure(undefined)
+
         try {
           const definition = withRemoteUrl(profile, url)
-          if (definition) {
+          if (definition && url !== currentUrl) {
+            // A changed link is downloaded before it replaces the saved one.
             await replaceDefinition.mutateAsync({
               uid: profile.uid,
               definition,
             })
-            // The materialized file still holds the old subscription until a
-            // refresh; re-download from the new url immediately so the active
-            // rebuild does not keep serving stale content.
-            await update.mutateAsync({ uid: profile.uid, option: null })
           }
 
           setOpen(false)
         } catch (error) {
-          message(m.profile_update_failed({ error: formatError(error) }), {
-            title: m.profile_error_title(),
-            kind: 'error',
-            error,
+          setFailure({
+            reason: formatError(error),
+            refused: !(error instanceof MutationUnconfirmedError),
           })
         }
       },
@@ -108,7 +124,15 @@ function SubscriptionUrlEditorForm({
     <ProfileFieldDialog
       {...props}
       title={m.profile_subscription_url_editor_label()}
-      onOpen={() => form.reset({ url: currentUrl })}
+      submitLabel={
+        failure
+          ? m.profile_import_url_retry()
+          : m.profile_subscription_url_save()
+      }
+      onOpen={() => {
+        form.reset({ url: currentUrl })
+        setFailure(undefined)
+      }}
       onSave={handleSubmit}
       saving={blockTask.isPending}
       field={
@@ -120,6 +144,26 @@ function SubscriptionUrlEditorForm({
               <Input label={m.profile_subscription_url_label()} {...field} />
 
               <FormDialogError message={form.formState.errors.url?.message} />
+
+              {failure && (
+                <Alert tone="error" icon={<ErrorOutlineRounded />}>
+                  <AlertContent>
+                    <AlertTitle>
+                      {m.profile_subscription_url_failed_title()}
+                    </AlertTitle>
+
+                    <AlertDescription className="wrap-break-word">
+                      {failure.reason}
+                    </AlertDescription>
+
+                    {failure.refused && (
+                      <AlertDescription>
+                        {m.profile_subscription_url_unchanged()}
+                      </AlertDescription>
+                    )}
+                  </AlertContent>
+                </Alert>
+              )}
             </div>
           )}
         />

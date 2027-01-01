@@ -1,48 +1,39 @@
-name: '[Reusable] Clear Release Assets'
+name: '[Reusable] Retire Obsolete Nightly Assets'
 
 on:
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: 'Release Tag'
-        required: true
-        type: string
-
   workflow_call:
     inputs:
-      tag:
-        description: 'Release Tag'
+      obsolete:
+        description: 'Verified snapshot of obsolete release asset IDs and metadata'
         required: true
         type: string
 
 jobs:
-  delete:
+  retire:
     runs-on: ubuntu-latest
     permissions:
-      contents: write # deletes the assets of the nightly release
+      contents: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
-      - name: Delete current release assets
-        uses: mknejp/delete-release-assets@v1
+      - name: Install Node
+        uses: actions/setup-node@v7.2.0
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          tag: ${{ inputs.tag }}
-          fail-if-no-assets: false
-          fail-if-no-release: false
-          assets: |
-            *.zip
-            *.7z
-            *.gz
-            *.AppImage
-            *.deb
-            *.rpm
-            *.dmg
-            *.msi
-            *.sig
-            *.sha256
-            *.exe
-            *.json
+          node-version: latest
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6.1.1
+        with:
+          run_install: false
+
+      - name: Install script dependencies
+        run: pnpm install --frozen-lockfile --filter @nyanpasu/scripts
+
+      - name: Retire verified obsolete assets
+        run: pnpm run ops release retire-nightly
+        env:
+          OBSOLETE_ASSETS: ${{ inputs.obsolete }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -9,7 +9,7 @@ use nyanpasu_contracts::auth::{
 };
 use rcgen::{
     BasicConstraints, CertificateParams, DistinguishedName, DnType, ExtendedKeyUsagePurpose, IsCa,
-    Issuer, KeyPair, KeyUsagePurpose, SanType,
+    Issuer, KeyPair, KeyUsagePurpose, PKCS_ECDSA_P256_SHA256, SanType,
 };
 use rustls_pki_types::CertificateDer;
 use time::OffsetDateTime;
@@ -111,7 +111,7 @@ fn generate_authority(request: TlsCertificateRequest) -> Result<TlsAuthority, Tl
     params.not_before = instant(request.not_before_ms)?;
     params.not_after = instant(request.not_after_ms)?;
 
-    let key = KeyPair::generate().map_err(failure)?;
+    let key = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).map_err(failure)?;
     let certificate = params.self_signed(&key).map_err(failure)?;
     Ok(TlsAuthority::new(
         certificate.der().to_vec(),
@@ -156,7 +156,7 @@ fn issue(
     params.not_before = instant(request.not_before_ms)?;
     params.not_after = instant(request.not_after_ms)?;
 
-    let key = KeyPair::generate().map_err(failure)?;
+    let key = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).map_err(failure)?;
     let certificate = params.signed_by(&key, &issuer).map_err(failure)?;
     Ok(TlsIdentity::new(
         certificate.der().to_vec(),

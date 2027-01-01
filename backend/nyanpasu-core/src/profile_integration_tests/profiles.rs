@@ -1164,3 +1164,389 @@ async fn materialization_symlink_is_preserved_without_touching_target() {
     tasks.close();
     tasks.wait().await;
 }
+
+/// A subscription at `https://example.com/sub` whose file and quota a failed
+/// link change must keep.
+async fn saved_subscription(
+    fetcher: MockSubscriptionFetcher,
+) -> (ProfilesClient, Arc<ProfileFileService>, TempDir, TempDir) {
+    let config_dir = tempdir().unwrap();
+    let data_dir = tempdir().unwrap();
+    let paths = crate::utils::test_support::test_paths(config_dir.path(), data_dir.path());
+    let fs = Arc::new(ProfileFileService::new(paths));
+    let client = ProfilesClient::new(
+        crate::state::mutation::MutationCoordinator::isolated(),
+        Utf8PathBuf::from_path_buf(config_dir.path().join("profiles.yaml")).unwrap(),
+        fs.clone() as Arc<dyn ProfileFsPort>,
+        Arc::new(fetcher),
+        fs.clone() as Arc<dyn ProfileMaterializationPort>,
+        CancellationToken::new(),
+        &TaskTracker::new(),
+    )
+    .await
+    .unwrap();
+    let mut profiles = Profiles::default();
+    profiles.append_item(remote_config_item("r1"));
+    client.replace(profiles).await.unwrap();
+    fs.write_atomic(
+        &ManagedProfilePath::new("r1.yaml").unwrap(),
+        "proxies: [] # old\n",
+    )
+    .unwrap();
+    (client, fs, config_dir, data_dir)
+}
+
+fn with_link(url: &str) -> ProfileDefinition {
+    let mut definition = remote_config_item("r1").definition;
+    if let Some(ProfileSource::Remote { url: slot, .. }) = definition.source_mut() {
+        *slot = url::Url::parse(url).unwrap();
+    }
+    definition
+}
+
+fn saved_link(client: &ProfilesClient) -> String {
+    let snapshot = client.snapshot();
+    match snapshot.items[&ProfileId("r1".into())].definition.source() {
+        Some(ProfileSource::Remote { url, .. }) => url.to_string(),
+        _ => panic!("subscription must stay remote"),
+    }
+}
+
+#[tokio::test]
+async fn a_changed_link_that_cannot_be_downloaded_keeps_the_old_one_and_its_file() {
+    let (client, fs, _config_dir, _data_dir) =
+        saved_subscription(ok_fetch("not: a profile\n")).await;
+
+    let err = client
+        .replace_definition(
+            ProfileId("r1".into()),
+            with_link("https://new.example.com/sub"),
+        )
+        .await
+        .expect_err("a download without proxies is rejected");
+
+    assert!(matches!(err, ProfilesError::ProfileContentRejected { .. }));
+    assert_eq!(saved_link(&client), "https://example.com/sub");
+    assert_eq!(
+        fs.read(&ManagedProfilePath::new("r1.yaml").unwrap())
+            .unwrap(),
+        "proxies: [] # old\n"
+    );
+}
+
+#[tokio::test]
+async fn a_changed_link_replaces_the_file_once_downloaded() {
+    let (client, fs, _config_dir, _data_dir) =
+        saved_subscription(ok_fetch("proxies: [] # new\n")).await;
+
+    client
+        .replace_definition(
+            ProfileId("r1".into()),
+            with_link("https://new.example.com/sub"),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(saved_link(&client), "https://new.example.com/sub");
+    assert_eq!(
+        fs.read(&ManagedProfilePath::new("r1.yaml").unwrap())
+            .unwrap(),
+        "proxies: [] # new\n"
+    );
+    assert!(
+        client.snapshot().items[&ProfileId("r1".into())]
+            .definition
+            .source()
+            .unwrap()
+            .materialized()
+            .updated_at
+            .is_some()
+    );
+}
+
+#[tokio::test]
+async fn v2_managed_replica_consumes_the_v3_external_tombstone_once() {
+    use crate::{
+        state::profiles::actor::ApplySyncedFileRequest,
+        sync::ports::{ApplyOutcome, ProfileFiles},
+    };
+    use nyanpasu_config::sync::{ObjectId, apply_profiles, project_profiles};
+    let home = ExternalFixture::new(None).await;
+    let replica = ExternalFixture::new(None).await;
+    let uid = ProfileId("ext1".into());
+    let mut managed = Profiles::default();
+    managed.append_item(file_config_item("ext1"));
+    replica.client.replace(managed.clone()).await.unwrap();
+    let mut portable = project_profiles(&home.client.snapshot()).unwrap();
+    portable.payload["items"]["ext1"]["config"]["source"]["binding"]["machine_id"] =
+        serde_json::json!("m_anotherinstallation");
+    let next = apply_profiles(&managed, &portable).unwrap();
+    assert!(next.items[&uid].definition.source().unwrap().inactive());
+    let files = ProfileFiles {
+        scanned: [("ext1.yaml".to_owned(), ObjectId::of(b"proxies: []\n"))].into(),
+        ..Default::default()
+    };
+    let report = replica
+        .client
+        .replace_for(
+            next,
+            Some(replica.client.version()),
+            files,
+            Default::default(),
+        )
+        .await
+        .unwrap();
+    assert!(report.synced_files.contains("ext1.yaml"));
+    assert!(!replica.mirrored.exists());
+    assert!(home.mirrored.exists());
+    let request = |replacement| ApplySyncedFileRequest {
+        path: ManagedProfilePath::new("ext1.yaml").unwrap(),
+        expected_active: None,
+        expected: None,
+        replacement,
+        attribution: Default::default(),
+    };
+    assert!(matches!(
+        replica
+            .client
+            .apply_synced_file(request(None))
+            .await
+            .unwrap(),
+        ApplyOutcome::Committed { deferred: false }
+    ));
+    assert!(matches!(
+        replica
+            .client
+            .apply_synced_file(request(Some("payload".into())))
+            .await
+            .unwrap(),
+        ApplyOutcome::Refused { .. }
+    ));
+    assert!(matches!(
+        home.client.apply_synced_file(request(None)).await.unwrap(),
+        ApplyOutcome::Refused { .. }
+    ));
+}
+
+#[tokio::test]
+async fn restore_and_replayed_tombstones_cannot_replace_a_case_equivalent_slot() {
+    use crate::{
+        state::profiles::actor::ApplySyncedFileRequest,
+        sync::ports::{ApplyOutcome, ProfileFiles},
+    };
+    let fixture = ExternalFixture::new(None).await;
+    let client = &fixture.client;
+    let version = client.version();
+    let mut next = Profiles::default();
+    next.append_item(file_config_item("EXT1"));
+    let content = "proxies: []\n";
+    let files = ProfileFiles {
+        arriving: [("EXT1.yaml".into(), content.to_owned())].into(),
+        ..Default::default()
+    };
+    assert!(matches!(
+        client.restore_profiles(next, version, files).await,
+        Err(ProfilesError::ValidationFailed { .. })
+    ));
+    assert_eq!(client.version(), version);
+    let replay = ApplySyncedFileRequest {
+        path: ManagedProfilePath::new("EXT1.yaml").unwrap(),
+        expected_active: None,
+        expected: Some(Some(content.as_bytes().to_vec())),
+        replacement: None,
+        attribution: Default::default(),
+    };
+    assert!(matches!(
+        client.apply_synced_file(replay).await.unwrap(),
+        ApplyOutcome::Committed { deferred: false }
+    ));
+    assert_eq!(std::fs::read_to_string(fixture.mirrored).unwrap(), content);
+}
+
+#[tokio::test]
+async fn missing_recent_cache_cannot_be_selected_directly_or_as_a_composition_member() {
+    use nyanpasu_config::sync::{
+        project_profiles,
+        restore::{Origin, plan_profiles_restore},
+    };
+    let fixture = ExternalFixture::new(None).await;
+    let client = &fixture.client;
+    let mut current = Profiles::default();
+    let mut subscription = remote_config_item("remote");
+    subscription
+        .definition
+        .source_mut()
+        .unwrap()
+        .materialized_mut()
+        .updated_at = Some(jiff::Timestamp::now());
+    current.append_item(subscription.clone());
+    current.append_item(file_config_item("old"));
+    current.current = Some(ProfileId("old".into()));
+    client.replace(current.clone()).await.unwrap();
+    let old = fixture.mirrored.with_file_name("old.yaml");
+    std::fs::write(&old, "proxies: []\n").unwrap();
+    let saved: Profiles = serde_json::from_value(serde_json::json!({"items":[
+        {"uid":"composed","name":"Composed","type":"config","config":{"type":"composition","base":"remote"}},
+        subscription,
+        file_config_item("fallback")
+    ]})).unwrap();
+    let next = plan_profiles_restore(
+        &current,
+        &project_profiles(&saved).unwrap(),
+        &crate::client::test_support::test_machine().id,
+        Origin::Foreign,
+    )
+    .unwrap();
+    let files = crate::sync::ports::ProfileFiles {
+        scanned: [(
+            "old.yaml".into(),
+            nyanpasu_config::sync::ObjectId::of(b"proxies: []\n"),
+        )]
+        .into(),
+        arriving: [("fallback.yaml".into(), "proxies: []\n".to_owned())].into(),
+    };
+    client
+        .restore_profiles(next, client.version(), files)
+        .await
+        .unwrap();
+    let committed = client.snapshot();
+    assert_eq!(committed.current, Some(ProfileId("fallback".into())));
+    assert_eq!(
+        committed.items[&ProfileId("remote".into())]
+            .definition
+            .source()
+            .unwrap()
+            .materialized()
+            .updated_at,
+        None
+    );
+    assert_eq!(
+        std::fs::read(old.with_file_name("remote.yaml")).unwrap(),
+        b""
+    );
+}
+
+#[tokio::test]
+async fn sync_and_restore_discard_old_remote_cache_and_never_follow_a_former_link() {
+    let fixture = ExternalFixture::new(None).await;
+    let client = &fixture.client;
+    let uid = ProfileId("ext1".into());
+    let mut remote = Profiles::default();
+    remote.append_item(remote_config_item("ext1"));
+    client
+        .replace_for(
+            remote.clone(),
+            Some(client.version()),
+            Default::default(),
+            Default::default(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(std::fs::read(&fixture.mirrored).unwrap(), b"");
+    assert_eq!(std::fs::read(&fixture.target).unwrap(), b"proxies: []\n");
+    std::fs::write(&fixture.mirrored, "old subscription").unwrap();
+    let Some(ProfileSource::Remote { url, .. }) = remote.items[&uid].definition.source_mut() else {
+        panic!()
+    };
+    url.set_query(Some("subscription=changed"));
+    client
+        .restore_profiles(remote.clone(), client.version(), Default::default())
+        .await
+        .unwrap();
+    assert_eq!(std::fs::read(&fixture.mirrored).unwrap(), b"");
+    std::fs::remove_file(&fixture.mirrored).unwrap();
+    client
+        .replace_for(
+            remote,
+            Some(client.version()),
+            Default::default(),
+            Default::default(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(std::fs::read(&fixture.mirrored).unwrap(), b"");
+}
+
+#[tokio::test]
+async fn binding_consent_is_specific_to_an_owner_slot_path_and_revision() {
+    use nyanpasu_config::{
+        profile::BindingReview,
+        sync::{apply_profiles, project_profiles},
+    };
+    let fixture = ExternalFixture::new(None).await;
+    let client = &fixture.client;
+    let uid = ProfileId("ext1".into());
+    let review = || {
+        let catalog = client.snapshot();
+        let Some(ProfileSource::Local { binding }) = catalog.items[&uid].definition.source() else {
+            panic!()
+        };
+        BindingReview {
+            uid: uid.clone(),
+            revision: catalog.revision(),
+            binding: binding.clone(),
+        }
+    };
+    let mut document = project_profiles(&client.snapshot()).unwrap();
+    document.payload["items"]["ext1"]["config"]["source"]["binding"]["machine_id"] =
+        serde_json::json!("m_anotherinstallation");
+    let foreign = apply_profiles(&client.snapshot(), &document).unwrap();
+    client
+        .replace_for(
+            foreign,
+            Some(client.version()),
+            Default::default(),
+            Default::default(),
+        )
+        .await
+        .unwrap();
+    let approval = review();
+    client
+        .change_binding(approval.clone(), Some(external_path(&fixture.target)))
+        .await
+        .unwrap();
+    assert!(
+        client
+            .change_binding(approval, Some(external_path(&fixture.target)))
+            .await
+            .is_err()
+    );
+    let consent = review();
+    assert!(
+        client
+            .replace_definition(uid.clone(), file_config_item("ext1").definition)
+            .await
+            .is_err()
+    );
+    std::fs::remove_file(&fixture.mirrored).unwrap();
+    std::fs::write(&fixture.target, "proxies: []\n# newer").unwrap();
+    client
+        .restore_profiles(
+            (*client.snapshot()).clone(),
+            client.version(),
+            Default::default(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&fixture.mirrored).unwrap(),
+        "proxies: []\n# newer"
+    );
+    assert!(client.change_binding(consent, None).await.is_err());
+    let mut changed = review();
+    changed.binding.materialized_mut().file = ManagedProfilePath::new("different.yaml").unwrap();
+    assert!(client.change_binding(changed, None).await.is_err());
+    client.change_binding(review(), None).await.unwrap();
+    assert!(
+        client.snapshot().items[&uid]
+            .definition
+            .source()
+            .unwrap()
+            .portable_file()
+            .is_some()
+    );
+    assert_eq!(
+        std::fs::read(&fixture.mirrored).unwrap(),
+        std::fs::read(&fixture.target).unwrap()
+    );
+}

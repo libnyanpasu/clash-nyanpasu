@@ -60,10 +60,16 @@ test('nightly cleanup requires every archived target to be ready before deleting
   assert.deepStrictEqual(requests[0], `tg-${currentBuild}-windows-x86_64`)
 })
 
-test('nightly cleanup retains the promoted newest build and removes older managed builds', () => {
+test('nightly cleanup keeps two generations and any earlier advertised build after a failed promotion', () => {
   assert.deepStrictEqual(
     selectNightlyCleanupTargets([oldBuild, currentBuild], currentBuild),
-    [oldBuild],
+    [],
+  )
+  const three = [oldBuild, currentBuild, newerBuild]
+  assert.deepEqual(selectNightlyCleanupTargets(three, newerBuild), [oldBuild])
+  assert.deepEqual(
+    selectNightlyCleanupTargets(three, newerBuild, [oldBuild]),
+    [],
   )
   assert.deepStrictEqual(
     selectNightlyCleanupTargets([currentBuild], currentBuild),

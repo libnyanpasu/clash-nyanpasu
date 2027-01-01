@@ -18,6 +18,7 @@ import { z } from 'zod'
 import { CliUsageError, defineCommand, runCliCommand } from '../shared/cli.ts'
 import { execText, runCommand } from '../shared/command.ts'
 import { consola } from '../shared/logger.ts'
+import { listReleaseAssets } from './release-assets.ts'
 import {
   assertSafeFilename,
   DEFAULT_BASE_URL,
@@ -1056,6 +1057,7 @@ function parseRepoSlug(slug: string): { owner: string; repo: string } {
 const envSchema = z.object({
   GITHUB_TOKEN: z.string().optional(),
   GITHUB_REPOSITORY: z.string().optional(),
+  PUBLISHED_ASSET_IDS: z.string().optional(),
   RELEASE_TAG: z.string().optional(),
   LINUX_REPO_SSH_HOST: z.string().optional(),
   LINUX_REPO_SSH_PORT: z.string().optional(),
@@ -1224,7 +1226,12 @@ export const linuxRepoCommand = defineCommand({
         )
         return
       }
-      assets = release.assets
+      assets = await listReleaseAssets(
+        octokit,
+        { owner, repo },
+        release.id,
+        env.PUBLISHED_ASSET_IDS,
+      )
     }
 
     const selected = selectLinuxAssets(channel, assets)

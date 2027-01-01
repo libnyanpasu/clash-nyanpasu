@@ -84,6 +84,7 @@ pub enum ReorderOp {
 }
 
 pub struct ProfilesActorArgs {
+    pub(crate) bindings: super::bindings::Bindings,
     pub(crate) mutations: MutationCoordinator,
     pub(crate) content_lock: ProfileContentLock,
     pub manager: PersistentStateManager<Profiles, ProfilesFormat>,
@@ -100,6 +101,7 @@ pub struct ProfilesActorArgs {
 }
 
 pub struct ProfilesActorState {
+    bindings: super::bindings::Bindings,
     mutations: MutationCoordinator,
     content_lock: ProfileContentLock,
     manager: PersistentStateManager<Profiles, ProfilesFormat>,
@@ -111,6 +113,7 @@ pub struct ProfilesActorState {
     pending_refresh: HashMap<ProfileId, PendingRefresh>,
     next_refresh_token: u64,
     pending_imports: HashMap<ImportOperationToken, PendingImport>,
+    pending_link_changes: HashMap<ImportOperationToken, PendingLinkChange>,
     next_import_token: u64,
     gate: ProducerGate,
     jobs: ProfileJobs,
@@ -148,6 +151,17 @@ struct PendingRefresh {
     token: RefreshAttemptToken,
     origin: RefreshOrigin,
     reply: Option<RpcReplyPort<Result<CommitReport, ProfilesError>>>,
+    task: JoinHandle<()>,
+}
+
+/// A changed subscription link whose download must succeed before the
+/// definition is replaced. Never durable.
+struct PendingLinkChange {
+    uid: ProfileId,
+    definition: ProfileDefinition,
+    /// [`ProfilesActor::edit_fingerprint`] of the definition being replaced.
+    base_fingerprint: String,
+    reply: RpcReplyPort<Result<CommitReport, ProfilesError>>,
     task: JoinHandle<()>,
 }
 
@@ -259,6 +273,18 @@ pub enum ProfilesActorMessage {
         fields: Vec<String>,
         reply: RpcReplyPort<Result<CommitReport, ProfilesError>>,
     },
+    RestoreProfiles {
+        profiles: Profiles,
+        expected: Version,
+        files: crate::sync::ports::ProfileFiles,
+        reply: RpcReplyPort<Result<CommitReport, ProfilesError>>,
+    },
+    ValidateSync {
+        profiles: Profiles,
+        expected: Version,
+        files: crate::sync::ports::ProfileFiles,
+        reply: RpcReplyPort<Result<(), ProfilesError>>,
+    },
     Replace {
         profiles: Profiles,
         expected: Option<Version>,
@@ -319,6 +345,7 @@ pub enum ProfilesActorMessage {
     },
     SetScriptOptions {
         uid: ProfileId,
+        expected: Version,
         options: std::collections::BTreeMap<String, serde_json::Value>,
         reply: RpcReplyPort<Result<Option<CommitReport>, ProfilesError>>,
     },
@@ -360,12 +387,21 @@ pub enum ProfilesActorMessage {
         token: ImportOperationToken,
         outcome: RefreshOutcome,
     },
+    CommitLinkChange {
+        token: ImportOperationToken,
+        outcome: RefreshOutcome,
+    },
     ExternalFileChanged {
         uid: ProfileId,
     },
     ApplySyncedFile {
         request: ApplySyncedFileRequest,
         reply: RpcReplyPort<Result<crate::sync::ports::ApplyOutcome, ProfilesError>>,
+    },
+    ChangeBinding {
+        review: nyanpasu_config::profile::BindingReview,
+        takeover: Option<ExternalProfilePath>,
+        reply: RpcReplyPort<Result<CommitReport, ProfilesError>>,
     },
     ReplaceDefinition {
         uid: ProfileId,
@@ -390,6 +426,7 @@ impl ProfilesActorMessage {
             | Self::SetCurrent { reply, .. }
             | Self::SetGlobalTransforms { reply, .. }
             | Self::SetValidFields { reply, .. }
+            | Self::RestoreProfiles { reply, .. }
             | Self::Replace { reply, .. }
             | Self::Add { reply, .. }
             | Self::Delete { reply, .. }
@@ -399,6 +436,7 @@ impl ProfilesActorMessage {
             | Self::PatchMetadata { reply, .. }
             | Self::PatchRemoteOptions { reply, .. }
             | Self::ImportRemote { reply, .. }
+            | Self::ChangeBinding { reply, .. }
             | Self::ReplaceDefinition { reply, .. } => {
                 let _ = reply.send(Err(error));
             }
@@ -406,6 +444,9 @@ impl ProfilesActorMessage {
                 let _ = reply.send(Err(error));
             }
             Self::CreateFolder { reply, .. } | Self::CreateProxyGroupFolder { reply, .. } => {
+                let _ = reply.send(Err(error));
+            }
+            Self::ValidateSync { reply, .. } => {
                 let _ = reply.send(Err(error));
             }
             Self::SyncRemote { reply, .. } => {
@@ -421,6 +462,7 @@ impl ProfilesActorMessage {
             }
             Self::CommitRefreshed { .. }
             | Self::CommitImported { .. }
+            | Self::CommitLinkChange { .. }
             | Self::ExternalFileChanged { .. }
             | Self::ReconcileMaterializations
             | Self::StartProducers => {}
@@ -444,13 +486,16 @@ pub(super) enum AffectsRule {
 enum FileResource {
     Single(ManagedProfilePath, MaterializationResource),
     SyncedFile {
+        attribution: Attribution,
         path: ManagedProfilePath,
         expected: Option<Option<Vec<u8>>>,
         content: String,
     },
     Synced {
+        restore: bool,
         staged: BTreeMap<String, String>,
         scanned: BTreeMap<String, ObjectId>,
+        attribution: Attribution,
     },
 }
 
@@ -485,7 +530,7 @@ impl ProfilesActor {
 
     pub fn current_closure(profiles: &Profiles) -> indexmap::IndexSet<ProfileId> {
         let mut closure: indexmap::IndexSet<ProfileId> =
-            profiles.global_transforms.iter().cloned().collect();
+            profiles.effective_global_transforms().cloned().collect();
         let Some(current) = &profiles.current else {
             return closure;
         };
@@ -528,49 +573,87 @@ impl ProfilesActor {
         if let Err(errors) = next.validate() {
             return ValidationFailedSnafu { errors }.fail();
         }
+        // Journals address exact paths. Do not let one transaction write and
+        // retire two spellings of the same slot on a case-insensitive volume.
+        let previous: HashMap<_, _> = before
+            .items
+            .iter()
+            .filter_map(|(uid, item)| {
+                let path = item.definition.source()?.reserved_file();
+                Some((path.slot_key(), (uid, path)))
+            })
+            .collect();
+        for (uid, item) in &next.items {
+            let Some(source) = item.definition.source() else {
+                continue;
+            };
+            let file = source.reserved_file();
+            if let Some(&(first, old)) = previous.get(&file.slot_key())
+                && old != file
+            {
+                return ValidationFailedSnafu {
+                    errors: vec![ProfileValidationError::DuplicateMaterializedFile {
+                        file: file.clone(),
+                        first: first.clone(),
+                        second: uid.clone(),
+                    }],
+                }
+                .fail();
+            }
+        }
+        let mut forbidden = indexmap::IndexSet::new();
         if !allow_external_profiles {
-            let mut forbidden = indexmap::IndexSet::new();
             for (uid, item) in &next.items {
-                if let Some(ProfileSource::Local {
-                    binding:
-                        LocalBinding::External {
-                            target,
-                            mode,
-                            materialized,
-                        },
-                }) = item.definition.source()
+                let Some(source) = item
+                    .definition
+                    .source()
+                    .filter(|source| source.external().is_some())
+                else {
+                    continue;
+                };
+                if !before
+                    .items
+                    .get(uid)
+                    .and_then(|item| item.definition.source())
+                    .is_some_and(|prev| {
+                        prev.external() == source.external()
+                            && prev.reserved_file() == source.reserved_file()
+                    })
                 {
-                    let unchanged_legacy = before.items.get(uid).is_some_and(|prev| {
-                        matches!(
-                            prev.definition.source(),
-                            Some(ProfileSource::Local {
-                                binding: LocalBinding::External {
-                                    target: prev_target,
-                                    mode: prev_mode,
-                                    materialized: prev_mat,
-                                }
-                            }) if prev_target == target
-                                && prev_mode == mode
-                                && prev_mat.file == materialized.file
-                        )
-                    });
-                    if !unchanged_legacy {
-                        forbidden.insert(uid.clone());
-                    }
+                    forbidden.insert(uid.clone());
                 }
             }
-            for uid in next.external_profiles_in_graph(None) {
+        }
+        for uid in next.external_profiles_in_graph(None) {
+            if !allow_external_profiles
+                || next.items[&uid]
+                    .definition
+                    .source()
+                    .is_some_and(ProfileSource::inactive)
+            {
                 forbidden.insert(uid);
             }
-            if !forbidden.is_empty() {
-                let mut sorted: Vec<ProfileId> = forbidden.into_iter().collect();
-                sorted.sort_by(|a, b| a.0.cmp(&b.0));
-                let errors: Vec<_> = sorted
+        }
+        if !forbidden.is_empty() {
+            let mut sorted: Vec<ProfileId> = forbidden.into_iter().collect();
+            sorted.sort_by(|a, b| a.0.cmp(&b.0));
+            return ValidationFailedSnafu {
+                errors: sorted
                     .into_iter()
-                    .map(|profile| ProfileValidationError::ExternalProfileDisabled { profile })
-                    .collect();
-                return ValidationFailedSnafu { errors }.fail();
+                    .map(|profile| {
+                        if next.items[&profile]
+                            .definition
+                            .source()
+                            .is_some_and(|source| source.inactive())
+                        {
+                            ProfileValidationError::ExternalProfileInactive { profile }
+                        } else {
+                            ProfileValidationError::ExternalProfileDisabled { profile }
+                        }
+                    })
+                    .collect::<Vec<_>>(),
             }
+            .fail();
         }
         next.bump_revision()?;
         Ok(next)
@@ -681,10 +764,10 @@ impl ProfilesActor {
         drop(guard);
         match result {
             Ok(ReplaceIfVersionResult::Replaced) => {
-                state
-                    .mutations
-                    .effects()
-                    .profiles_committed(Self::changed_files(&subject, before, &next));
+                state.mutations.effects().profiles_committed(
+                    Attribution::default(),
+                    Self::changed_files(&subject, before, &next),
+                );
                 Ok(Self::committed_report(
                     state, next, reaches, operation, None,
                 ))
@@ -717,7 +800,7 @@ impl ProfilesActor {
         }
     }
 
-    fn recovery_required(error: ProfileRecoveryRequired) -> ProfilesError {
+    pub(crate) fn recovery_required(error: ProfileRecoveryRequired) -> ProfilesError {
         ProfilesError::Commit {
             uid: None,
             path: None,
@@ -794,6 +877,22 @@ impl ProfilesActor {
         subject.0.iter().chain(removed).cloned().collect()
     }
 
+    async fn remember_bindings(
+        state: &mut ProfilesActorState,
+        snapshot: &Profiles,
+    ) -> Option<ProfileDegradation> {
+        state
+            .bindings
+            .remember(snapshot)
+            .await
+            .err()
+            .map(|error| ProfileDegradation {
+                phase: ProfileDegradationPhase::Reconcile,
+                code: ProfileDegradationCode::MaterializationDeferred,
+                message: format!("profile authorization persistence deferred: {error}"),
+            })
+    }
+
     async fn reconcile_committed(
         myself: &ActorRef<ProfilesActorMessage>,
         state: &mut ProfilesActorState,
@@ -835,7 +934,8 @@ impl ProfilesActor {
                 let _ = myself.cast(ProfilesActorMessage::ReconcileMaterializations);
             }
             Ok(()) if state.allow_external_profiles => {
-                Self::catch_up_mirrors(myself, state, &snapshot).await;
+                Self::catch_up_external_files(myself, state, &snapshot).await;
+                Self::retry_bindings(myself, state).await;
             }
             _ => {}
         }
@@ -856,29 +956,45 @@ impl ProfilesActor {
         }));
     }
 
-    /// Queues the change event a watcher would have sent for every Mirror
-    /// whose target differs from its managed copy. The watchers only see
-    /// edits made while they run, so this covers edits made while the
-    /// application was closed. A target that cannot be read is queued too,
-    /// so the failure is reported as it would be for a watcher event.
-    async fn catch_up_mirrors(
+    /// Recover changes missed before a watcher attached or while the link was broken.
+    async fn catch_up_external_files(
         myself: &ActorRef<ProfilesActorMessage>,
-        state: &ProfilesActorState,
+        state: &mut ProfilesActorState,
         snapshot: &Profiles,
     ) {
         for (uid, item) in &snapshot.items {
-            let Some(ProfileSource::Local {
-                binding:
-                    LocalBinding::External {
-                        materialized,
-                        target,
-                        mode: ExternalMode::Mirror,
-                    },
-            }) = item.definition.source()
-            else {
+            let Some(source) = item.definition.source() else {
                 continue;
             };
-            if Self::mirror_is_current(state, target, &materialized.file).await {
+            let Some((target, mode)) = source.external() else {
+                continue;
+            };
+            let materialized = source.materialized();
+            if mode == ExternalMode::Symlink {
+                let file = materialized.file.clone();
+                let target = target.clone();
+                let fs = state.fs.clone();
+                let guard = state.content_lock.write().await;
+                if guard.is_some() {
+                    return;
+                }
+                let repair = Self::blocking(tokio::task::spawn_blocking(move || {
+                    fs.ensure_symlink(&file, &target)
+                }))
+                .await;
+                match repair {
+                    Ok(Ok(repaired)) => {
+                        let attached = state.external_watchers.take_initial_check(uid);
+                        if !repaired && !attached {
+                            continue;
+                        }
+                    }
+                    error => {
+                        tracing::warn!(?error, "external link repair deferred");
+                        continue;
+                    }
+                }
+            } else if Self::mirror_is_current(state, target, &materialized.file).await {
                 continue;
             }
             if myself
@@ -985,16 +1101,10 @@ impl ProfilesActor {
         let before = versioned.state.clone();
         drop(versioned);
         let still_current = before.items.get(uid).is_some_and(|current| {
-            matches!(
-                current.definition.source(),
-                Some(ProfileSource::Local {
-                    binding: LocalBinding::External {
-                        materialized,
-                        target,
-                        mode: ExternalMode::Mirror,
-                    },
-                }) if *target == expected_target && materialized.file == expected_path
-            ) && yaml_serde::to_string(&current.definition)
+            current.definition.source().is_some_and(|source| {
+                source.external() == Some((&expected_target, ExternalMode::Mirror))
+                    && source.reserved_file() == &expected_path
+            }) && yaml_serde::to_string(&current.definition)
                 .is_ok_and(|fingerprint| fingerprint == expected_fingerprint)
         });
         if !still_current {
@@ -1126,6 +1236,167 @@ impl ProfilesActor {
         }
     }
 
+    /// Whether `definition` points an existing subscription at another link.
+    fn changes_link(
+        state: &ProfilesActorState,
+        uid: &ProfileId,
+        definition: &ProfileDefinition,
+    ) -> bool {
+        let snapshot = state.manager.snapshot_handle().load();
+        let previous = snapshot
+            .state
+            .items
+            .get(uid)
+            .and_then(|item| item.definition.source());
+        matches!(
+            (previous, definition.source()),
+            (
+                Some(ProfileSource::Remote { url: previous, .. }),
+                Some(ProfileSource::Remote { url: next, .. }),
+            ) if previous != next
+        )
+    }
+
+    /// The fingerprint of what a user edits. A refresh of the old link that
+    /// finishes meanwhile changes only the download's own fields.
+    fn edit_fingerprint(
+        uid: &ProfileId,
+        definition: &ProfileDefinition,
+    ) -> Result<String, ProfilesError> {
+        let mut definition = definition.clone();
+        if let Some(source) = definition.source_mut() {
+            source.materialized_mut().updated_at = None;
+            if let ProfileSource::Remote { subscription, .. } = source {
+                *subscription = SubscriptionInfo::default();
+            }
+        }
+        Self::fingerprint(uid, &definition)
+    }
+
+    /// Downloads the new link first; the saved link and file stay until it
+    /// succeeds.
+    fn start_link_change(
+        myself: &ActorRef<ProfilesActorMessage>,
+        state: &mut ProfilesActorState,
+        uid: ProfileId,
+        definition: ProfileDefinition,
+        reply: RpcReplyPort<Result<CommitReport, ProfilesError>>,
+    ) {
+        let current = Self::current_state(state);
+        let base_fingerprint = match current
+            .items
+            .get(&uid)
+            .ok_or_else(|| ProfileNotFoundSnafu { uid: uid.clone() }.build())
+            .and_then(|item| Self::edit_fingerprint(&uid, &item.definition))
+        {
+            Ok(fingerprint) => fingerprint,
+            Err(error) => {
+                let _ = reply.send(Err(error));
+                return;
+            }
+        };
+        let Some(ProfileSource::Remote { url, option, .. }) = definition.source() else {
+            let _ = reply.send(NotARemoteProfileSnafu { uid }.fail());
+            return;
+        };
+        let token = ImportOperationToken(state.next_import_token);
+        state.next_import_token = state.next_import_token.wrapping_add(1).max(1);
+        let actor = myself.clone();
+        let task = Self::spawn_download(
+            Arc::clone(&state.fetcher),
+            url.clone(),
+            option.clone(),
+            definition.clone(),
+            None,
+            move |outcome| {
+                let _ = actor.cast(ProfilesActorMessage::CommitLinkChange { token, outcome });
+            },
+        );
+        state.pending_link_changes.insert(
+            token,
+            PendingLinkChange {
+                uid,
+                definition,
+                base_fingerprint,
+                reply,
+                task,
+            },
+        );
+    }
+
+    /// Commits the new link with what it downloaded, unless the profile was
+    /// edited meanwhile.
+    async fn conclude_link_change(
+        myself: &ActorRef<ProfilesActorMessage>,
+        state: &mut ProfilesActorState,
+        uid: &ProfileId,
+        mut definition: ProfileDefinition,
+        base_fingerprint: String,
+        outcome: RefreshOutcome,
+    ) -> Result<CommitReport, ProfilesError> {
+        let versioned = state.manager.snapshot_handle().load();
+        let expected_version = versioned.version;
+        let before = versioned.state.clone();
+        drop(versioned);
+        let Some(current) = before.items.get(uid) else {
+            return ProfileDeletedDuringRefreshSnafu { uid: uid.clone() }.fail();
+        };
+        ensure!(
+            Self::edit_fingerprint(uid, &current.definition)? == base_fingerprint,
+            ProfileChangedDuringRefreshSnafu { uid: uid.clone() }
+        );
+        let (subscription, content, filename) = match outcome {
+            RefreshOutcome::Failed { error } => return Err(error),
+            RefreshOutcome::Succeeded {
+                subscription,
+                suggested_update_interval_minutes: _,
+                content,
+                filename,
+            } => (subscription, content, filename),
+        };
+        let ext = Self::canonical_extension(&definition);
+        let canonical = ManagedProfilePath::new(format!("{uid}.{ext}"))
+            .expect("uid-derived path is always a valid managed path");
+        let cleanup_path = current
+            .definition
+            .source()
+            .map(|source| source.materialized().file.clone())
+            .filter(|old| *old != canonical);
+        if let Some(source) = definition.source_mut() {
+            let materialized = source.materialized_mut();
+            materialized.file = canonical.clone();
+            materialized.updated_at = Some(jiff::Timestamp::now());
+            if let ProfileSource::Remote {
+                subscription: slot, ..
+            } = source
+            {
+                *slot = subscription;
+            }
+        }
+        let mut next = before.clone();
+        let item = next
+            .items
+            .get_mut(uid)
+            .expect("fenced profile remains in the candidate snapshot");
+        if let Some(name) = synced_name(item.metadata.custom_name, &filename) {
+            item.metadata.name = name;
+        }
+        item.set_definition(definition);
+        Self::commit_with_resources(
+            myself,
+            state,
+            expected_version,
+            &before,
+            next,
+            AffectsRule::Touched(uid.clone()),
+            Some(FileResource::content(canonical, content)),
+            cleanup_path,
+            None,
+            None,
+        )
+        .await
+    }
+
     async fn run_state_write<F>(
         myself: &ActorRef<ProfilesActorMessage>,
         state: &mut ProfilesActorState,
@@ -1141,7 +1412,7 @@ impl ProfilesActor {
             Self::prepare_candidate(&before.state, next, state.allow_external_profiles)?;
         let subject = Self::commit_subject(&affects, None, &candidate);
         let hints = Self::candidate_content(&affects, &candidate);
-        let report = Self::persist_candidate(
+        let mut report = Self::persist_candidate(
             state,
             before.version,
             &before.state,
@@ -1151,7 +1422,212 @@ impl ProfilesActor {
         )
         .await?;
         Self::reconcile_committed(myself, state, &report.snapshot).await;
+        report
+            .degradations
+            .extend(Self::remember_bindings(state, &report.snapshot).await);
         Ok(report)
+    }
+
+    fn stage_managed_files(
+        candidate: &Profiles,
+        staged: &mut BTreeMap<String, String>,
+        hints: &mut ProfileCandidateContent,
+    ) -> Vec<ProfileId> {
+        let mut synced_profiles = Vec::new();
+        for (uid, item) in &candidate.items {
+            let Some(ProfileSource::Local {
+                binding: LocalBinding::Managed { materialized },
+            }) = item.definition.source()
+            else {
+                continue;
+            };
+            let path = &materialized.file;
+            if let Some(content) = staged.remove(path.as_str()) {
+                hints.staged_content.insert(path.to_string(), content);
+                hints.touched.push(path.clone());
+                synced_profiles.push(uid.clone());
+            }
+        }
+
+        synced_profiles
+    }
+
+    // A disconnected volume is not a catalog error. Only the private ledger
+    // retains the grant until reconciliation can materialize the file again.
+    async fn resolve_available(
+        state: &ProfilesActorState,
+        before: &Profiles,
+        next: &mut Profiles,
+        restore: bool,
+    ) -> bool {
+        let mut recovered = false;
+        for (uid, item) in &mut next.items {
+            let Some(source) = item.definition.source_mut() else {
+                continue;
+            };
+            let Some((target, mode)) = source.external() else {
+                continue;
+            };
+            if !restore
+                && before
+                    .items
+                    .get(uid)
+                    .and_then(|item| item.definition.source())
+                    .is_some_and(|old| {
+                        old.external() == Some((target, mode))
+                            && old.reserved_file() == source.reserved_file()
+                    })
+            {
+                continue;
+            }
+            if state.allow_external_profiles
+                && target.as_path().is_absolute()
+                && Self::read_external(&state.fs, target).await.is_ok()
+            {
+                recovered = true;
+            } else if let ProfileSource::Local {
+                binding:
+                    LocalBinding::External {
+                        bound,
+                        materialized,
+                    },
+            } = source
+            {
+                bound.value.local = None;
+                materialized.updated_at = None;
+            }
+        }
+        recovered
+    }
+
+    async fn validate_sync(
+        state: &ProfilesActorState,
+        next: Profiles,
+        expected: Version,
+        files: crate::sync::ports::ProfileFiles,
+    ) -> Result<(), ProfilesError> {
+        let before = state.manager.snapshot_handle().load();
+        if expected != before.version {
+            return Err(Self::version_conflict(expected, before.version, Vec::new()));
+        }
+        state
+            .content_lock
+            .ensure_available()
+            .await
+            .map_err(Self::recovery_required)?;
+        let mut next = next;
+        if state.allow_external_profiles && state.bindings.reconnect(&mut next) {
+            Self::resolve_available(state, &before.state, &mut next, false).await;
+        }
+        let mut candidate =
+            Self::prepare_candidate(&before.state, next, state.allow_external_profiles)?;
+        let mut hints = ProfileCandidateContent::default();
+        let mut staged = files.arriving;
+        Self::stage_managed_files(&candidate, &mut staged, &mut hints);
+        Self::external_changes(state, &before.state, &mut candidate, &mut hints, false).await?;
+        // Use the same read-only file plan as commit, including inactive entries.
+        Self::synced_resources(
+            state,
+            &before.state,
+            &candidate,
+            files.scanned,
+            hints.staged_content.clone(),
+        )
+        .await?;
+        let subject = Self::commit_subject(&AffectsRule::Always, None, &candidate);
+        let _ =
+            Self::check_candidate(state, &before.state, &candidate, &hints, &subject, None).await?;
+        Ok(())
+    }
+
+    async fn restore_profiles(
+        myself: &ActorRef<ProfilesActorMessage>,
+        state: &mut ProfilesActorState,
+        expected: Version,
+        next: Profiles,
+        files: crate::sync::ports::ProfileFiles,
+    ) -> Result<CommitReport, ProfilesError> {
+        let before = state.manager.snapshot_handle().load();
+        if expected != before.version {
+            return Err(Self::version_conflict(expected, before.version, Vec::new()));
+        }
+        let mut available = next.clone();
+        Self::resolve_available(state, &before.state, &mut available, true).await;
+        if available.current.is_some()
+            && available
+                .external_profiles_in_graph(None)
+                .iter()
+                .any(|uid| {
+                    available.items[uid]
+                        .definition
+                        .source()
+                        .is_some_and(ProfileSource::inactive)
+                })
+        {
+            available.current = None;
+        }
+        let mut report = Self::commit_with_resources(
+            myself,
+            state,
+            expected,
+            &before.state,
+            available,
+            AffectsRule::Always,
+            Some(FileResource::Synced {
+                restore: true,
+                staged: files.arriving,
+                scanned: files.scanned,
+                attribution: Attribution::default(),
+            }),
+            None,
+            None,
+            None,
+        )
+        .await?;
+        if state.allow_external_profiles {
+            report
+                .degradations
+                .extend(Self::remember_bindings(state, &next).await);
+        }
+        Ok(report)
+    }
+
+    async fn retry_bindings(
+        myself: &ActorRef<ProfilesActorMessage>,
+        state: &mut ProfilesActorState,
+    ) {
+        let before = state.manager.snapshot_handle().load();
+        if !before.state.items.values().any(|item| {
+            item.definition
+                .source()
+                .is_some_and(ProfileSource::inactive)
+        }) {
+            return;
+        }
+        let mut next = before.state.clone();
+        if state.bindings.reconnect(&mut next)
+            && Self::resolve_available(state, &before.state, &mut next, false).await
+            && let Err(error) = Self::commit_with_resources(
+                myself,
+                state,
+                before.version,
+                &before.state,
+                next,
+                AffectsRule::Always,
+                Some(FileResource::Synced {
+                    restore: false,
+                    staged: Default::default(),
+                    scanned: Default::default(),
+                    attribution: Attribution::default(),
+                }),
+                None,
+                None,
+                None,
+            )
+            .await
+        {
+            tracing::warn!(%error,"external profile remains unavailable");
+        }
     }
 
     async fn replace(
@@ -1161,7 +1637,21 @@ impl ProfilesActor {
         expected: Option<Version>,
         staged: BTreeMap<String, String>,
         scanned: BTreeMap<String, ObjectId>,
+        attribution: Attribution,
     ) -> Result<CommitReport, ProfilesError> {
+        let mut next = next;
+        if expected.is_some()
+            && state.allow_external_profiles
+            && state.bindings.reconnect(&mut next)
+        {
+            Self::resolve_available(
+                state,
+                &state.manager.snapshot_handle().load().state,
+                &mut next,
+                false,
+            )
+            .await;
+        }
         let replace = move |profiles: &mut Profiles| {
             profiles.current = next.current;
             profiles.global_transforms = next.global_transforms;
@@ -1187,7 +1677,12 @@ impl ProfilesActor {
             &before.state,
             candidate,
             affects,
-            Some(FileResource::Synced { staged, scanned }),
+            Some(FileResource::Synced {
+                restore: false,
+                staged,
+                scanned,
+                attribution,
+            }),
             None,
             None,
             None,
@@ -1250,6 +1745,86 @@ impl ProfilesActor {
         yaml_serde::to_string(definition).context(FingerprintDefinitionSnafu { uid: uid.clone() })
     }
 
+    async fn change_binding(
+        myself: &ActorRef<ProfilesActorMessage>,
+        state: &mut ProfilesActorState,
+        review: nyanpasu_config::profile::BindingReview,
+        takeover: Option<ExternalProfilePath>,
+    ) -> Result<CommitReport, ProfilesError> {
+        let before = state.manager.snapshot_handle().load();
+        let uid = review.uid;
+        let mut candidate = before.state.clone();
+        let Some(ProfileSource::Local { binding }) = candidate
+            .items
+            .get_mut(&uid)
+            .and_then(|item| item.definition.source_mut())
+        else {
+            return Err(ProfilesError::ProfileFileNotWritable { uid });
+        };
+        let (
+            LocalBinding::External {
+                bound,
+                materialized,
+            },
+            LocalBinding::External {
+                bound: seen,
+                materialized: slot,
+            },
+        ) = (&mut *binding, review.binding)
+        else {
+            return Err(ProfilesError::ProfileFileNotWritable { uid });
+        };
+        if review.revision != before.state.revision()
+            || *bound != seen
+            || materialized.file != slot.file
+        {
+            return Err(Self::version_conflict(
+                Version::new(review.revision),
+                Version::new(before.state.revision()),
+                Vec::new(),
+            ));
+        }
+        if !state.allow_external_profiles {
+            return ValidationFailedSnafu {
+                errors: vec![ProfileValidationError::ExternalProfileDisabled { profile: uid }],
+            }
+            .fail();
+        }
+        let path = materialized.file.clone();
+        let resource = match (takeover, bound.value.local.as_ref()) {
+            (Some(target), None) if target.as_path().is_absolute() => {
+                bound.machine_id = Some(state.bindings.machine.id.clone());
+                bound.value.local = Some(target);
+                materialized.updated_at = None;
+                Self::resource_for_definition(state, &uid, &candidate.items[&uid].definition, None)
+                    .await?
+            }
+            (None, Some(target))
+                if bound.machine_id.as_ref() == Some(&state.bindings.machine.id) =>
+            {
+                let content = Self::read_external(&state.fs, target).await?;
+                *binding = LocalBinding::Managed {
+                    materialized: materialized.clone(),
+                };
+                Some(FileResource::content(path, content))
+            }
+            _ => return Err(ProfilesError::ProfileFileNotWritable { uid }),
+        };
+        Self::commit_with_resources(
+            myself,
+            state,
+            before.version,
+            &before.state,
+            candidate,
+            AffectsRule::Touched(uid),
+            resource,
+            None,
+            None,
+            None,
+        )
+        .await
+    }
+
     async fn resource_for_definition(
         state: &ProfilesActorState,
         uid: &ProfileId,
@@ -1281,27 +1856,25 @@ impl ProfilesActor {
                 content: initial_file.unwrap_or_default(),
             },
             ProfileSource::Local {
-                binding:
-                    LocalBinding::External {
-                        target,
-                        mode: ExternalMode::Symlink,
-                        ..
-                    },
-            } => MaterializationResource::Symlink {
-                target: target.clone(),
-            },
-            ProfileSource::Local {
-                binding:
-                    LocalBinding::External {
-                        target,
-                        mode: ExternalMode::Mirror,
-                        ..
-                    },
+                binding: LocalBinding::External { .. },
             } => {
-                let content = Self::read_external(&state.fs, target).await?;
-                Self::validate_fetched_content(definition, &content)
-                    .context(ProfileContentRejectedSnafu)?;
-                MaterializationResource::File { content }
+                let Some((target, mode)) = source
+                    .external()
+                    .filter(|(target, _)| target.as_path().is_absolute())
+                else {
+                    return Err(ProfilesError::ProfileFileNotWritable { uid: uid.clone() });
+                };
+                match mode {
+                    ExternalMode::Symlink => MaterializationResource::Symlink {
+                        target: target.clone(),
+                    },
+                    ExternalMode::Mirror => {
+                        let content = Self::read_external(&state.fs, target).await?;
+                        Self::validate_fetched_content(definition, &content)
+                            .context(ProfileContentRejectedSnafu)?;
+                        MaterializationResource::File { content }
+                    }
+                }
             }
             ProfileSource::Remote { .. } => MaterializationResource::File {
                 // Direct Add of a remote source still stages an empty file.
@@ -1440,6 +2013,114 @@ impl ProfilesActor {
         hints
     }
 
+    /// Plan local file operations separately from the managed bytes in a vault.
+    async fn external_changes(
+        state: &ProfilesActorState,
+        before: &Profiles,
+        candidate: &mut Profiles,
+        hints: &mut ProfileCandidateContent,
+        restore: bool,
+    ) -> Result<FileChanges, ProfilesError> {
+        let mut changes = FileChanges::default();
+        let active = candidate.active_materialized_slots();
+        for item in before.items.values() {
+            let Some(source) = item
+                .definition
+                .source()
+                .filter(|source| source.external().is_some() || source.is_remote())
+            else {
+                continue;
+            };
+            if !active.contains(&source.reserved_file().slot_key()) {
+                changes.cleanups.push(source.reserved_file().clone());
+            }
+        }
+        for (uid, item) in &mut candidate.items {
+            let Some(source) = item
+                .definition
+                .source_mut()
+                .filter(|source| source.is_remote())
+            else {
+                continue;
+            };
+            let path = source.reserved_file();
+            let previous = before
+                .items
+                .get(uid)
+                .and_then(|item| item.definition.source());
+            if source.continues_remote(previous) {
+                let fs = state.fs.clone();
+                let file = path.clone();
+                if Self::blocking(tokio::task::spawn_blocking(move || {
+                    Self::ensure_no_symlink_chain(fs.as_ref(), &file).is_ok()
+                        && fs
+                            .read(&file)
+                            .is_ok_and(|content| !content.trim().is_empty())
+                }))
+                .await?
+                {
+                    continue;
+                }
+            }
+            // Mask the old file during candidate checks and replace the leaf itself.
+            hints.touched.push(path.clone());
+            hints.staged_content.insert(path.to_string(), String::new());
+            changes.writes.push((
+                path.clone(),
+                MaterializationResource::File {
+                    content: String::new(),
+                },
+            ));
+            source.materialized_mut().updated_at = None;
+        }
+        if restore {
+            nyanpasu_config::sync::restore::select_restored_profile(candidate, None);
+        }
+        for (uid, item) in &candidate.items {
+            let Some(source) = item.definition.source() else {
+                continue;
+            };
+            let path = source.reserved_file();
+            let Some((target, mode)) = source.external() else {
+                continue;
+            };
+            if !restore
+                && before
+                    .items
+                    .get(uid)
+                    .and_then(|item| item.definition.source())
+                    .is_some_and(|prev| {
+                        prev.reserved_file() == path && prev.external() == source.external()
+                    })
+            {
+                continue;
+            }
+            hints.touched.push(path.clone());
+            let resource = if mode == ExternalMode::Symlink
+                && !Self::current_closure(candidate).contains(uid)
+            {
+                MaterializationResource::Symlink {
+                    target: target.clone(),
+                }
+            } else {
+                let content = Self::read_external(&state.fs, target).await?;
+                Self::validate_fetched_content(&item.definition, &content)
+                    .context(ProfileContentRejectedSnafu)?;
+                hints
+                    .staged_content
+                    .insert(path.to_string(), content.clone());
+                match mode {
+                    ExternalMode::Symlink => MaterializationResource::Symlink {
+                        target: target.clone(),
+                    },
+                    ExternalMode::Mirror => MaterializationResource::File { content },
+                }
+            };
+            changes.writes.push((path.clone(), resource));
+        }
+        Ok(changes)
+    }
+
     async fn synced_resources(
         state: &ProfilesActorState,
         before: &Profiles,
@@ -1448,7 +2129,7 @@ impl ProfilesActor {
         mut staged: BTreeMap<String, String>,
     ) -> Result<FileChanges, ProfilesError> {
         enum Change {
-            Depart { cleanup: bool, external: bool },
+            Depart { cleanup: bool },
             Retain,
             Transfer,
             Arrive,
@@ -1464,12 +2145,16 @@ impl ProfilesActor {
             .collect();
         let mut changes = Vec::new();
         for (uid, item) in &before.items {
-            let Some(source) = item.definition.source().filter(|s| !s.is_remote()) else {
+            let Some(source) = item
+                .definition
+                .source()
+                .filter(|s| s.portable_file().is_some())
+            else {
                 continue;
             };
             let path = &source.materialized().file;
             let change = match holders.get(path) {
-                Some((next, source)) if !source.is_remote() => {
+                Some((next, source)) if source.portable_file().is_some() => {
                     if *next == uid {
                         if !staged.contains_key(path.as_str()) {
                             continue;
@@ -1480,14 +2165,13 @@ impl ProfilesActor {
                     }
                 }
                 holder => Change::Depart {
-                    cleanup: holder.is_none(),
-                    external: Profiles::is_external_item(item),
+                    cleanup: holder.is_none_or(|(_, source)| source.inactive()),
                 },
             };
             changes.push((uid.clone(), path.clone(), change));
         }
         for (path, (uid, source)) in holders {
-            if !source.is_remote() && !old.contains(path.as_str()) {
+            if source.portable_file().is_some() && !old.contains(path.as_str()) {
                 changes.push((uid.clone(), path.clone(), Change::Arrive));
             }
         }
@@ -1496,6 +2180,12 @@ impl ProfilesActor {
         Self::blocking(tokio::task::spawn_blocking(move || {
             let mut resources = FileChanges::default();
             for (uid, path, change) in changes {
+                if matches!(change, Change::Arrive) && !staged.contains_key(path.as_str()) {
+                    return Err(ProfilesError::ProfileFileMissing {
+                        uid,
+                        path: (&path).into(),
+                    });
+                }
                 if matches!(change, Change::Retain) {
                     Self::ensure_no_symlink_chain(fs.as_ref(), &path).map_err(|source| {
                         ProfilesError::Materialization {
@@ -1504,6 +2194,16 @@ impl ProfilesActor {
                             candidate_snapshot_id: None,
                         }
                     })?;
+                }
+                // Arrivals replace a slot and must never follow a former external link.
+                if matches!(change, Change::Arrive) {
+                    let content = staged
+                        .remove(path.as_str())
+                        .expect("arrival requires staged bytes");
+                    resources
+                        .writes
+                        .push((path, MaterializationResource::File { content }));
+                    continue;
                 }
                 let current = match fs.read(&path) {
                     Ok(text) => Some(text),
@@ -1530,8 +2230,8 @@ impl ProfilesActor {
                     }
                 }
                 match change {
-                    Change::Depart { cleanup, external } => {
-                        if cleanup && (current.is_some() || external) {
+                    Change::Depart { cleanup } => {
+                        if cleanup && current.is_some() {
                             resources.cleanups.push(path);
                         }
                         continue;
@@ -1770,29 +2470,29 @@ impl ProfilesActor {
             .ensure_available()
             .await
             .map_err(Self::recovery_required)?;
-        let candidate = Self::prepare_candidate(before, next, state.allow_external_profiles)?;
-        let subject = Self::commit_subject(&affects, created.as_ref(), &candidate);
+        let mut candidate = Self::prepare_candidate(before, next, state.allow_external_profiles)?;
         let expected_revision = candidate.revision();
         state.mutations.ensure_ready()?;
         let mut hints = Self::candidate_content(&affects, &candidate);
+        let attribution = match &resource {
+            Some(
+                FileResource::Synced { attribution, .. }
+                | FileResource::SyncedFile { attribution, .. },
+            ) => *attribution,
+            _ => Attribution::default(),
+        };
         let mut resource = resource;
         let mut synced_profiles = Vec::new();
-        if let Some(FileResource::Synced { staged, .. }) = &mut resource {
-            for (uid, item) in &candidate.items {
-                let Some(ProfileSource::Local {
-                    binding: LocalBinding::Managed { materialized },
-                }) = item.definition.source()
-                else {
-                    continue;
-                };
-                let path = &materialized.file;
-                if let Some(content) = staged.remove(path.as_str()) {
-                    hints.staged_content.insert(path.to_string(), content);
-                    hints.touched.push(path.clone());
-                    synced_profiles.push(uid.clone());
-                }
-            }
+        let mut external = FileChanges::default();
+        if let Some(FileResource::Synced {
+            staged, restore, ..
+        }) = &mut resource
+        {
+            synced_profiles = Self::stage_managed_files(&candidate, staged, &mut hints);
+            external =
+                Self::external_changes(state, before, &mut candidate, &mut hints, *restore).await?;
         }
+        let subject = Self::commit_subject(&affects, created.as_ref(), &candidate);
         if let Some(FileResource::SyncedFile { path, content, .. }) = &resource {
             hints.touched.push(path.clone());
             hints
@@ -1832,6 +2532,7 @@ impl ProfilesActor {
                 path,
                 expected,
                 content,
+                ..
             }) => {
                 let checked = Self::verify_synced_file_target(
                     &state.fs,
@@ -1856,15 +2557,15 @@ impl ProfilesActor {
             },
             None => FileChanges::default(),
         };
-        let synced_files = if synced_profiles.is_empty() {
-            Default::default()
-        } else {
-            changes
-                .writes
-                .iter()
-                .map(|(path, _)| path.to_string())
-                .collect()
-        };
+        let synced_files = changes
+            .writes
+            .iter()
+            .map(|(path, _)| path)
+            .chain(&changes.cleanups)
+            .map(ToString::to_string)
+            .collect();
+        changes.writes.extend(external.writes);
+        changes.cleanups.extend(external.cleanups);
         changes.cleanups.extend(cleanup_path);
         let prepared =
             match Self::prepare_changes(&state.materialization, changes, expected_revision).await {
@@ -1895,12 +2596,16 @@ impl ProfilesActor {
         };
         let mut changed_files = Self::changed_files(&subject, before, &candidate);
         changed_files.extend(synced_profiles);
-        state.mutations.effects().profiles_committed(changed_files);
+        state
+            .mutations
+            .effects()
+            .profiles_committed(attribution, changed_files);
         let mut report = Self::committed_report(state, candidate, reaches, operation, created);
         report.synced_files = synced_files;
         let snapshot = &report.snapshot;
         Self::reconcile_committed(myself, state, snapshot).await;
         let mut degradations = Vec::new();
+        degradations.extend(Self::remember_bindings(state, snapshot).await);
         for file in prepared.writes {
             if let Err(error) = Self::materialization_call(
                 &state.materialization,
@@ -2044,10 +2749,24 @@ impl ProfilesActor {
         if before.current.as_ref().map(|id| id.0.as_str()) != expected_active.as_deref() {
             return Ok(ApplyOutcome::VersionConflict);
         }
+        let slot = path.slot_key();
         let holder = before.items.iter().find_map(|(uid, item)| {
             let source = item.definition.source()?;
-            (source.materialized().file == path).then_some((uid.clone(), source))
+            (source.reserved_file().slot_key() == slot).then_some((uid.clone(), source))
         });
+        if holder
+            .as_ref()
+            .is_some_and(|(_, source)| source.reserved_file() != &path)
+        {
+            return Ok(if replacement.is_none() {
+                ApplyOutcome::Committed { deferred: false }
+            } else {
+                ApplyOutcome::VersionConflict
+            });
+        }
+        if replacement.is_none() && holder.as_ref().is_some_and(|(_, source)| source.inactive()) {
+            return Ok(ApplyOutcome::Committed { deferred: false });
+        }
         if matches!(
             holder,
             Some((
@@ -2125,6 +2844,7 @@ impl ProfilesActor {
             before.clone(),
             AffectsRule::Touched(uid),
             Some(FileResource::SyncedFile {
+                attribution,
                 path,
                 expected,
                 content,
@@ -2184,14 +2904,13 @@ impl ProfilesActor {
 
     async fn reconcile_materializations(
         state: &ProfilesActorState,
-    ) -> Result<Option<(MaterializationReconcileReport, bool)>, ProfilesError> {
+    ) -> Result<Option<MaterializationReconcileReport>, ProfilesError> {
         let mut guard = state.content_lock.write().await;
-        let recovering = match *guard {
+        match *guard {
             // The cached catalog cannot decide whether to complete or compensate.
             Some(ProfileRecoveryRequired::Catalog) => return Ok(None),
-            Some(ProfileRecoveryRequired::Journal) => true,
             None if state.gate != ProducerGate::Running => return Ok(None),
-            None => false,
+            Some(ProfileRecoveryRequired::Journal) | None => {}
         };
         let snapshot = Self::current_state(state);
         let report = Self::materialization_call(
@@ -2200,11 +2919,10 @@ impl ProfilesActor {
             move |port| port.reconcile(&snapshot),
         )
         .await?;
-        let recovered = recovering && !report.content_recovery_pending();
-        if recovered {
-            *guard = None;
-        }
-        Ok(Some((report, recovered)))
+        *guard = report
+            .content_recovery_pending()
+            .then_some(ProfileRecoveryRequired::Journal);
+        Ok(Some(report))
     }
 
     pub(crate) fn log_reconcile_report(report: &MaterializationReconcileReport) {
@@ -2373,20 +3091,13 @@ impl ProfilesActor {
                     ProfileSource::Local {
                         binding:
                             LocalBinding::External {
-                                target: previous_target,
-                                mode: previous_mode,
-                                ..
+                                bound: previous, ..
                             },
                     },
                     ProfileSource::Local {
-                        binding:
-                            LocalBinding::External {
-                                target: next_target,
-                                mode: next_mode,
-                                ..
-                            },
+                        binding: LocalBinding::External { bound: next, .. },
                     },
-                ) => previous_target == next_target && previous_mode == next_mode,
+                ) => previous == next,
                 (
                     ProfileSource::Remote {
                         url: previous_url, ..
@@ -2420,6 +3131,7 @@ impl Actor for ProfilesActor {
         Ok(ProfilesActorState {
             mutations: args.mutations,
             content_lock: args.content_lock,
+            bindings: args.bindings,
             manager: args.manager,
             index,
             fs: args.fs,
@@ -2429,6 +3141,7 @@ impl Actor for ProfilesActor {
             pending_refresh: HashMap::new(),
             next_refresh_token: 1,
             pending_imports: HashMap::new(),
+            pending_link_changes: HashMap::new(),
             next_import_token: 1,
             gate: ProducerGate::Held,
             jobs: args.jobs,
@@ -2457,6 +3170,7 @@ impl Actor for ProfilesActor {
                 | ProfilesActorMessage::StartProducers
                 | ProfilesActorMessage::CommitRefreshed { .. }
                 | ProfilesActorMessage::CommitImported { .. }
+                | ProfilesActorMessage::CommitLinkChange { .. }
         ) && let Err(error) = state.content_lock.ensure_available().await
         {
             message.refuse(Self::recovery_required(error));
@@ -2576,6 +3290,23 @@ impl Actor for ProfilesActor {
                 .await;
                 let _ = reply.send(result);
             }
+            ProfilesActorMessage::ValidateSync {
+                profiles,
+                expected,
+                files,
+                reply,
+            } => {
+                let _ = reply.send(Self::validate_sync(state, profiles, expected, files).await);
+            }
+            ProfilesActorMessage::RestoreProfiles {
+                profiles,
+                expected,
+                files,
+                reply,
+            } => {
+                let _ = reply
+                    .send(Self::restore_profiles(&myself, state, expected, profiles, files).await);
+            }
             ProfilesActorMessage::Replace {
                 profiles: next,
                 expected,
@@ -2584,7 +3315,9 @@ impl Actor for ProfilesActor {
                 attribution,
                 reply,
             } => {
-                let result = Self::replace(&myself, state, next, expected, staged, scanned).await;
+                let result =
+                    Self::replace(&myself, state, next, expected, staged, scanned, attribution)
+                        .await;
                 // Reported before anyone hears of it, in this owner's order.
                 if state.mutations.ensure_ready().is_ok() {
                     let record = state.mutations.outcomes();
@@ -2621,6 +3354,12 @@ impl Actor for ProfilesActor {
                     .expect("uid-derived path is always a valid managed path");
                 let mut definition = request.definition;
                 if let Some(source) = definition.source_mut() {
+                    if let ProfileSource::Local {
+                        binding: LocalBinding::External { bound, .. },
+                    } = source
+                    {
+                        bound.machine_id = Some(state.bindings.machine.id.clone());
+                    }
                     let materialized = source.materialized_mut();
                     materialized.file = canonical.clone();
                     materialized.updated_at = None;
@@ -2868,42 +3607,50 @@ impl Actor for ProfilesActor {
             }
             ProfilesActorMessage::SetScriptOptions {
                 uid,
+                expected,
                 options,
                 reply,
             } => {
-                let current = Self::current_state(state);
-                match current.items.get(&uid) {
-                    None => {
-                        let _ = reply.send(ProfileNotFoundSnafu { uid }.fail());
-                    }
-                    Some(item)
-                        if !matches!(
-                            item.definition,
-                            ProfileDefinition::Transform {
-                                transform: TransformDefinition::Script(_),
-                            }
-                        ) =>
-                    {
-                        let _ = reply.send(Ok(None));
-                    }
-                    Some(_) => {
-                        let result = Self::run_state_write(&myself, state, move |profiles| {
-                            let Some(item) = profiles.items.get_mut(&uid) else {
-                                return ProfileNotFoundSnafu { uid }.fail();
-                            };
-                            if let ProfileDefinition::Transform {
-                                transform: TransformDefinition::Script(script),
-                            } = &mut item.definition
-                            {
-                                script.options = options;
-                            }
-                            Ok(AffectsRule::Never)
-                        })
-                        .await
-                        .map(Some);
-                        let _ = reply.send(result);
-                    }
-                }
+                let current = state.manager.snapshot_handle().load();
+                let allow_external = state.allow_external_profiles;
+                let result = if current.version != expected {
+                    Err(Self::version_conflict(
+                        expected,
+                        current.version,
+                        Vec::new(),
+                    ))
+                } else if current.state.items.get(&uid).is_some_and(|item| {
+                    !matches!(
+                        item.definition,
+                        ProfileDefinition::Transform {
+                            transform: TransformDefinition::Script(_)
+                        }
+                    )
+                }) {
+                    Ok(None)
+                } else {
+                    Self::run_state_write(&myself, state, move |profiles| {
+                        let Some(item) = profiles.items.get_mut(&uid) else {
+                            return ProfileNotFoundSnafu { uid }.fail();
+                        };
+                        let ProfileDefinition::Transform {
+                            transform: TransformDefinition::Script(script),
+                        } = &mut item.definition
+                        else {
+                            return ProfileHasNoFileSnafu { uid }.fail();
+                        };
+                        if script.source.inactive()
+                            || (!allow_external && script.source.external().is_some())
+                        {
+                            return ProfileHasNoFileSnafu { uid }.fail();
+                        }
+                        script.options = options;
+                        Ok(AffectsRule::Never)
+                    })
+                    .await
+                    .map(Some)
+                };
+                let _ = reply.send(result);
             }
             ProfilesActorMessage::PatchRemoteOptions { uid, patch, reply } => {
                 let result = Self::run_state_write(&myself, state, move |profiles| {
@@ -3239,20 +3986,16 @@ impl Actor for ProfilesActor {
                 let Some(item) = snapshot.items.get(&uid) else {
                     return Ok(());
                 };
-                let Some(ProfileSource::Local {
-                    binding:
-                        LocalBinding::External {
-                            materialized,
-                            target,
-                            mode,
-                        },
-                }) = item.definition.source()
-                else {
+                let Some(source) = item.definition.source() else {
                     return Ok(());
                 };
+                let Some((target, mode)) = source.external() else {
+                    return Ok(());
+                };
+                let materialized = source.materialized();
                 // External content that cannot be accepted is reported, never
                 // written back: the user's file stays as they left it (V33).
-                let outcome = if *mode == ExternalMode::Mirror {
+                let outcome = if mode == ExternalMode::Mirror {
                     let expected_target = target.clone();
                     let expected_path = materialized.file.clone();
                     let definition = item.definition.clone();
@@ -3298,6 +4041,45 @@ impl Actor for ProfilesActor {
                 }
                 Self::record_source(state, &uid, SourceOrigin::ExternalFile, outcome);
             }
+            ProfilesActorMessage::ChangeBinding {
+                review,
+                takeover,
+                reply,
+            } => {
+                let result = Self::change_binding(&myself, state, review, takeover).await;
+                let _ = reply.send(result);
+            }
+            ProfilesActorMessage::ReplaceDefinition {
+                uid,
+                definition,
+                reply,
+            } if Self::changes_link(state, &uid, &definition) => {
+                Self::start_link_change(&myself, state, uid, definition, reply);
+            }
+            ProfilesActorMessage::CommitLinkChange { token, outcome } => {
+                let Some(pending) = state.pending_link_changes.remove(&token) else {
+                    return Ok(());
+                };
+                let result = Self::conclude_link_change(
+                    &myself,
+                    state,
+                    &pending.uid,
+                    pending.definition,
+                    pending.base_fingerprint,
+                    outcome,
+                )
+                .await;
+                // A failure says nothing about the profile, which kept its link.
+                if let Ok(report) = &result {
+                    Self::record_source(
+                        state,
+                        &pending.uid,
+                        SourceOrigin::ManualRefresh,
+                        committed_receipt(report),
+                    );
+                }
+                let _ = pending.reply.send(result);
+            }
             ProfilesActorMessage::ReplaceDefinition {
                 uid,
                 definition,
@@ -3313,8 +4095,44 @@ impl Actor for ProfilesActor {
                         let previous_source = previous_item.definition.source().cloned();
                         let mut definition = definition;
                         let ext = Self::canonical_extension(&definition);
-                        let canonical = ManagedProfilePath::new(format!("{uid}.{ext}"))
+                        let mut canonical = ManagedProfilePath::new(format!("{uid}.{ext}"))
                             .expect("uid-derived path is always a valid managed path");
+                        // Ordinary definition edits cannot grant access or turn a
+                        // local authorization into portable bytes.
+                        match (previous_source.as_ref(), definition.source_mut()) {
+                            (
+                                Some(
+                                    old @ ProfileSource::Local {
+                                        binding: LocalBinding::External { .. },
+                                    },
+                                ),
+                                Some(
+                                    next @ ProfileSource::Local {
+                                        binding: LocalBinding::External { .. },
+                                    },
+                                ),
+                            ) => {
+                                canonical = old.reserved_file().clone();
+                                *next = old.clone();
+                            }
+                            (
+                                Some(ProfileSource::Local {
+                                    binding: LocalBinding::External { .. },
+                                }),
+                                _,
+                            )
+                            | (
+                                _,
+                                Some(ProfileSource::Local {
+                                    binding: LocalBinding::External { .. },
+                                }),
+                            ) => {
+                                let _ =
+                                    reply.send(Err(ProfilesError::ProfileFileNotWritable { uid }));
+                                return Ok(());
+                            }
+                            _ => {}
+                        }
                         let same_slot = match (&previous_source, definition.source()) {
                             (Some(previous), Some(next)) => {
                                 Self::retains_materialization(previous, next, &canonical)
@@ -3349,9 +4167,10 @@ impl Actor for ProfilesActor {
                             (definition.source().is_none() || old_path != canonical)
                                 .then_some(old_path)
                         });
-                        // A changed remote definition receives a durable empty
-                        // placeholder instead of retaining stale bytes. Its next
-                        // refresh replaces it through the file-first protocol.
+                        // A definition that becomes remote receives a durable
+                        // empty placeholder instead of retaining stale bytes. Its
+                        // next refresh replaces it through the file-first
+                        // protocol. A changed link is downloaded first instead.
                         let resource = if same_slot {
                             Ok(None)
                         } else {
@@ -3391,18 +4210,23 @@ impl Actor for ProfilesActor {
             }
             ProfilesActorMessage::ReconcileMaterializations => {
                 match Self::reconcile_materializations(state).await {
-                    Ok(Some((report, recovered))) => {
+                    Ok(Some(report)) => {
                         Self::log_reconcile_report(&report);
                         // A clean pass leaves no file deferred.
                         if report.degradations.is_empty() {
                             state.sources.complete_deferred();
                         }
-                        if recovered
+                        if !report.content_recovery_pending()
                             && state.gate == ProducerGate::Running
                             && state.allow_external_profiles
                         {
-                            Self::catch_up_mirrors(&myself, state, &Self::current_state(state))
-                                .await;
+                            if let Err(error) = state.bindings.flush().await {
+                                tracing::warn!(%error, "profile authorization persistence still deferred");
+                            }
+                            Self::retry_bindings(&myself, state).await;
+                            let snapshot = Self::current_state(state);
+                            state.external_watchers.reconcile(&snapshot, &myself);
+                            Self::catch_up_external_files(&myself, state, &snapshot).await;
                         }
                     }
                     Ok(None) => {}
@@ -3436,6 +4260,10 @@ impl Actor for ProfilesActor {
             downloads.push((pending.task, pending.reply));
         }
         for (_, pending) in state.pending_imports.drain() {
+            pending.task.abort();
+            downloads.push((pending.task, Some(pending.reply)));
+        }
+        for (_, pending) in state.pending_link_changes.drain() {
             pending.task.abort();
             downloads.push((pending.task, Some(pending.reply)));
         }

@@ -21,6 +21,7 @@ const backend = vi.hoisted(() => ({
   snapshot: {
     revision: 1,
     phase: 'downloading',
+    core_compatibility: null,
     release: { version: '2.1.0', date: null, body: null },
     downloaded: 32 * 1024 * 1024,
     total: 128 * 1024 * 1024,
@@ -229,4 +230,40 @@ test('Updates page exposes the two-column sections and navigates cleanly without
   expect(router.state.location.pathname).toBe('/main/settings/about/updates')
   expect(router.state.location.search).toEqual({})
   await expect.element(view.getByRole('dialog')).not.toBeInTheDocument()
+
+  backend.phase = 'failed'
+  backend.snapshot = {
+    ...backend.snapshot,
+    phase: 'failed',
+    core_compatibility: 'too_old',
+    error: 'internal details',
+  }
+  await view.rerender(
+    <TooltipProvider>
+      <ScrollArea className="h-screen w-full">
+        <RouterProvider router={router} key="blocked" />
+      </ScrollArea>
+    </TooltipProvider>,
+  )
+  const repairLink = view.getByRole('link', {
+    name: m.settings_clash_core_manager_repair(),
+  })
+  await expect
+    .element(repairLink)
+    .toHaveAttribute('href', '/main/settings/clash/core-manager#core-repair')
+  await expect
+    .element(view.getByText(m.error_runtime_core_too_old()))
+    .toBeVisible()
+  expect(view.container.textContent).not.toContain('internal details')
+  const checkAgainButton = view.getByRole('button', {
+    name: m.settings_about_update_check_again(),
+  })
+  // Repair core is promoted to the primary flat CTA alongside an equal-height tonal recheck button.
+  expect(repairLink.element().className).toContain('bg-primary')
+  expect(checkAgainButton.element().className).toContain(
+    'bg-secondary-container',
+  )
+  await checkAgainButton.click()
+  expect(backend.check).toHaveBeenCalled()
+  expect(backend.download).not.toHaveBeenCalled()
 })

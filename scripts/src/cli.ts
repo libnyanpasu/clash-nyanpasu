@@ -4,6 +4,11 @@ import { storagePreflightCommand } from './artifacts/storage-preflight.ts'
 import { changedPartsCommand } from './ci/changed-parts.ts'
 import { mockFreeDistCommand } from './frontend/mock-free-dist.ts'
 import { generateThemeWasmCommand } from './generate/theme-wasm/generate-theme-wasm.ts'
+import { bundleWindowsCommand } from './release/bundle-windows.ts'
+import {
+  publishAssetsCommand,
+  retireNightlyCommand,
+} from './release/publish-assets.ts'
 import { webDemoCommand } from './release/web-demo.ts'
 import {
   CliUsageError,
@@ -148,7 +153,7 @@ export const OPS_GROUPS: readonly RouterGroup[] = [
   },
   {
     name: 'gen',
-    summary: 'Code, metadata, manifest, and asset generators',
+    summary: 'Code, metadata, and asset generators',
     commands: [
       script(
         'git-info',
@@ -190,17 +195,17 @@ export const OPS_GROUPS: readonly RouterGroup[] = [
         name: 'theme-wasm',
         command: generateThemeWasmCommand,
       },
-      script(
-        'manifest',
-        'Resolve and write latest core versions to the version manifest',
-        'manifest/generate-latest-version.ts',
-      ),
     ],
   },
   {
     name: 'release',
     summary: 'Release preparation, packaging, signing, and updater feeds',
     commands: [
+      {
+        kind: 'command',
+        name: 'bundle-windows',
+        command: bundleWindowsCommand,
+      },
       script(
         'prepare',
         'Prepare Tauri configuration for a stable/beta release build',
@@ -221,6 +226,16 @@ export const OPS_GROUPS: readonly RouterGroup[] = [
         'Bump monorepo versions for a release',
         'release/publish.ts',
       ),
+      {
+        kind: 'command',
+        name: 'publish-assets',
+        command: publishAssetsCommand,
+      },
+      {
+        kind: 'command',
+        name: 'retire-nightly',
+        command: retireNightlyCommand,
+      },
       script(
         'android-mobile-core',
         'Place mihomo in the Android app as its bundled core',
@@ -240,6 +255,11 @@ export const OPS_GROUPS: readonly RouterGroup[] = [
         'finalize-macos-dmg',
         'Keep the hidden DMG background inside Finder scroll bounds',
         'release/finalize-macos-dmg.ts',
+      ),
+      script(
+        'sign-core-compat',
+        'Bind the built core policy to each updater archive',
+        'release/sign-core-compat.ts',
       ),
       script(
         'sign-nightly-updater',

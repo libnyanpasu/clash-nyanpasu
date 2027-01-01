@@ -1,7 +1,7 @@
 # Cross-platform configuration sync over Apache OpenDAL
 
 **Date:** 2026-11-14
-**Status:** Proposed; implementation is in draft PR #6428 and must conform to this design
+**Status:** Implemented with deviations. The desktop join, confirmation and conflict rules below describe the first data protection release.
 **Baseline:** `main @ 253e2ee6d`
 **Scope:** A path manifest that enumerates every syncable item, platform-neutral portable projections of the configuration documents, a provider-agnostic storage port implemented with OpenDAL, an incremental sync protocol, and a conflict protocol surfaced through `NyanpasuClient` and unified RPC.
 **Out of scope:** Syncing logs, traffic history, core binaries, geodata or runtime state; real-time collaboration; a hosted sync service; OAuth providers and client-side encryption in the first delivery (both have a reserved place, see [§5.6](#56-credentials) and [§6.9](#69-reserved-client-side-encryption)).
@@ -20,7 +20,7 @@ The committed Profiles reader and reconciler outcomes in §§6–8 incorporate t
 4. **OpenDAL stays inside one implementation crate.** `nyanpasu-sync-opendal` implements a byte-level `RemoteStore` port from `nyanpasu-contracts`. It builds operators with typed builders (`Operator::from_iter::<services::Webdav>`), so there is no `ctor` registration and no process-wide registry or HTTP transport.
 5. **The remote is an append-only store of content-addressed objects and immutable commit manifests.** No object is ever overwritten, so a torn or lost overwrite cannot corrupt the vault, and eventual consistency only delays visibility.
 6. **Correctness does not depend on conditional writes.** Providers that prove create-if-absent in a self-test get linear history; the others (WebDAV, Dropbox, Google Drive) use content-named commits and resolve forks by a three-way merge from the common ancestor.
-7. **Conflicts are detected by three-way comparison against a local baseline.** Documents merge per field, profile catalogs per item, files atomically. Policies are `manual` (default), `local_wins`, `remote_wins` and `keep_both`. Every overwritten or deleted local item is preserved in a pre-image snapshot first.
+7. **Conflicts are detected by three-way comparison against a local baseline.** Documents merge per field, profile catalogs per item, files atomically. Policies are `manual` (default), `local_wins`, and `remote_wins`. Every overwritten or deleted local item is preserved in a pre-image snapshot first.
 8. **First delivery:** WebDAV, S3-compatible and local filesystem. Sync is an optional capability of a shell; the headless server does not link it until asked.
 
 ---
@@ -318,16 +318,18 @@ A test serializes the default value of each document and fails when a key has no
 
 **`profiles.yaml`** uses a typed projection because scope depends on the item:
 
-| Scope    | Content                                                                                                                                                                                                                             |
-| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Portable | `items` in order (`uid`, `name`, `desc`, `custom_name`, definition); `Remote` source keeps `file`, `url`, `option`; `Local` source is emitted as `Managed { file }`; `global_transforms`; `valid`; `folders`; `proxy_group_layouts` |
-| Device   | `revision`; `current`; every `updated_at`; `subscription`; `LocalBinding::External { target, mode }`                                                                                                                                |
+| Scope    | Content                                                                                                                                                                                                                                                                         |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Portable | `items` in order (`uid`, `name`, `desc`, `custom_name`, definition); `Remote` source keeps `file`, `url`, `option`; `Local` keeps the reserved file and binding kind, plus mode and owner ID for external links; `global_transforms`; `valid`; `folders`; `proxy_group_layouts` |
+| Device   | `revision`; `current`; every `updated_at`; `subscription`; `LocalBinding::External.target` and all linked file bytes                                                                                                                                                            |
 
 Notes on the choices that are not obvious:
 
 - `current` is device-bound: a selection made on a laptop must not reload the core on another running machine.
 - `core` is device-bound: the selected core may not be installed elsewhere.
-- An externally bound profile is portable as content. Other devices receive it as a managed file; the binding device keeps its binding. A remote change to that file is never written through the link on the binding device; it becomes a conflict resolved as `keep_both` ([§7.3](#73-policies)).
+- Revision 3 represents an external source as `MachineBound<SplitLocal<ExternalSpec, ExternalProfilePath>>`. The projection drops the target and excludes both mirrors and symlinks from file enumeration. Upgrading cannot retract previously published versions.
+- The OS adapter persists a random installation ID in `local/machine.yaml` before the profile owner starts. A change between two available host fingerprints forks the identity and records the previous ID. Missing evidence alone keeps the ID. A byte-for-byte clone with identical OS identity is indistinguishable. Vaults retain independent random author IDs across upgrades. Forking rotates the snapshot key and the vault author ID. Commit metadata includes the installation ID so a linked profile can show the device name.
+- Only a live local grant or a matching entry in `local/machine-bindings.yaml` can reconnect a returning owner, profile ID, file slot and mode. Foreign entries reserve their filenames and preserve references. Runtime checks reject inactive scoped dependencies. A global transform stays in the portable list and is skipped on devices without a grant. The desktop commands `take_over_profile` and `detach_profile` check the reviewed revision, owner, slot, mode and target inside the profile owner. Only explicit conversion to a managed copy makes linked content portable.
 - `session-state.yaml` has no portable part.
 
 ### 3.3 Removing `cfg` from the schemas
@@ -683,13 +685,13 @@ A commit is the complete portable state at one generation. Items are few and sma
 
 `<data>/sync/state.redb`, opened by the composition root and owned by `SyncActor` through a `SyncStateStore` port:
 
-| Table            | Content                                                                                                                           |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `meta`           | `device_id` (random, created on first enable), `vault_id`, baseline `{generation, id, ancestors}`, `pending_commit`, last GC time |
-| `baseline_items` | logical path to the baseline item entry (hash, size, codec, revision or tombstone)                                                |
-| `baseline_docs`  | canonical bytes of each composite baseline document, needed as the base of a field merge                                          |
-| `journal`        | the current cycle: id, phase, planned actions, uploaded object ids, applied items                                                 |
-| `conflicts`      | open conflicts and recorded resolutions                                                                                           |
+| Table            | Content                                                                                                       |
+| ---------------- | ------------------------------------------------------------------------------------------------------------- |
+| `meta`           | `device_id`, `machine_id`, `vault_id`, baseline `{generation, id, ancestors}`, `pending_commit`, last GC time |
+| `baseline_items` | logical path to the baseline item entry (hash, size, codec, revision or tombstone)                            |
+| `baseline_docs`  | canonical bytes of each composite baseline document, needed as the base of a field merge                      |
+| `journal`        | the current cycle: id, phase, planned actions, uploaded object ids, applied items                             |
+| `conflicts`      | open conflicts and recorded resolutions                                                                       |
 
 - The baseline records the last agreed value per merge unit, not necessarily a single remote revision. For a partially conflicted document, `baseline_docs` combines newly converged units with each unresolved unit's previous base value (including absence); its bytes and corresponding hash in `baseline_items` need not name an uploaded object. For atomic files, the whole item is one unit. The baseline, conflict records and associated item metadata advance together in one redb transaction at the end of a cycle.
 - Advance a unit only after its intended local apply and remote commit are confirmed, or when both sides already agree. A failed or uncommitted apply keeps the affected unit's old base; an atomic document apply failure keeps all units of that attempted document at their old bases. Crash recovery must preserve this rule when rebuilding the transaction.
@@ -717,12 +719,13 @@ Idle
  └─ Scan         project documents, enumerate and hash files          (local only)
  └─ Fetch        list commits/; get the head manifest if its name is not the baseline's
  └─ Plan         pure: (baseline, local, remote, policy, resolutions) -> actions + conflicts
- └─ Download     objects for pulls and merges into staging/, verify SHA-256
  └─ Snapshot     copy pre-images of every item about to be changed locally
- └─ Apply        through domain owners, each with its planned version or hash
+ └─ Download     objects for pulls and merges into staging/, verify SHA-256
+ └─ Validate     owners check proposed merged documents without applying them
  └─ Upload       objects for pushes and merge results
  └─ Commit       put the manifest at generation head + 1
  └─ Confirm      list commits/ once more; a different head schedules an immediate cycle
+ └─ Apply        through domain owners, each with its planned version or hash
  └─ Finalize     advance the baseline in one transaction; clear the journal
 Idle
 ```
@@ -746,9 +749,10 @@ Object existence is never probed: the head manifest says which objects the remot
 | ------------------ | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | Scan, Fetch, Plan  | nothing                                  | starts over                                                                                                  |
 | Download           | files in `staging/`                      | staging is cleared; verified objects are re-fetched                                                          |
-| Apply              | some items applied, baseline old         | applied items now equal the remote, so they plan as "converged"; merged items re-merge to the same result    |
+| Validate           | local pre-images only                    | replan without publishing a rejected candidate                                                               |
 | Upload             | unreferenced objects                     | the journal lists them so they are not re-sent; otherwise they are collected later                           |
 | Commit             | `pending_commit` recorded before the put | the head is the pending commit: the baseline adopts it without transfer. If the put never landed, plan again |
+| Apply              | some items applied, baseline old         | applied items now equal the remote, so they plan as "converged"; merged items re-merge to the same result    |
 | Finalize           | commit visible, baseline old             | same as above                                                                                                |
 
 - A merge is deterministic for a fixed policy and resolution set, so re-running it after a crash reproduces the same bytes.
@@ -790,16 +794,20 @@ A device that stays offline past the retention window finds no common ancestor a
 
 A device without a baseline cannot tell an addition from a deletion, so nothing is inferred:
 
-| Local   | Remote                                              | Action                                                                                                                        |
-| ------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| present | absent, no tombstone                                | push                                                                                                                          |
-| present | tombstone whose `last_sha256` equals the local hash | delete locally (after snapshot): it is the item that was deleted                                                              |
-| present | tombstone, different hash                           | push: it was edited here since                                                                                                |
-| absent  | present                                             | pull                                                                                                                          |
-| present | present, equal                                      | converged                                                                                                                     |
-| present | present, different                                  | documents: fields that differ follow the join strategy; catalog: union by profile id; files: conflict under the active policy |
+| Local   | Remote                                              | Action                                                                     |
+| ------- | --------------------------------------------------- | -------------------------------------------------------------------------- |
+| present | absent, no tombstone                                | push                                                                       |
+| present | tombstone whose `last_sha256` equals the local hash | keep the local file and push it because the device has no trusted baseline |
+| present | tombstone, different hash                           | push: it was edited here since                                             |
+| absent  | present                                             | pull                                                                       |
+| present | present, equal                                      | converged                                                                  |
+| present | present, different                                  | merge independent changes and apply the first sync preference to conflicts |
 
-`enable_sync` takes an explicit `JoinStrategy` (`PreferRemote`, `PreferLocal`, `Review`) used only for this first cycle, and the client takes a full `create_backup` (new `BackupKind::Sync`, prefix `sync-`, keep 3) before it. An empty remote is initialised instead: self-test, `format.json`, then a normal push.
+A device saves a full local backup before enabling sync or confirming a rejoin. Sync backups have the `sync-` prefix and a separate retention limit of three. A failed backup stops the operation. All full backups hold the same exclusive file lock from cleanup of abandoned staging directories through publication. The first cycle without a baseline uses the preference passed to `enable_sync` (`PreferRemote` by default, `PreferLocal` or `Review`). Unresolved choices stay open on subsequent cycles even when the ordinary conflict policy would select a side.
+
+A previously joined device pauses if `format.json` disappears or the vault identity changes, including on storage with content-named commits. When only the marker is missing, the review shows any remaining head. A shared baseline or ancestor preserves three-way merging. An empty history causes a full push. Without a common history, the user can override the saved join strategy for this attempt. The client checks the reviewed target again and defers marker creation until the deletion check passes.
+
+A plan that would remove more than half the local files pauses for review. Approval covers the vault, listed paths, remote head and local hashes for one attempt. A changed plan invalidates approval even if it now deletes fewer files. During a rejoin, the actor keeps the backed-up target and strategy in memory for the deletion review. Scheduled runs cannot grant approval. Repeated observations of the same pending review preserve its revision.
 
 ### 6.9 Reserved: client-side encryption
 
@@ -878,21 +886,20 @@ Applying a merged projection is the inverse of projecting: the owner's current d
 
 `SyncSettings.conflict_policy`, default `manual`. The policy applies only to units in conflict; non-overlapping changes always merge.
 
-| Policy        | Field in a document                                        | Profile item or file                                                                                                                                                     |
-| ------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `manual`      | stays local here, remote stays remote, conflict stays open | same; the conflict stays open until resolved                                                                                                                             |
-| `local_wins`  | local value is committed                                   | local version is committed                                                                                                                                               |
-| `remote_wins` | remote value is applied                                    | remote version is applied                                                                                                                                                |
-| `keep_both`   | as `remote_wins`; the local value is kept in the snapshot  | remote keeps the original identity; the local version becomes a new profile `"<name> (conflict, <device>, <date>)"` with a fresh id, committed so every device sees both |
+| Policy        | Field in a document                                        | Profile item or file                         |
+| ------------- | ---------------------------------------------------------- | -------------------------------------------- |
+| `manual`      | stays local here, remote stays remote, conflict stays open | same; the conflict stays open until resolved |
+| `local_wins`  | local value is committed                                   | local version is committed                   |
+| `remote_wins` | remote value is applied                                    | remote version is applied                    |
 
-- `keep_both` is deterministic and convergent: the committed remote value always keeps the original id, so two devices that resolve the same conflict produce two distinct conflict copies and the same original.
-- A `ModifyDelete` under `keep_both` keeps the modified version. Under `local_wins` and `remote_wins` the named side decides, including a deletion.
-- For `icons/` there is no catalog to hold a copy; `keep_both` behaves as `remote_wins` and the local file survives in the snapshot.
-- A manual resolution is a recorded value (`Resolution { conflict_id, choice }` with `choice` one of `Local`, `Remote`, `KeepBoth`) that the next plan consumes as input. Resolving is therefore replayable and crash-safe like the rest of the cycle.
+- For a modify/delete conflict, choosing the side that deleted the item accepts the deletion.
+- A manual resolution records `Local` or `Remote` for the next plan. The backend rejects a batch containing `KeepBoth` and leaves older unsupported choices unresolved. Conflict copies are deferred.
 
 ### 7.4 Safety snapshots
 
-- Before the first apply of a cycle, `Snapshot` copies the pre-image of every item the cycle will change or delete into `<data>/sync/snapshots/<cycle id>/`: the full on-disk document for a document item (so device fields are restorable too), the file for a file item, plus a `manifest.json` naming the cycle, the remote commit and each item's hashes before and after.
+- Before applying changes, write portable pre-images under `<data>/sync/snapshots/<cycle id>/`. V3 stores the installation ID, optional vault ID and content hashes in `manifest.json`. A separate `origin-proof` authenticates the exact manifest bytes with a local snapshot key. The signed hash of `profiles-local.json` covers local grants, subscription observations and selection. Global device settings stay out of the snapshot.
+- Restore through the owners with their current revisions. Keep the current selection when usable, otherwise use a valid signed selection or the first eligible configuration. Preserve live local bindings and discard stale subscription observations when a URL changes. Only verified local snapshots may automatically grant missing paths. The profile owner recreates links or rereads the current target for mirrors, retaining disconnected grants for a later retry.
+- Only V3 snapshots are listed and can be restored. The loader rejects unversioned, V1 and V2 snapshots before reading their pre-images or changing local state. Their directories remain on disk.
 - Capture the Profiles document, version and relevant managed files together through the same guarded committed read as `Scan`; use the captured full document, not a separately copied live `profiles.yaml`. Release the guard after local capture and verify the captured version against the planned version before apply. If it changed, discard or recapture and replan; the apply's expected-version check still protects the interval after capture. No network operation runs under the guard.
 - The snapshot is written to a `.partial` directory and renamed, as `backup.rs` does. If it cannot be written, nothing is applied.
 - Retention: the newest 20 snapshots and anything younger than 30 days.
@@ -927,14 +934,14 @@ NyanpasuClient
 
 Sync cycles are jobs in the existing jobs subsystem: one job key `sync.config`, manual trigger plus an interval derived from `SyncSettings.interval_minutes` (zero means manual only, as for remote profiles). The handler captures only `SyncClient`. Run history and logs then appear in the existing jobs UI, and the "no overlap" rule gives `Skipped(Busy)` for a scheduled cycle that meets a manual one.
 
-Triggers: application start (after startup settles), interval, debounced local change, and `sync_now`.
+Enabled devices sync once after startup settles. New settings use a 15-minute interval, and an existing zero still disables the interval. The five-second change debounce ignores writes made by sync itself. Manual runs use `sync_now`.
 
 ### 8.3 Settings
 
 `<config>/local/sync.yaml`, owned by `SyncActor`, stamped like other documents:
 
 ```rust
-// nyanpasu-config/src/sync/settings.rs
+// nyanpasu-contracts/src/sync/settings.rs
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 pub struct SyncSettings {
     pub enabled: bool,
@@ -944,6 +951,7 @@ pub struct SyncSettings {
     pub interval_minutes: u64,
     pub sync_on_change: bool,
     pub network: SyncNetwork,              // Direct | System | ThroughCore
+    pub join_strategy: JoinStrategy,
 }
 ```
 
@@ -953,21 +961,21 @@ It is not part of `application.yaml` for two reasons: `patch_app_config` is expo
 
 Facade methods on `NyanpasuClient` (domain operations, no generic access to the actor):
 
-| Method                                | Kind     | Purpose                                                      |
-| ------------------------------------- | -------- | ------------------------------------------------------------ |
-| `sync_status()`                       | query    | current `SyncStatus`                                         |
-| `sync_settings()`                     | query    | settings with `credentials_present: bool`, never the secrets |
-| `sync_provider_kinds()`               | query    | provider kinds compiled into this build                      |
-| `list_sync_conflicts()`               | query    | open conflicts with both values, or a diff summary for files |
-| `list_sync_devices()`                 | query    | devices that committed to the vault, from each newest commit |
-| `list_sync_snapshots()`               | query    | pre-image snapshots                                          |
-| `test_sync_connection(input)`         | mutation | `check` plus the capability self-test, without saving        |
-| `configure_sync(input)`               | mutation | save provider, secrets and options                           |
-| `enable_sync(join)`                   | mutation | first cycle with a `JoinStrategy`                            |
-| `disable_sync()`                      | mutation | stop syncing; local data and the remote vault stay           |
-| `sync_now()`                          | mutation | run a cycle and return its `SyncReport`                      |
-| `resolve_sync_conflicts(resolutions)` | mutation | record several resolutions and run one cycle                 |
-| `restore_sync_snapshot(id)`           | mutation | re-apply pre-images                                          |
+| Method                                 | Kind     | Purpose                                                      |
+| -------------------------------------- | -------- | ------------------------------------------------------------ |
+| `sync_status()`                        | query    | current `SyncStatus`                                         |
+| `sync_settings()`                      | query    | settings with `credentials_present: bool`, never the secrets |
+| `sync_provider_kinds()`                | query    | provider kinds compiled into this build                      |
+| `list_sync_conflicts()`                | query    | open conflicts with both values, or a diff summary for files |
+| `list_sync_devices()`                  | query    | devices that committed to the vault, from each newest commit |
+| `list_sync_snapshots()`                | query    | pre-image snapshots                                          |
+| `test_sync_connection(input)`          | mutation | `check` plus the capability self-test, without saving        |
+| `configure_sync(input)`                | mutation | save provider, secrets and options                           |
+| `enable_sync(join)`                    | mutation | first cycle with a `JoinStrategy`                            |
+| `disable_sync()`                       | mutation | stop syncing; local data and the remote vault stay           |
+| `sync_now(confirm_revision, strategy)` | mutation | confirm a review with an optional one-time rejoin strategy   |
+| `resolve_sync_conflicts(resolutions)`  | mutation | record several resolutions and run one cycle                 |
+| `restore_sync_snapshot(id)`            | mutation | re-apply pre-images                                          |
 
 RPC commands are thin wrappers in `backend/nyanpasu-rpc/src/commands/sync.rs`, declared with `#[nyanpasu_macro::rpc(...)]` and registered in `backend/tauri/src/specta_export.rs` as listed. None of them declares `rpc(http)` in the first delivery: a browser caller must not be able to redirect a device's configuration to another endpoint or read conflict contents. Exposure to WebUI or the local socket is a separate reviewed opt-in. Regenerate the command catalog and the frontend bindings; do not hand-edit them.
 
@@ -1042,7 +1050,7 @@ Rust rules in play: snafu error enums with structured fields, no `Custom(String)
 - **Golden portability tests.** A fixed set of documents and files with expected SHA-256 values runs on all three CI platforms. A difference between platforms fails the build; this is the executable form of "strictly cross-platform".
 - **Port contract suite.** One set of tests for `RemoteStore` semantics (`IfAbsent`, `NotFound`, recursive listing, large and small bodies, key validation) runs against the in-memory fake, OpenDAL `memory` and OpenDAL `fs` in a tempdir. No test needs the network.
 - **Capability matrix.** The fake store can disable `create_if_absent`, ignore it silently, drop `last_modified`, delay listings and reorder them. The two-device tests run in both naming modes and under each fault.
-- **Convergence property.** Random sequences of edits, deletions and syncs on two and three simulated devices must end with equal portable state on all devices once every device has synced twice with no further edits, and must never lose an edit under `keep_both`.
+- **Convergence property.** Random sequences of edits, deletions and syncs on two and three simulated devices must end with equal portable state on all devices once every device has synced twice with no further edits.
 - **Crash injection.** The actor test stops a cycle after each phase and restarts with the same store and state; the resulting state must equal that of an uninterrupted cycle.
 - **Owner integration.** In core's integration tests, with profile-io as a dev-dependency: a pulled catalog and its files commit in one transaction; a rejected merge leaves the document untouched; a local edit during a cycle defers the item.
 - **Committed profile capture.** Gate a writer after file promotion and before publication, then exercise scan and pre-image capture. Both must wait for publication or compensation and return matching committed document, version and file bytes; a failed publication must never upload the promoted bytes. Verify that a blocked network request holds no profile read guard, and that a changed version between capture and apply causes replanning.

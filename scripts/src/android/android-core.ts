@@ -2,7 +2,9 @@
 
 import { mkdir, readFile, rename } from 'node:fs/promises'
 import path from 'node:path'
-import { gunzipFile, type downloadFile } from '../prepare/download.ts'
+import { promisify } from 'node:util'
+import { gunzip } from 'node:zlib'
+import type { downloadFile } from '../prepare/download.ts'
 import { pathExists } from '../shared/path-exists.ts'
 
 const ELF_CLASS_64 = 2
@@ -10,6 +12,8 @@ const ELF_LITTLE_ENDIAN = 1
 const EM_AARCH64 = 183
 const PT_INTERP = 3
 const ANDROID_INTERPRETER = '/system/bin/linker64'
+// Android is outside the signed catalog's desktop platform set.
+const ANDROID_MIHOMO_VERSION = 'v1.19.36'
 
 /** Throws unless the file is an aarch64 ELF that Android can load. */
 export function verifyAndroidElf(
@@ -53,11 +57,7 @@ export async function fetchCore(
   workspaceRoot: string,
   download: typeof downloadFile,
 ): Promise<Buffer> {
-  const manifest = JSON.parse(
-    await readFile(path.join(workspaceRoot, 'manifest/version.json'), 'utf8'),
-  ) as { latest: { mihomo: string } }
-  const version = manifest.latest.mihomo
-  // Not in the manifest's `arch_template`, which lists desktop sidecar hosts only.
+  const version = ANDROID_MIHOMO_VERSION
   const asset = `mihomo-android-arm64-v8-${version}.gz`
   const cacheDir = path.join(workspaceRoot, 'node_modules/.verge/android')
   const archive = path.join(cacheDir, asset)
@@ -69,7 +69,5 @@ export async function fetchCore(
     )
     await rename(`${archive}.part`, archive)
   }
-  const core = archive.slice(0, -'.gz'.length)
-  await gunzipFile(archive, core)
-  return readFile(core)
+  return promisify(gunzip)(await readFile(archive))
 }

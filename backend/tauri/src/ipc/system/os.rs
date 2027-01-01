@@ -278,6 +278,18 @@ pub fn open_config_backup(client: State<'_, NyanpasuClient>, name: String) -> Re
 #[nyanpasu_rpc::rpc(capabilities(opener), expose = [])]
 #[tauri::command]
 #[specta::specta]
+pub fn open_core_logs_dir(client: State<'_, NyanpasuClient>) -> Result<()> {
+    crate::utils::open::that(
+        client
+            .local_process_log_dir()
+            .map_err(anyhow::Error::from)?,
+    )?;
+    Ok(())
+}
+
+#[nyanpasu_rpc::rpc(capabilities(opener), expose = [])]
+#[tauri::command]
+#[specta::specta]
 pub fn open_logs_dir(paths: State<'_, PathResolver>) -> Result<()> {
     (crate::utils::open::that(paths.app_logs_dir()))?;
     Ok(())

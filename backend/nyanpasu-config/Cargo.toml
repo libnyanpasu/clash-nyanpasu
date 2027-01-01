@@ -22,6 +22,7 @@ nyanpasu-color = { workspace = true, features = [
 ] }
 nyanpasu-helper = { path = '../nyanpasu-helper' }
 nyanpasu-macro = { path = '../nyanpasu-macro' }
+nyanpasu-paths = { path = '../nyanpasu-paths' }
 nyanpasu-widget-protocol = { path = '../nyanpasu-widget-protocol' }
 nyanpasu-utils.workspace = true
 

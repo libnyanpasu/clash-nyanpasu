@@ -191,6 +191,7 @@ mod tests {
                 "check_storage_relocation",
                 "clash_api_get_configs",
                 "clash_api_get_rule_provider_content",
+                "detach_profile",
                 "get_activity",
                 "get_all_storage_items",
                 "get_app_config",
@@ -203,6 +204,7 @@ mod tests {
                 "get_core_dir",
                 "get_core_log",
                 "get_core_log_status",
+                "get_core_process_log_info",
                 "get_core_status",
                 "get_meow_statistics",
                 "get_network_automation_status",
@@ -225,11 +227,13 @@ mod tests {
                 "inspect_applied_runtime",
                 "inspect_candidate_node",
                 "inspect_candidate_runtime",
+                "inspect_core_catalog",
                 "inspect_proxy_node",
                 "inspect_runtime",
                 "inspect_runtime_node",
                 "inspect_updater",
                 "list_config_backups",
+                "list_core_slots",
                 "list_script_storage_items",
                 "list_sync_conflicts",
                 "list_sync_devices",
@@ -242,6 +246,7 @@ mod tests {
                 "read_clipboard_text",
                 "read_profile_file",
                 "status_service",
+                "take_over_profile",
             ]
         );
     }
@@ -395,6 +400,7 @@ mod tests {
                 "apply_network_automation",
                 "configure_sync",
                 "create_http_launch_url",
+                "detach_profile",
                 "disable_sync",
                 "enable_sync",
                 "get_core_dir",
@@ -421,6 +427,7 @@ mod tests {
                 "set_service_mode",
                 "status_service",
                 "sync_now",
+                "take_over_profile",
                 "test_sync_connection",
             ]
         );

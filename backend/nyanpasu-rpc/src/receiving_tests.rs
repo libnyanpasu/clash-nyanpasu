@@ -11,7 +11,6 @@ use nyanpasu_config::{
 };
 use nyanpasu_contracts::{
     core_install::InstallCoreBinaryError,
-    core_version::CoreVersionError,
     elevation::ElevationConsentError,
     profiles::error::{ProfileFileError, SubscriptionFetchError},
     service::ServiceCommandError,
@@ -169,9 +168,6 @@ cases!(
     },
     PrepareServiceInstallPrompt {
         source: service_command_error_cases(present).remove(0),
-    },
-    ReadCoreVersion {
-        source: core_version_error_cases(present).remove(0),
     },
     CoreRejectedConfig {
         core_kind: if present {
@@ -450,6 +446,7 @@ cases!(
     CoreSpecError,
     received::CoreSpecError,
     present;
+    CoreBlock {core:sample(json!("mihomo")),reason:nyanpasu_contracts::core_compat::BlockReason::Missing},
     FindCoreBinary {
             core: sample(json!("mihomo")),
             source: io_source(),
@@ -727,52 +724,10 @@ cases!(
     InstallCoreBinaryError,
     received::InstallCoreBinaryError,
     present;
-    AuthorizeCoreCopy {
-        core: sample(json!("mihomo")),
-        destination: PathBuf::from("field-47/路徑\\file.yaml".to_owned()).into(),
-        source: elevation_consent_error_cases(present).remove(0),
-    },
-    StartElevatedCopy {
-        core: sample(json!("mihomo")),
-        destination: PathBuf::from("field-48/路徑\\file.yaml".to_owned()).into(),
-        source: io_source(),
-    },
-    ElevatedCopyFailed {
-        core: sample(json!("mihomo")),
-        destination: PathBuf::from("field-49/路徑\\file.yaml".to_owned()).into(),
-        exit_code: if present { Some(7) } else { None },
-    },
-    WriteCoreBinary {
-        core: sample(json!("mihomo")),
-        destination: PathBuf::from("field-49/路徑\\file.yaml".to_owned()).into(),
-        source: io_source(),
-    },
-    InsufficientSpace {
-        core: sample(json!("mihomo")),
-        destination: PathBuf::from("field-49/路徑\\file.yaml".to_owned()).into(),
-        required: 7,
-        available: 3,
-    },
-    PathNotUtf8 {
-        path: PathBuf::from("field-50/路徑\\file.yaml".to_owned()).into(),
-    },
-);
-
-cases!(
-    core_version_error_cases,
-    CoreVersionError,
-    received::CoreVersionError,
-    present;
-    RunCoreVersion {
-        core: sample(json!("mihomo")),
-        source: anyhow::Error::new(io_source()),
-    },
-    CoreVersionExit {
-        core: sample(json!("mihomo")),
-    },
-    CoreVersionNotReported {
-        core: sample(json!("mihomo")),
-    },
+    InsufficientSpace {core: sample(json!("mihomo")),required:7,available:3},
+    Service{core:sample(json!("mihomo")),committed:present,source:anyhow::anyhow!("test")},
+    InvalidRecord {core: sample(json!("mihomo"))},
+    Storage {core: sample(json!("mihomo")),source:io_source()},
 );
 
 cases!(
@@ -1179,6 +1134,7 @@ cases!(profile_validation_error_cases, ProfileValidationError, ProfileValidation
     CompositionPrefixTooLong { composition: sample(json!("profile")), profile: sample(json!("member")), max: 32 },
     DuplicateMaterializedFile { file: sample(json!("profile.yaml")), first: sample(json!("first")), second: sample(json!("second")) },
     ExternalProfileDisabled { profile: sample(json!("profile")) },
+    ExternalProfileInactive { profile: sample(json!("profile")) },
     UnsupportedRemoteUrlScheme { profile: sample(json!("profile")), scheme: "invalid".into() },
     FolderDuplicateId { id: sample(json!("folder")) },
     FolderNameEmpty { id: sample(json!("folder")) },
@@ -1218,7 +1174,6 @@ fn receiving_types_preserve_all_error_and_mutation_variants() {
         profile_file_error_cases(present);
         subscription_fetch_error_cases(present);
         install_core_binary_error_cases(present);
-        core_version_error_cases(present);
         service_command_error_cases(present);
         elevation_consent_error_cases(present);
         system_dns_error_cases(present);
@@ -1363,6 +1318,7 @@ fn ipc_domains_and_envelope(present: bool) {
     );
     let update_public = nyanpasu_rpc_protocol::types::RpcAppUpdateOutcome::Public(
         nyanpasu_runtime_values::app_update::AppUpdateSummary {
+            core_compatibility: None,
             revision: 4,
             phase: nyanpasu_runtime_values::app_update::AppUpdatePhase::Failed,
             release: None,

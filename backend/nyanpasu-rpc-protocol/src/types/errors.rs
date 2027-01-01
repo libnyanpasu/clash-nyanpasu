@@ -113,9 +113,6 @@ pub enum RuntimeError {
     PrepareServiceInstallPrompt {
         source: ServiceCommandError,
     },
-    ReadCoreVersion {
-        source: CoreVersionError,
-    },
     CoreRejectedConfig {
         core_kind: Option<CoreErrorKind>,
         message: String,
@@ -346,7 +343,13 @@ pub enum CommitAborted {
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum CoreSpecError {
-    FindCoreBinary { core: ClashCore },
+    CoreBlock {
+        core: ClashCore,
+        reason: nyanpasu_contracts::core_compat::BlockReason,
+    },
+    FindCoreBinary {
+        core: ClashCore,
+    },
 }
 
 /// A failure of publishing the derived runtime config file.
@@ -550,42 +553,21 @@ pub enum SubscriptionFetchError {
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum InstallCoreBinaryError {
-    AuthorizeCoreCopy {
-        core: ClashCore,
-        destination: String,
-        source: ElevationConsentError,
-    },
-    StartElevatedCopy {
-        core: ClashCore,
-        destination: String,
-    },
-    ElevatedCopyFailed {
-        core: ClashCore,
-        destination: String,
-        exit_code: Option<i32>,
-    },
-    WriteCoreBinary {
-        core: ClashCore,
-        destination: String,
-    },
     InsufficientSpace {
         core: ClashCore,
-        destination: String,
         required: u64,
         available: u64,
     },
-    // Constructed by the windows-only elevated copy, which needs UTF-8 paths.
-    PathNotUtf8 {
-        path: String,
+    Service {
+        core: ClashCore,
+        committed: bool,
     },
-}
-
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum CoreVersionError {
-    RunCoreVersion { core: ClashCore },
-    CoreVersionExit { core: ClashCore },
-    CoreVersionNotReported { core: ClashCore },
+    InvalidRecord {
+        core: ClashCore,
+    },
+    Storage {
+        core: ClashCore,
+    },
 }
 
 /// A failure of running or querying the system service, including the bounds

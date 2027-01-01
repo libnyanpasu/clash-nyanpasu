@@ -360,7 +360,7 @@ impl ServiceProcessControl for PreparingDaemon {
         } else {
             Ok(serde_json::to_string(&nyanpasu_ipc::types::StatusInfo {
                 name: "test-service".into(),
-                version: "2.0.3".into(),
+                version: "3.0.0".into(),
                 status: nyanpasu_ipc::types::ServiceStatus::NotInstalled,
                 server: None,
             })

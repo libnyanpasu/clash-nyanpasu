@@ -1,6 +1,7 @@
 //! Full application-update snapshots, independent of prepared updates and task ownership.
 
 use nyanpasu_config::application::UpdateSource;
+use nyanpasu_contracts::core_compat::BlockReason;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
@@ -31,6 +32,8 @@ pub struct AppUpdateRelease {
 pub struct AppUpdateSnapshot {
     pub revision: u64,
     pub phase: AppUpdatePhase,
+    /// A safe reason only. Declarations and binary hashes stay in the update owner.
+    pub core_compatibility: Option<BlockReason>,
     pub release: Option<AppUpdateRelease>,
     pub downloaded: u64,
     pub total: Option<u64>,
@@ -68,6 +71,8 @@ impl From<&AppUpdateRelease> for AppUpdateReleaseSummary {
 pub struct AppUpdateSummary {
     pub revision: u64,
     pub phase: AppUpdatePhase,
+    /// A safe reason only. Declarations and binary hashes stay in the update owner.
+    pub core_compatibility: Option<BlockReason>,
     pub release: Option<AppUpdateReleaseSummary>,
     pub downloaded: u64,
     pub total: Option<u64>,
@@ -83,6 +88,7 @@ impl From<&AppUpdateSnapshot> for AppUpdateSummary {
         let AppUpdateSnapshot {
             revision,
             phase,
+            core_compatibility,
             release,
             downloaded,
             total,
@@ -96,6 +102,7 @@ impl From<&AppUpdateSnapshot> for AppUpdateSummary {
         Self {
             revision: *revision,
             phase: *phase,
+            core_compatibility: *core_compatibility,
             release: release.as_ref().map(AppUpdateReleaseSummary::from),
             downloaded: *downloaded,
             total: *total,

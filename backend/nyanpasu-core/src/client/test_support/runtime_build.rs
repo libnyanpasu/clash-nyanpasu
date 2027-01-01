@@ -65,8 +65,8 @@ impl RuntimeBuildPort for TestRuntimeBuildPort {
         (self.capture)(profiles)
     }
 
-    fn core_spec(&self, core: &ClashCore) -> Result<CoreSpec, CoreSpecError> {
-        super::runtime_core_spec(core)
+    async fn core_spec(&self, core: &ClashCore) -> Result<CoreSpec, CoreSpecError> {
+        super::runtime_core_spec(core).await
     }
 
     async fn build(

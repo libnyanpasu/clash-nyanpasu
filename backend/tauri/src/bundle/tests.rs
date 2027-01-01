@@ -167,7 +167,7 @@ fn release_channel_uses_compiled_feature_and_version() {
 
 #[test]
 fn update_download_urls_keep_the_artifact_and_selected_priority() {
-    let path = "/libnyanpasu/clash-nyanpasu/releases/download/pre-release/Clash%20Nyanpasu_2.0.0_x64-setup.nsis.zip";
+    let path = "/libnyanpasu/clash-nyanpasu/releases/download/pre-release/Clash.Nyanpasu_2.0.0_x64-updater.zip";
     for origin in ["github.com", "nyanpasu-script.majokeiko.com"] {
         let announced = url::Url::parse(&format!("https://{origin}{path}")).unwrap();
         for sources in [
@@ -271,7 +271,7 @@ fn update_download_urls_reject_invalid_sources_and_unrecognized_artifacts() {
 #[test]
 fn sourceforge_download_uses_only_explicit_immutable_platform_metadata() {
     let announced = url::Url::parse(
-        "https://github.com/libnyanpasu/clash-nyanpasu/releases/download/pre-release/Clash%20Nyanpasu_2.0.0_x64-setup.nsis.zip",
+        "https://github.com/libnyanpasu/clash-nyanpasu/releases/download/pre-release/Clash.Nyanpasu_2.0.0_x64-updater.zip",
     )
     .unwrap();
     let raw_json = json!({
@@ -280,7 +280,7 @@ fn sourceforge_download_uses_only_explicit_immutable_platform_metadata() {
                 "project": "future-project",
                 "build_id": "123-2-0123456789abcdef",
                 "mirrors": {
-                    "sourceforge": "https://downloads.sourceforge.net/project/future-project/nightly/123-2-0123456789abcdef/Clash%20Nyanpasu_2.0.0_x64-setup.nsis.zip"
+                    "sourceforge": "https://downloads.sourceforge.net/project/future-project/nightly/123-2-0123456789abcdef/Clash.Nyanpasu_2.0.0_x64-updater.zip"
                 }
             }
         }
@@ -300,7 +300,7 @@ fn sourceforge_download_uses_only_explicit_immutable_platform_metadata() {
     assert_eq!(resolved[0].0, UpdateSource::Sourceforge);
     assert_eq!(
         resolved[0].1.as_str(),
-        "https://downloads.sourceforge.net/project/future-project/nightly/123-2-0123456789abcdef/Clash%20Nyanpasu_2.0.0_x64-setup.nsis.zip"
+        "https://downloads.sourceforge.net/project/future-project/nightly/123-2-0123456789abcdef/Clash.Nyanpasu_2.0.0_x64-updater.zip"
     );
     assert_eq!(resolved[1].0, UpdateSource::Github);
     assert!(

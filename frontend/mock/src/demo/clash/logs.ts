@@ -13,6 +13,7 @@ import type {
 } from '@nyanpasu/rpc/types'
 import type { MockHandlers } from '../../backend'
 import type { DemoWorld } from '../world'
+import { executionHost } from './core'
 import type { ClashState } from './state'
 
 export function logStatus({ logs }: ClashState): CoreLogStatus_Serialize {
@@ -110,10 +111,64 @@ function pageSummary(
   }
 }
 
+const processFiles = (now: number) =>
+  ['core-000004.jsonl', 'core-000003.jsonl'].map((name, index) => ({
+    id: name,
+    name,
+    bytes: String(42018 - index * 12530),
+    modified_ms: String(now - index * 3600000),
+  }))
+
+function processRows(now: number, failed: boolean): LogRow_Serialize[] {
+  const entries: [LogRow_Serialize['level'], string][] = [
+    ['info', 'Start initial configuration in progress'],
+    ['info', 'Geodata Loader mode: memconservative'],
+    ['info', 'Geosite Matcher implementation: succinct'],
+    ['warn', 'Updating GEO database from local cache'],
+    ['unknown', ''],
+    ['info', 'Initial configuration complete, total time: 172ms'],
+    [
+      'error',
+      'Failed to bind mixed-port 127.0.0.1:7890: address already in use',
+    ],
+    failed
+      ? ['fatal', 'Cannot start listener: address already in use']
+      : ['info', 'External controller listening on named pipe'],
+  ]
+  return entries.map(([level, message], index) => {
+    const at = now - (entries.length - index) * 350
+    const frame =
+      level === 'unknown'
+        ? { t: 'gap', at, dropped: 12 }
+        : {
+            t: 'log',
+            at,
+            kind: 'mihomo',
+            epoch: 4,
+            level,
+            stream:
+              level === 'error' || level === 'fatal' ? 'stderr' : 'stdout',
+            message,
+            truncated: false,
+          }
+    return {
+      id: '1:' + index,
+      timestamp: String(at),
+      level,
+      target: '',
+      message,
+      raw: JSON.stringify(frame),
+      truncated: false,
+      unparsed: false,
+    }
+  })
+}
+
 function buildSampleFileRows(
-  source: 'app' | 'service',
+  source: 'app' | 'service' | 'core_process',
   now: number,
 ): LogRow_Serialize[] {
+  if (source === 'core_process') return processRows(now, false)
   const entries =
     source === 'app'
       ? [
@@ -170,22 +225,49 @@ export const logHandlers: MockHandlers<DemoWorld> = {
     return null
   },
 
-  listLogFiles: (_context, source) => [
-    {
-      id: `${source}-current.log`,
-      name: `${source === 'app' ? 'clash-nyanpasu' : 'nyanpasu-service'}.2026-12-30.log`,
-      bytes: '2048',
-    },
-  ],
-  openLogSession: (_context, source) => ({
-    id: `demo-session-${source}`,
+  getCoreProcessLogInfo: ({ world, now }) => {
+    const service = executionHost(world) === 'service'
+    return {
+      service,
+      supported: true,
+      directory: service ? '/var/lib/nyanpasu-service/core-runtime/logs' : null,
+      files: processFiles(now()),
+    }
+  },
+  listLogFiles: ({ now }, source) =>
+    source === 'core_process'
+      ? processFiles(now())
+      : [
+          {
+            id: `${source}-current.log`,
+            name: `${source === 'app' ? 'clash-nyanpasu' : 'nyanpasu-service'}.2026-12-30.log`,
+            bytes: '2048',
+            modified_ms: null,
+          },
+        ],
+  openLogSession: (_context, source, request) => ({
+    id: request.file ?? `demo-session-${source}`,
     lease_ms: 60_000,
   }),
-  queryLogs: ({ now }, source): LogPage_Serialize => {
-    const rows = buildSampleFileRows(source, now())
+  queryLogs: ({ now, world }, source, request): LogPage_Serialize => {
+    const history = request.session.endsWith('.jsonl')
+    const records =
+      source === 'core_process'
+        ? processRows(
+            now() - (history ? 3600000 : 0),
+            history || world.scenario === 'error',
+          )
+        : buildSampleFileRows(source, now())
+    const rows = records.filter(
+      (row) =>
+        (!request.filter.levels.length ||
+          request.filter.levels.includes(row.level)) &&
+        (!request.filter.text ||
+          row.raw.toLowerCase().includes(request.filter.text.toLowerCase())),
+    )
     const cursor = { generation: '1', offset: String(rows.length) }
     return {
-      rows,
+      rows: request.direction === 'after' ? [] : rows,
       cursor,
       head: cursor,
       start: '0',

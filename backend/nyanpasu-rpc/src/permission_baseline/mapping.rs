@@ -45,20 +45,54 @@ fn connection_resources() -> super::Table {
     super::parse("command | get_clash_connection_details | traffic:read | | query | desktop | |")
 }
 
-/// Reviewed system.window additions: pages that move to a window of their own.
+/// Reviewed system.window additions: pages that move to a window of their own, and windows
+/// that ask before they close.
 fn section_window_resources() -> super::Table {
     super::parse(
         "command | get_detached_sections | system:read | | query | desktop | window |
 command | open_section_window | system:write | | mutation | desktop | window |
 command | open_section_in_main_window | system:write | | mutation | desktop | window |
-event | detached-sections-changed-event | system:read | | read | desktop | window |",
+event | detached-sections-changed-event | system:read | | read | desktop | window |
+command | set_window_close_guard | system:write | | mutation | desktop | caller_webview |
+command | close_guarded_window | system:write | | mutation | desktop | caller_webview |",
+    )
+}
+
+fn core_resources() -> super::Table {
+    super::parse(
+        "command | list_core_slots | system:read | sensitive | query | desktop,http | |
+command | list_core_slots_summary | system:read | | query | desktop,http | |
+command | inspect_core_catalog | system:read | sensitive | query | desktop,http | |
+command | inspect_core_catalog_summary | system:read | | query | desktop,http | |
+command | refresh_core_catalog | system:write | | mutation | desktop | |
+command | set_core_variant | system:write | | mutation | desktop | |",
     )
 }
 
 /// Every reviewed addition to the frozen model, by the namespace it belongs to.
-fn additions() -> [(&'static str, super::Table); 3] {
+fn additions() -> [(&'static str, super::Table); 7] {
     [
+        (
+            "logs.app",
+            super::parse(
+                "command | get_core_process_log_info | logs:read | sensitive | query | desktop,http | |",
+            ),
+        ),
+        (
+            "profile.binding",
+            super::parse(
+                "command | detach_profile | profile:write | sensitive | mutation | desktop | | elevation,os_integration,presentation
+command | take_over_profile | profile:write | sensitive | mutation | desktop | | elevation,os_integration,presentation",
+            ),
+        ),
+        (
+            "system.os",
+            super::parse(
+                "command | open_core_logs_dir | system:write | | mutation | desktop | opener |",
+            ),
+        ),
         ("system.activity", activity_resources()),
+        ("system.core", core_resources()),
         ("system.window", section_window_resources()),
         ("traffic.connections", connection_resources()),
     ]
@@ -401,7 +435,11 @@ fn mapping_report_is_fresh() {
 /// the reviewed mapping gives it.
 #[test]
 fn the_resource_table_holds_the_mapping() {
-    let mapped = mapping();
+    let mut mapped = mapping();
+    // Retired queries remain in the frozen historical mapping.
+    for name in ["fetch_latest_core_versions", "get_core_version"] {
+        assert!(mapped.remove(&(Kind::Command, name.into())).is_some());
+    }
     let mut table = current();
     // The frozen mapping predates the ubus target, which the current baseline covers.
     for row in table.values_mut() {

@@ -33,6 +33,8 @@ struct Entry<H> {
     ready: bool,
     /// The window should be shown. Every open sets it, and a close clears it.
     wanted: bool,
+    /// The page holds unsaved input and asks before the user closes it.
+    close_guarded: bool,
     /// The webview's first ready is not yet acted on. It needs the built window.
     setup_pending: bool,
     /// The fallback that marks a window ready when its webview never reports.
@@ -174,6 +176,7 @@ impl<H: Clone> WindowTable<H> {
                 built: false,
                 ready: false,
                 wanted: true,
+                close_guarded: false,
                 setup_pending: false,
                 watchdog: None,
                 hooks,
@@ -216,6 +219,22 @@ impl<H: Clone> WindowTable<H> {
             }
             _ => false,
         }
+    }
+
+    /// The page of the window starts or stops asking before it is closed.
+    pub fn set_close_guard(&mut self, label: &str, guarded: bool) {
+        if let Some(entry) = self.entries.get_mut(label) {
+            entry.close_guarded = guarded;
+        }
+    }
+
+    /// The user asked to close the window: returns whether its page wants to
+    /// ask first. That takes the guard, which a live page sets again on being
+    /// told of the request, so a hung or crashed page holds only one.
+    pub fn take_close_guard(&mut self, label: &str) -> bool {
+        self.entries
+            .get_mut(label)
+            .is_some_and(|entry| std::mem::take(&mut entry.close_guarded))
     }
 
     /// Whether the window is wanted: opened and not closed since.
@@ -729,5 +748,21 @@ mod tests {
         assert!(!late.is_finished());
         late.abort();
         assert!(late.await.unwrap_err().is_cancelled());
+    }
+
+    #[test]
+    fn a_guarded_window_holds_one_close_until_its_page_guards_again() {
+        let mut table = WindowTable::default();
+        let label = built_window(&mut table, "editor", false);
+        assert!(!table.take_close_guard(&label));
+
+        table.set_close_guard(&label, true);
+        assert!(table.take_close_guard(&label));
+        // A page that does not answer cannot keep its window open.
+        assert!(!table.take_close_guard(&label));
+
+        table.set_close_guard(&label, true);
+        table.set_close_guard(&label, false);
+        assert!(!table.take_close_guard(&label));
     }
 }

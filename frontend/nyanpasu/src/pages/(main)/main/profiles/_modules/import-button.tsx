@@ -1,8 +1,5 @@
-import CloudDownloadRounded from '~icons/material-symbols/cloud-download-rounded'
-import LinkRounded from '~icons/material-symbols/link-rounded'
 import NoteStackAddRounded from '~icons/material-symbols/note-stack-add-rounded'
 import StacksRounded from '~icons/material-symbols/stacks-rounded'
-import UploadFileRounded from '~icons/material-symbols/upload-file-rounded'
 import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import {
   FabMenu,
@@ -12,6 +9,7 @@ import {
 } from '@nyanpasu/ui/fab-menu'
 import { useFloatingObstacle } from '@nyanpasu/ui/floating-inset'
 import { Modal, ModalAnchor, useModal } from '@nyanpasu/ui/modal'
+import { useImportUrl } from '@/components/profile-import/import-url-provider'
 import { m } from '@/paraglide/messages'
 import { useMatchesPlatform } from '@nyanpasu/platform/react'
 import { type FolderId } from '@nyanpasu/rpc/types'
@@ -22,28 +20,7 @@ import {
   type CreateKind,
   type CreateSource,
 } from './create-profile-schema'
-
-const SOURCE_ITEMS = [
-  {
-    source: 'remote',
-    icon: CloudDownloadRounded,
-    label: () => m.profile_source_remote(),
-  },
-  {
-    source: 'local',
-    icon: UploadFileRounded,
-    label: () => m.profile_source_local(),
-  },
-  {
-    source: 'external',
-    icon: LinkRounded,
-    label: () => m.profile_source_external(),
-  },
-] as const satisfies readonly {
-  source: CreateSource
-  icon: typeof NoteStackAddRounded
-  label: () => string
-}[]
+import { PROFILE_SOURCES } from './profile-sources'
 
 export default function ImportButton(
   props: ComponentProps<typeof ImportButtonContent>,
@@ -74,8 +51,9 @@ function ImportButtonContent({
   onLocalImportHandled?: () => void
 }) {
   const { setOpen } = useModal()
+  const importUrl = useImportUrl()
 
-  const [source, setSource] = useState<CreateSource>('remote')
+  const [source, setSource] = useState<CreateSource>('local')
   const [composition, setComposition] = useState(false)
   const fabRef = useRef<HTMLDivElement>(null)
 
@@ -124,11 +102,23 @@ function ImportButtonContent({
     >
       <FabMenu>
         <FabMenuContent>
-          {SOURCE_ITEMS.map(({ source: item, icon: Icon, label }) => (
+          {PROFILE_SOURCES.map(({ source: item, icon: Icon, label }) => (
             <FabMenuItem
               key={item}
               icon={<Icon className="size-6" />}
               onSelect={() => {
+                // The import dialog starts at the link and reports its own
+                // failures.
+                if (item === 'remote') {
+                  importUrl({
+                    url: '',
+                    name: null,
+                    option: null,
+                    folder: folder ?? null,
+                  })
+                  return
+                }
+
                 setComposition(false)
                 setSource(item)
                 setOpen(true)

@@ -87,8 +87,10 @@ if (import.meta.main) {
             const result = await runCommand(process.execPath, {
               args: [
                 '--run',
-                'sourceforge:upload',
+                'ops',
                 '--',
+                'storage',
+                'sourceforge-upload',
                 manifestPath,
                 path.join(reports, 'sourceforge-report.json'),
               ],
@@ -188,8 +190,10 @@ if (import.meta.main) {
     const result = await runCommand(process.execPath, {
       args: [
         '--run',
-        'telegram:publish',
+        'ops',
         '--',
+        'storage',
+        'telegram-publish',
         '--publication-dir',
         publicationDir,
         '--report',

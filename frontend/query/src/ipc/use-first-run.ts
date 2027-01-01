@@ -11,6 +11,17 @@ export function useFirstRunStatus() {
   })
 }
 
+/** Called only after notice acceptance, while the main window opens. */
+export function useFirstRunCore() {
+  const api = useQueryApi()
+  return useQuery({
+    ...api.queries.listCoreSlotsSummary(),
+    networkMode: 'always',
+    select: (rows) => rows.find((row) => row.selected),
+    retry: false,
+  })
+}
+
 export function useUsageNoticeRequired() {
   const api = useQueryApi()
   const { bridge } = useRuntime()

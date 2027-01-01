@@ -1,4 +1,5 @@
 import { isTauri } from '@tauri-apps/api/core'
+import { TauriEvent } from '@tauri-apps/api/event'
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 
 export type Surface = 'desktop' | 'mobile' | 'browser' | 'unknown'
@@ -326,6 +327,11 @@ export type NativeTheme = 'light' | 'dark' | null
 export interface WindowAdapter {
   label: () => string
   close: () => Promise<void>
+  /**
+   * Listens for a close the user asks of the native window. Listening does not
+   * decide the close: the shell holds the window back only while guarded.
+   */
+  onCloseRequested: (listener: () => void) => Promise<() => void>
   show: () => Promise<void>
   minimize: () => Promise<void>
   maximize: () => Promise<void>
@@ -349,6 +355,10 @@ export function createWindowAdapter(
   return {
     label: () => appWindow.label,
     close: () => appWindow.close(),
+    // Not Tauri's `onCloseRequested`, which destroys the window after the
+    // listener and so takes the decision from the shell.
+    onCloseRequested: (listener) =>
+      appWindow.listen(TauriEvent.WINDOW_CLOSE_REQUESTED, () => listener()),
     show: () => appWindow.show(),
     minimize: () => appWindow.minimize(),
     maximize: () => appWindow.maximize(),

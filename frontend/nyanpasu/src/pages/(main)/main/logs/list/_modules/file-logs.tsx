@@ -67,6 +67,7 @@ import {
   useSlowLoading,
 } from './log-viewer'
 import { LogsLayout, LogsPageTitle } from './logs-layout'
+import { ProcessBar, processFileLabel, StreamFilter } from './process-output'
 
 function errorMessage(error: LogError) {
   switch (error) {
@@ -87,22 +88,51 @@ const logRowKey = (row: LogRow) => row.id
 // A row formats its time once when it mounts, not on every list render.
 const FileLogRecord = memo(function FileLogRecord({
   row,
+  process,
   search,
   onInspect,
 }: {
   row: LogRow
+  process: boolean
   search: string
   onInspect: () => void
 }) {
   const time = row.timestamp
     ? new Date(Number(row.timestamp)).toLocaleString()
     : undefined
+  let stderr = false
+  let target = row.target
+  if (process) {
+    try {
+      const frame = JSON.parse(row.raw)
+      if (frame?.t === 'gap' && Number.isSafeInteger(frame.dropped))
+        return (
+          <div
+            data-slot="process-gap"
+            className="bg-surface-container dark:bg-surface-container-high text-on-surface-variant rounded-medium mx-3 my-2 px-3 py-2 text-center text-xs"
+          >
+            {m.logs_process_gap({ count: String(frame.dropped) })} · {time}
+          </div>
+        )
+      stderr = frame?.stream === 'stderr'
+      target = [
+        typeof frame?.kind === 'string' && frame.kind,
+        Number.isSafeInteger(frame?.epoch) && 'epoch ' + frame.epoch,
+        row.target,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    } catch {
+      // Keep the raw preview available for malformed or oversized lines.
+    }
+  }
   return (
     <LogRecord
       time={time ?? '—'}
       timeTitle={time}
       level={row.level}
-      target={row.target}
+      target={target}
+      stderr={stderr}
       message={row.message}
       raw={row.raw}
       search={search}
@@ -124,7 +154,8 @@ export default function FileLogs(props: FileLogsProps) {
 
 function FileLogsContent({ source, showLogbook }: FileLogsProps) {
   const { setOpen } = useDialog()
-  const { level, at } = LogsRoute.useSearch()
+  const process = source === 'core_process'
+  const { level, at, stream } = LogsRoute.useSearch()
   const filterForm = useRef<HTMLFormElement>(null)
   const [following, setFollowing] = useState(true)
   const [unseen, setUnseen] = useState(0)
@@ -154,12 +185,22 @@ function FileLogsContent({ source, showLogbook }: FileLogsProps) {
     [level, debounced, target, from, to],
   )
   useEffect(() => setFollowing(true), [file, filter])
-  const logs = useFileLogs(source, file, filter)
+  const logs = useFileLogs(source, file, filter, process ? stream : undefined)
+  const choices = process
+    ? (logs.processInfo?.files.slice(1).map((entry) => ({
+        value: entry.id,
+        label: processFileLabel(entry),
+      })) ?? [])
+    : logs.files.map((entry) => ({ value: entry.id, label: entry.name }))
   const slowLoading = useSlowLoading(logs.loading)
   const filterCount = [target, from, to].filter(Boolean).length
   const selectFile = (value: string | null) => {
     setFollowing(true)
     setFile(value)
+    if (process && at) {
+      setFrom('')
+      setTo('')
+    }
   }
   const applyFilter = (next: LogFileFilter) => {
     setTarget(next.target)
@@ -170,14 +211,18 @@ function FileLogsContent({ source, showLogbook }: FileLogsProps) {
   // A narrow window has the file and these filters in the drawer.
   const isCompact = useIsMobile()
   const filterSlot = useFilterSlot()
+  const latest = logs.processInfo?.files[0]
+  const current = latest
+    ? [m.logs_current_file(), processFileLabel(latest)].join(' · ')
+    : m.logs_current_file()
   const fileName = file
     ? (logs.files.find((entry) => entry.id === file)?.name ?? file)
-    : m.logs_current_file()
+    : current
   return (
     <LogsLayout
-      source={source}
+      source={source === 'core_process' ? 'core' : source}
       showLogbook={showLogbook}
-      filtered={Boolean(level) || filterCount > 0}
+      filtered={Boolean(level) || filterCount > 0 || Boolean(process && stream)}
       detail={fileName}
       search={
         <LogSearch
@@ -193,11 +238,13 @@ function FileLogsContent({ source, showLogbook }: FileLogsProps) {
         <>
           {!isCompact && (
             <>
-              <LogFileMenu
-                file={file}
-                files={logs.files}
-                onValueChange={selectFile}
-              />
+              {!process && (
+                <LogFileMenu
+                  file={file}
+                  files={logs.files}
+                  onValueChange={selectFile}
+                />
+              )}
               <>
                 <DialogTrigger
                   asChild
@@ -275,6 +322,7 @@ function FileLogsContent({ source, showLogbook }: FileLogsProps) {
       {filterSlot &&
         createPortal(
           <>
+            {process && <StreamFilter compact />}
             <LogFilterSection
               applied={{ target, from, to }}
               onApply={applyFilter}
@@ -285,13 +333,7 @@ function FileLogsContent({ source, showLogbook }: FileLogsProps) {
               heading={m.logs_file_label()}
               // The current file is named by the empty string.
               value={file ?? ''}
-              choices={[
-                { value: '', label: m.logs_current_file() },
-                ...logs.files.map((entry) => ({
-                  value: entry.id,
-                  label: entry.name,
-                })),
-              ]}
+              choices={[{ value: '', label: current }, ...choices]}
               onValueChange={(next) => selectFile(next || null)}
             />
           </>,
@@ -299,6 +341,14 @@ function FileLogsContent({ source, showLogbook }: FileLogsProps) {
         )}
 
       <div className={logPanelVariants()} data-slot="file-logs">
+        {process && (
+          <ProcessBar
+            info={logs.processInfo}
+            file={file}
+            selectFile={selectFile}
+            refresh={logs.retry}
+          />
+        )}
         {(slowLoading ||
           logs.loadingOlder ||
           logs.error ||
@@ -319,7 +369,11 @@ function FileLogsContent({ source, showLogbook }: FileLogsProps) {
             )}
             {logs.error && (
               <>
-                <span className="text-error">{errorMessage(logs.error)}</span>
+                <span className="text-error">
+                  {process && logs.error === 'unsupported'
+                    ? m.logs_process_unsupported()
+                    : errorMessage(logs.error)}
+                </span>
                 <Button onClick={() => logs.retry()}>{m.logs_retry()}</Button>
               </>
             )}
@@ -335,9 +389,10 @@ function FileLogsContent({ source, showLogbook }: FileLogsProps) {
               )}
           </div>
         )}
-        <ScrollArea className="min-h-0 flex-1">
+        <ScrollArea fade="top" className="min-h-0 flex-1">
           <LogsPageTitle />
           <FileRows
+            process={process}
             key={`${file}:${JSON.stringify(filter)}`}
             logs={logs}
             search={debounced}
@@ -361,12 +416,14 @@ function FileLogsContent({ source, showLogbook }: FileLogsProps) {
 }
 
 function FileRows({
+  process,
   logs,
   search,
   following,
   setFollowing,
   setUnseen,
 }: {
+  process: boolean
   logs: ReturnType<typeof useFileLogs>
   search: string
   following: boolean
@@ -380,6 +437,7 @@ function FileRows({
   // the rows keeps that render from blocking scrolling and input. Everything
   // indexing the virtual list reads this one array so the indexes agree.
   const rows = useDeferredValue(logs.rows)
+  const emptyMessage = process ? m.logs_process_empty() : m.logs_empty_message()
   const bottomInset = useDataPageBottomInset()
   const reducedMotion = useReducedMotion()
   const followScrollBehavior = useRef<ScrollBehavior>('auto')
@@ -495,9 +553,7 @@ function FileRows({
         <EmptyState
           className="py-16"
           data-slot="logs-no-logs"
-          message={
-            logs.more ? m.logs_search_incomplete() : m.logs_empty_message()
-          }
+          message={logs.more ? m.logs_search_incomplete() : emptyMessage}
         />
       )}
       <div ref={list} className="relative" style={{ height: totalSize }}>
@@ -516,6 +572,7 @@ function FileRows({
                 }}
               >
                 <FileLogRecord
+                  process={process}
                   row={row}
                   search={search}
                   onInspect={stopFollowing}

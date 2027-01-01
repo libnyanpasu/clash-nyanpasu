@@ -4,8 +4,9 @@ use nyanpasu_config::{application::ClashCore, clash::features::ConfigFeatures};
 use nyanpasu_core::client::{
     NyanpasuClient,
     agent_skills::{CoreAgentSkill, CoreAgentSkillSummary},
+    core_catalog::{CatalogSlot, CatalogSlotSummary, CoreSlot, CoreSlotSummary},
 };
-use nyanpasu_updater::{ManifestVersionLatest, UpdaterProgressSummary};
+use nyanpasu_updater::UpdaterProgressSummary;
 
 use crate::{error::Result, ports::CoreDirectoryResolver, registry::RpcState};
 
@@ -31,18 +32,15 @@ pub async fn clash_api_get_version(
     Ok(client.clash_version().await?)
 }
 
-#[nyanpasu_rpc::rpc(query, expose = [])]
+#[nyanpasu_rpc::rpc(expose = [])]
 #[specta::specta]
-pub async fn get_core_version(
-    client: RpcState<'_, NyanpasuClient>,
-    core_type: ClashCore,
-) -> Result<String> {
-    Ok(client.get_core_version(core_type).await?)
+pub async fn refresh_core_catalog(client: RpcState<'_, NyanpasuClient>) -> Result<()> {
+    client.refresh_core_catalog().await?;
+    Ok(())
 }
 
-/// Downloads and installs a core, and returns the updater task to follow. The latest versions
-/// have to be fetched first.
-#[nyanpasu_rpc::rpc(optional_capabilities(elevation, presentation), expose = [])]
+/// Download a verified core and return the task to follow.
+#[nyanpasu_rpc::rpc(optional_capabilities(presentation), expose = [])]
 #[specta::specta]
 pub async fn update_core(
     client: RpcState<'_, NyanpasuClient>,
@@ -51,12 +49,44 @@ pub async fn update_core(
     Ok(client.download_core_update(core_type).await?)
 }
 
+#[nyanpasu_rpc::rpc(query, expose = [http], sensitive)]
+#[specta::specta]
+pub async fn list_core_slots(client: RpcState<'_, NyanpasuClient>) -> Result<Vec<CoreSlot>> {
+    Ok(client.list_core_slots().await?)
+}
+
 #[nyanpasu_rpc::rpc(query, expose = [http])]
 #[specta::specta]
-pub async fn fetch_latest_core_versions(
+pub async fn list_core_slots_summary(
     client: RpcState<'_, NyanpasuClient>,
-) -> Result<ManifestVersionLatest> {
-    Ok(client.fetch_latest_core_versions().await?)
+) -> Result<Vec<CoreSlotSummary>> {
+    Ok(client
+        .list_core_slots()
+        .await?
+        .into_iter()
+        .map(|slot| slot.summary)
+        .collect())
+}
+
+#[nyanpasu_rpc::rpc(query, expose = [http], sensitive)]
+#[specta::specta]
+pub async fn inspect_core_catalog(
+    client: RpcState<'_, NyanpasuClient>,
+) -> Result<Vec<CatalogSlot>> {
+    Ok(client.inspect_core_catalog().await?)
+}
+
+#[nyanpasu_rpc::rpc(query, expose = [http])]
+#[specta::specta]
+pub async fn inspect_core_catalog_summary(
+    client: RpcState<'_, NyanpasuClient>,
+) -> Result<Vec<CatalogSlotSummary>> {
+    Ok(client
+        .inspect_core_catalog()
+        .await?
+        .into_iter()
+        .map(|slot| slot.summary)
+        .collect())
 }
 
 #[nyanpasu_rpc::rpc(query)]

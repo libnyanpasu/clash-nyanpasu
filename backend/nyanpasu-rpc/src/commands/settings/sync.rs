@@ -100,8 +100,11 @@ pub async fn test_sync_connection(
 /// Runs the first cycle and keeps syncing.
 #[nyanpasu_rpc::rpc(no_ubus = "the headless server has no sync adapter")]
 #[specta::specta]
-pub async fn enable_sync(client: RpcState<'_, NyanpasuClient>) -> Result<SyncRunView> {
-    Ok(client.enable_sync().await?.into())
+pub async fn enable_sync(
+    client: RpcState<'_, NyanpasuClient>,
+    strategy: nyanpasu_contracts::sync::JoinStrategy,
+) -> Result<SyncRunView> {
+    Ok(client.enable_sync(strategy).await?.into())
 }
 
 /// Stops syncing; local data and the remote vault stay.
@@ -114,8 +117,12 @@ pub async fn disable_sync(client: RpcState<'_, NyanpasuClient>) -> Result<()> {
 /// Runs one cycle now.
 #[nyanpasu_rpc::rpc(no_ubus = "the headless server has no sync adapter")]
 #[specta::specta]
-pub async fn sync_now(client: RpcState<'_, NyanpasuClient>) -> Result<SyncRunView> {
-    Ok(client.sync_now().await?.into())
+pub async fn sync_now(
+    client: RpcState<'_, NyanpasuClient>,
+    confirm_revision: Option<u64>,
+    strategy: Option<nyanpasu_contracts::sync::JoinStrategy>,
+) -> Result<SyncRunView> {
+    Ok(client.sync_now(confirm_revision, strategy).await?.into())
 }
 
 /// Records several conflict resolutions and runs one cycle; an unknown
@@ -135,7 +142,7 @@ pub async fn resolve_sync_conflicts(
 pub async fn restore_sync_snapshot(
     client: RpcState<'_, NyanpasuClient>,
     snapshot_id: String,
-) -> Result<()> {
+) -> Result<nyanpasu_core::sync::engine::RestoreReport> {
     Ok(client.restore_sync_snapshot(snapshot_id).await?)
 }
 

@@ -33,6 +33,7 @@ const mocked = vi.hoisted(() => ({
   getCoreLogStatus: vi.fn(),
   queryMeowLogbook: vi.fn(),
   getAppSettings: vi.fn(),
+  getCoreProcessLogInfo: vi.fn(),
   listLogFiles: vi.fn(),
   openLogSession: vi.fn(),
   closeLogSession: vi.fn(),
@@ -377,4 +378,68 @@ test('at 900px the dock keeps the sources and there is no drawer button', async 
   expect(button()).toBeNull()
 
   await view.unmount()
+})
+
+test('a disconnected core leads to process output with channel and history choices at 360px', async () => {
+  mocked.queryCoreLogs.mockResolvedValue({
+    rows: [],
+    cursor: null,
+    more: false,
+    status: { ...status, head: null, first: null },
+  })
+  mocked.getCoreProcessLogInfo.mockResolvedValue({
+    service: false,
+    supported: true,
+    directory: null,
+    files: ['core-000002.jsonl', 'core-000001.jsonl'].map((name) => ({
+      name,
+      id: name,
+      bytes: '420',
+      modified_ms: null,
+    })),
+  })
+  const { view, router, button } = await renderAt(
+    360,
+    '/main/logs/list?source=core',
+  )
+  await view.getByRole('button', { name: m.logs_process_view() }).click()
+  await expect
+    .poll(() => router.state.location.search)
+    .toMatchObject({ source: 'core', view: 'process' })
+  await expect
+    .poll(() => mocked.openLogSession.mock.lastCall?.[0])
+    .toBe('core_process')
+  await userEvent.click(button())
+  await view.getByRole('radio', { name: 'stderr' }).click()
+  await expect
+    .poll(() => router.state.location.search)
+    .toMatchObject({ stream: 'stderr' })
+  await view.getByRole('radio', { name: /core-000001/ }).click()
+  await expect
+    .poll(() => mocked.openLogSession.mock.lastCall?.[1])
+    .toMatchObject({ file: 'core-000001.jsonl' })
+})
+
+test('old services expose the upgrade instruction without opening a file', async () => {
+  mocked.getCoreProcessLogInfo.mockResolvedValue({
+    service: true,
+    supported: false,
+    directory: '/protected/logs',
+    files: [],
+  })
+  const { view } = await renderAt(
+    1280,
+    '/main/logs/list?source=core&view=process',
+  )
+  await expect
+    .element(view.getByText(m.logs_process_unsupported()))
+    .toBeVisible()
+  expect(mocked.openLogSession).not.toHaveBeenCalled()
+  await expect
+    .element(
+      view.getByRole('button', {
+        name: m.settings_storage_location_copy_path(),
+      }),
+    )
+    .toBeVisible()
 })

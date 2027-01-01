@@ -492,6 +492,67 @@ describe('SystemServiceCard', () => {
     expect(mocks.mutateAsync).toHaveBeenLastCalledWith('install')
   })
 
+  test('offers the command of the operation that failed', async ({
+    onTestFinished,
+  }) => {
+    mocks.mutateAsync.mockRejectedValueOnce(new Error('restart exited 1'))
+
+    const view = await renderCard({
+      view: { kind: 'ready', canUninstall: true },
+    })
+    onTestFinished(() => view.unmount())
+
+    await page
+      .elementLocator(
+        view.container.querySelector(
+          '[data-slot="system-service-actions-menu"]',
+        )!,
+      )
+      .click()
+    await page.getByRole('menuitem', { name: 'Restart service' }).click()
+
+    await page.getByRole('button', { name: 'Use manual commands' }).click()
+    await expect
+      .poll(() => page.getByRole('dialog').element().textContent)
+      .toContain('sudo ./nyanpasu-service restart')
+  })
+
+  test.for([
+    { clientOs: 'linux' as const, offered: false },
+    { clientOs: 'windows' as const, offered: true },
+  ])(
+    'offers the update command on $clientOs: $offered',
+    async ({ clientOs, offered }, { onTestFinished }) => {
+      mocks.mutateAsync.mockRejectedValueOnce(new Error('update exited 1'))
+
+      const view = await renderCard({
+        view: { kind: 'incompatible' },
+        platform: { surface: 'desktop', clientOs },
+      })
+      onTestFinished(() => view.unmount())
+
+      await page
+        .elementLocator(
+          view.container.querySelector(
+            '[data-slot="system-service-primary-action"]',
+          )!,
+        )
+        .click()
+      await expect
+        .poll(
+          () =>
+            view.container.querySelector('[data-slot="system-service-notice"]')
+              ?.textContent,
+        )
+        .toContain('update exited 1')
+
+      expect(
+        page.getByRole('button', { name: 'Use manual commands' }).query() !==
+          null,
+      ).toBe(offered)
+    },
+  )
+
   test('hides primary action and write menu items on browser surface', async ({
     onTestFinished,
   }) => {

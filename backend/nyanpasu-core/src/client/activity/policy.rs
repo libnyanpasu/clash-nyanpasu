@@ -17,6 +17,7 @@ const LONG_TASK_MS: i64 = 10_000;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, strum::IntoStaticStr, strum::VariantArray)]
 #[strum(serialize_all = "snake_case")]
 pub enum NotificationClass {
+    CoreBlocked,
     CoreStopped,
     Unresponsive,
     ServiceLost,
@@ -110,7 +111,9 @@ fn incident(notice: &Notice) -> Option<Candidate> {
         Text::EffectBlocked { .. } | Text::GuardWriteFailed => NotificationClass::ProxyFailed,
         Text::SyncConflicts { .. } => NotificationClass::SyncConflict,
         Text::SyncFailed => NotificationClass::SyncFailed,
-        Text::InstallFailed | Text::UpdateFailed => NotificationClass::UpdateFailed,
+        Text::InstallFailed | Text::UpdateFailed | Text::UpdateBlocked { .. } => {
+            NotificationClass::UpdateFailed
+        }
         _ => return None,
     };
     Some(Candidate {

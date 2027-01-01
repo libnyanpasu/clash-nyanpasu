@@ -44,7 +44,7 @@ const summary = ({ core }: ClashState): CoreStateSummary_Serialize =>
 
 const changedAt = ({ core }: ClashState) => core.since
 
-const executionHost = (world: DemoWorld): ExecutionHost =>
+export const executionHost = (world: DemoWorld): ExecutionHost =>
   world.app.config.enable_service_mode && world.app.service.status === 'running'
     ? 'service'
     : 'local'

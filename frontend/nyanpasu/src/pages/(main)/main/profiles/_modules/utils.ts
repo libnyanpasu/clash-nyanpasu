@@ -1,4 +1,8 @@
-import { isConfigItem, isTransformItem } from '@nyanpasu/query'
+import {
+  getProfileSource,
+  isConfigItem,
+  isTransformItem,
+} from '@nyanpasu/query'
 import {
   type ProfileItem_Serialize,
   type ProfileListingItem_Serialize,
@@ -112,6 +116,17 @@ export const profileTypeOf = (profile: ProfileSummaryLike): ProfileType => {
  * viewing or opening them would hit `ProfileHasNoFile`; file configs and
  * transforms both own one.
  */
-export const hasMaterializedFile = (profile: ProfileSummaryLike) =>
-  isTransformItem(profile) ||
-  (profile.type === 'config' && profile.config.type === 'file')
+export const externalBindingOf = (profile: ProfileItem_Serialize) => {
+  const source = getProfileSource(profile)
+  return source?.type === 'local' && source.binding.type === 'external'
+    ? source.binding
+    : undefined
+}
+
+export const hasMaterializedFile = (profile: ProfileSummaryLike) => {
+  const source = getProfileSource(profile)
+  if (!source) return false
+  if (source.type === 'remote' || source.binding.type === 'managed') return true
+  const { binding } = source
+  return 'inactive' in binding ? !binding.inactive : !!binding.target
+}

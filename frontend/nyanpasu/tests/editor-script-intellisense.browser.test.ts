@@ -4,7 +4,7 @@ import 'monaco-editor/languages/features/typescript/register'
 import tsWorker from 'monaco-editor/language/typescript/ts.worker?worker'
 import { afterEach, beforeAll, expect, test } from 'vitest'
 import { configureScriptIntellisense } from '../src/pages/(editor)/editor/_modules/script-intellisense'
-import { hasErrors } from '../src/pages/(editor)/editor/_modules/status'
+import { findError } from '../src/pages/(editor)/editor/_modules/status'
 
 const models: monaco.editor.ITextModel[] = []
 
@@ -95,12 +95,12 @@ test('a legacy script with browser globals and no types still saves', async () =
   // The broken script's syntax error shows the diagnostics have run.
   await expect
     .poll(() =>
-      hasErrors(monaco.editor.getModelMarkers({ resource: broken.uri })),
+      findError(monaco.editor.getModelMarkers({ resource: broken.uri })),
     )
-    .toBe(true)
+    .toBeDefined()
   expect(
-    hasErrors(monaco.editor.getModelMarkers({ resource: legacy.uri })),
-  ).toBe(false)
+    findError(monaco.editor.getModelMarkers({ resource: legacy.uri })),
+  ).toBeUndefined()
 })
 
 test('the script template types its profile parameter', async () => {

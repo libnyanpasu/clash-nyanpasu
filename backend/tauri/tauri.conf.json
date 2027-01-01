@@ -15,21 +15,6 @@
         "language": ["en-US", "ja-JP", "ko-KR", "ru-RU", "zh-CN", "zh-TW"],
         "template": "./templates/installer.wxs",
         "fragmentPaths": ["./templates/cleanup.wxs"]
-      },
-      "nsis": {
-        "displayLanguageSelector": true,
-        "installerIcon": "icons/icon.ico",
-        "sidebarImage": "templates/nsis-sidebar.bmp",
-        "languages": [
-          "English",
-          "Japanese",
-          "Korean",
-          "Russian",
-          "SimpChinese",
-          "TradChinese"
-        ],
-        "template": "./templates/installer.nsi",
-        "installMode": "both"
       }
     },
     "icon": [

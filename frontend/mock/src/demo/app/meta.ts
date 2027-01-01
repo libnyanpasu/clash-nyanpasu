@@ -68,6 +68,12 @@ const DEMO_EXTRA_COMMANDS: readonly Omit<DescribedCommand, 'allowed'>[] = [
     sensitive: false,
   },
   {
+    name: 'refresh_core_catalog',
+    effect: 'mutation',
+    permission: { resource: 'system', access: 'write' },
+    sensitive: false,
+  },
+  {
     name: 'update_core',
     effect: 'mutation',
     permission: { resource: 'system', access: 'write' },

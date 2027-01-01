@@ -454,8 +454,10 @@ fn external_profiles_in_graph_finds_composition_and_transform_dependencies() {
             config: ConfigDefinition::File(FileConfig {
                 source: ProfileSource::Local {
                     binding: LocalBinding::External {
-                        target: ExternalProfilePath::new("/etc/passwd").unwrap(),
-                        mode: ExternalMode::Mirror,
+                        bound: crate::profile::ExternalBinding::new(
+                            ExternalProfilePath::new("/etc/passwd").unwrap(),
+                            ExternalMode::Mirror,
+                        ),
                         materialized: MaterializedFile {
                             file: ManagedProfilePath::new("ext-base.yaml").unwrap(),
                             updated_at: None,
@@ -477,8 +479,10 @@ fn external_profiles_in_graph_finds_composition_and_transform_dependencies() {
             transform: TransformDefinition::Overlay(OverlayTransform {
                 source: ProfileSource::Local {
                     binding: LocalBinding::External {
-                        target: ExternalProfilePath::new("/etc/shadow").unwrap(),
-                        mode: ExternalMode::Symlink,
+                        bound: crate::profile::ExternalBinding::new(
+                            ExternalProfilePath::new("/etc/shadow").unwrap(),
+                            ExternalMode::Symlink,
+                        ),
                         materialized: MaterializedFile {
                             file: ManagedProfilePath::new("ext-tx.yaml").unwrap(),
                             updated_at: None,

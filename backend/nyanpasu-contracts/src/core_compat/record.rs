@@ -28,6 +28,9 @@ pub struct InstalledCoreRecord {
 }
 
 impl InstalledCoreRecord {
+    /// Maximum size accepted by the installer and offline diagnostics.
+    pub const MAX_BYTES: u64 = 64 * 1024;
+
     /// Compare an independently computed destination digest with this slot's record.
     ///
     /// # Errors

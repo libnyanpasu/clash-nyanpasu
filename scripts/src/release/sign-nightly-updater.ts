@@ -10,30 +10,42 @@ async function main() {
     await readFile(path.join(workspaceRoot, 'package.json'), 'utf8'),
   )
   const archives = await globby(
-    [
-      'backend/target/**/bundle/**/*.nsis.zip',
-      'backend/target/**/bundle/**/*.AppImage.tar.gz',
-    ],
+    'backend/target/**/bundle/**/*.AppImage.tar.gz',
     { cwd: workspaceRoot, absolute: true },
   )
   if (archives.length === 0) {
     throw new Error('No nightly updater archives found')
   }
 
-  // Installer versions differ from the release version for Windows and RPM/DEB.
+  // Linux package versions differ from the release version.
   // Bind updater signatures to the version compiled as NYANPASU_VERSION instead.
+  for (const archive of archives) {
+    await signFile(archive, version)
+  }
+}
+
+export interface SigningContext {
+  cwd?: string
+  env?: Record<string, string | undefined>
+}
+
+export async function signFile(
+  archive: string,
+  version: string,
+  context: SigningContext = {},
+) {
   const tauriCli = createRequire(import.meta.url).resolve(
     '@tauri-apps/cli/tauri.js',
   )
-  for (const archive of archives) {
-    const result = await runCommand('node', {
-      args: [tauriCli, 'signer', 'sign', '--app-version', version, archive],
-      cwd: workspaceRoot,
-      stdout: 'null',
-      stderr: 'inherit',
-    })
-    if (!result.success) throw new Error(`Failed to sign ${archive}`)
-  }
+  const result = await runCommand(process.execPath, {
+    args: [tauriCli, 'signer', 'sign', '--app-version', version, archive],
+    cwd: context.cwd,
+    env: context.env,
+    clearEnv: context.env !== undefined,
+    stdout: 'null',
+    stderr: 'inherit',
+  })
+  if (!result.success) throw new Error(`Failed to sign ${archive}`)
 }
 
 if (import.meta.main) {

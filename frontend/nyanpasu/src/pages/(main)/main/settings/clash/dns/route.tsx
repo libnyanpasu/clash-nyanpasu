@@ -5,6 +5,7 @@ import { useSavedDns } from '@/hooks/use-dns-settings'
 import { m } from '@/paraglide/messages'
 import { createFileRoute } from '@tanstack/react-router'
 import { DnsDraftProvider } from './_modules/dns-draft'
+import DnsLeaveGuard from './_modules/dns-leave-guard'
 
 export const Route = createFileRoute('/(main)/main/settings/clash/dns')({
   component: RouteComponent,
@@ -22,6 +23,8 @@ function DnsDraftLayout() {
   return (
     <DnsDraftProvider saved={saved} features={features}>
       <AnimatedOutletPreset className="flex flex-1 flex-col" />
+
+      <DnsLeaveGuard />
     </DnsDraftProvider>
   )
 }

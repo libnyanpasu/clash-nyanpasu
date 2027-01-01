@@ -1,4 +1,5 @@
 import ArrowForwardRounded from '~icons/material-symbols/arrow-forward-rounded'
+import BuildRounded from '~icons/material-symbols/build-rounded'
 import CheckCircleRounded from '~icons/material-symbols/check-circle-rounded'
 import CloseRounded from '~icons/material-symbols/close-rounded'
 import DeployedCodeUpdateOutlineRounded from '~icons/material-symbols/deployed-code-update-outline-rounded'
@@ -8,6 +9,7 @@ import MoreHorizRounded from '~icons/material-symbols/more-horiz-rounded'
 import OpenInNewRounded from '~icons/material-symbols/open-in-new-rounded'
 import SyncRounded from '~icons/material-symbols/sync-rounded'
 import UpdateRounded from '~icons/material-symbols/update-rounded'
+import WarningRounded from '~icons/material-symbols/warning-rounded'
 import { cva } from 'class-variance-authority'
 import {
   AnimatePresence,
@@ -16,6 +18,7 @@ import {
   type Transition,
 } from 'motion/react'
 import type { ComponentProps, ComponentType } from 'react'
+import { Alert, AlertContent, AlertDescription } from '@nyanpasu/ui/alert'
 import { Badge } from '@nyanpasu/ui/badge'
 import { Button } from '@nyanpasu/ui/button'
 import {
@@ -29,11 +32,17 @@ import { CircularProgress, LinearProgress } from '@nyanpasu/ui/progress'
 import { useNyanpasuUpdate } from '@/components/providers/nyanpasu-update-provider'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
+import { coreBlockMessage } from '@/utils/core-compatibility'
 import { formatBytes } from '@/utils/format-bytes'
 import { message } from '@/utils/notification'
 import { useLockFn } from '@nyanpasu/hooks'
-import type { AppUpdatePhase, UpdateSource } from '@nyanpasu/rpc/types'
+import type {
+  AppUpdatePhase,
+  BlockReason,
+  UpdateSource,
+} from '@nyanpasu/rpc/types'
 import { cn } from '@nyanpasu/utils'
+import { Link } from '@tanstack/react-router'
 import { openExternal } from '../../../_modules/open-external'
 
 const GITHUB_RELEASES_URL =
@@ -149,6 +158,138 @@ function UpdateLabel({
   )
 }
 
+function UpdateHeroNotice({
+  blocked,
+  error,
+  phase,
+}: {
+  blocked: BlockReason | null | undefined
+  error: string | null
+  phase: AppUpdatePhase
+}) {
+  if (blocked) {
+    const isFailed = phase === 'failed'
+
+    return (
+      <Alert
+        variant="tonal"
+        tone={isFailed ? 'error' : 'warning'}
+        icon={isFailed ? <ErrorRounded /> : <WarningRounded />}
+        role="alert"
+        data-slot="about-update-error"
+      >
+        <AlertContent>
+          <AlertDescription className="wrap-anywhere">
+            {coreBlockMessage(blocked)}
+          </AlertDescription>
+        </AlertContent>
+      </Alert>
+    )
+  }
+
+  if (!error) {
+    return null
+  }
+
+  return (
+    <Alert
+      variant="tonal"
+      tone="error"
+      icon={<ErrorRounded />}
+      role="alert"
+      data-slot="about-update-error"
+    >
+      <AlertContent>
+        <AlertDescription className="wrap-anywhere">{error}</AlertDescription>
+      </AlertContent>
+    </Alert>
+  )
+}
+
+function UpdateHeroPrimaryActions({
+  canRepairCore,
+  isDownloading,
+  isErrorTone,
+  isActionBusy,
+  actionLabel,
+  actionIcon: ActionIcon,
+  onAction,
+  onCheckAgain,
+}: {
+  canRepairCore: boolean
+  isDownloading: boolean
+  isErrorTone: boolean
+  isActionBusy: boolean
+  actionLabel: string
+  actionIcon: ComponentType<{ className?: string }>
+  onAction: () => void
+  onCheckAgain: () => void
+}) {
+  if (canRepairCore) {
+    return (
+      <>
+        <Button size="md" variant="flat" asChild>
+          <Link to="/main/settings/clash/core-manager" hash="core-repair">
+            <BuildRounded className="size-5" aria-hidden />
+            {m.settings_clash_core_manager_repair()}
+          </Link>
+        </Button>
+
+        <Button
+          size="md"
+          variant="tonal"
+          className="min-w-0"
+          disabled={isActionBusy}
+          onClick={onCheckAgain}
+        >
+          <span className="grid size-5 place-content-center" aria-hidden>
+            {isActionBusy ? (
+              <CircularProgress className="size-5" indeterminate />
+            ) : (
+              <SyncRounded className="size-5" />
+            )}
+          </span>
+
+          <UpdateLabel
+            className="min-w-0 font-semibold whitespace-nowrap"
+            aria-live="polite"
+            aria-atomic="true"
+            value={m.settings_about_update_check_again()}
+          />
+        </Button>
+      </>
+    )
+  }
+
+  return (
+    <Button
+      size="md"
+      variant={isDownloading ? 'stroked' : 'flat'}
+      className={cn(
+        'min-w-0',
+        isErrorTone && !isDownloading && 'bg-error text-on-error',
+      )}
+      disabled={isActionBusy}
+      onClick={onAction}
+    >
+      <span className="grid size-5 place-content-center" aria-hidden>
+        {isActionBusy ? (
+          <CircularProgress className="size-5" indeterminate />
+        ) : (
+          <ActionIcon className="size-5" />
+        )}
+      </span>
+
+      <UpdateLabel
+        className="min-w-0 font-semibold whitespace-nowrap"
+        aria-live="polite"
+        aria-atomic="true"
+        value={actionLabel}
+      />
+    </Button>
+  )
+}
+
 export default function UpdateStatusHero() {
   const reducedMotion = useReducedMotion()
   const {
@@ -218,9 +359,14 @@ export default function UpdateStatusHero() {
   // headline shows the installed version instead.
   const headline =
     canUpdate && phase !== 'idle' ? phaseLabel[phase] : versionLabel
+  const blocked = snapshot?.core_compatibility
+  const canRepairCore = Boolean(
+    blocked && blocked !== 'invalid_policy' && blocked !== 'busy',
+  )
   const tone = (() => {
     if (!canUpdate) return 'neutral'
     if (phase === 'failed') return 'error'
+    if (blocked) return 'neutral'
     if (phase === 'available' || phase === 'ready') return 'primary'
     return 'neutral'
   })()
@@ -253,6 +399,13 @@ export default function UpdateStatusHero() {
     if (!snapshot && isLoading) {
       return {
         label: m.settings_about_update_loading(),
+        icon: SyncRounded,
+        handleClick: checkUpdate,
+      }
+    }
+    if (blocked) {
+      return {
+        label: m.settings_about_update_check_again(),
         icon: SyncRounded,
         handleClick: checkUpdate,
       }
@@ -440,46 +593,22 @@ export default function UpdateStatusHero() {
         )}
       </AnimatePresence>
 
-      {snapshotError && (
-        <p
-          className="bg-on-surface/8 rounded-large px-4 py-3 text-sm break-words"
-          role="alert"
-          data-slot="about-update-error"
-        >
-          {snapshotError}
-        </p>
-      )}
+      <UpdateHeroNotice blocked={blocked} error={snapshotError} phase={phase} />
 
       <div
         className="flex flex-wrap items-center gap-x-3 gap-y-2"
         data-slot="about-update-actions"
       >
-        <Button
-          size="md"
-          variant={isDownloading ? 'stroked' : 'flat'}
-          className={cn(
-            'min-w-0',
-            tone === 'error' && !isDownloading && 'bg-error text-on-error',
-          )}
-          disabled={isActionBusy}
-          onClick={action.handleClick}
-        >
-          <span className="grid size-5 place-content-center" aria-hidden>
-            {isActionBusy ? (
-              <CircularProgress className="size-5" indeterminate />
-            ) : (
-              <ActionIcon className="size-5" />
-            )}
-          </span>
-
-          <UpdateLabel
-            className="min-w-0 font-semibold whitespace-nowrap"
-            aria-live="polite"
-            aria-atomic="true"
-            value={action.label}
-          />
-        </Button>
-
+        <UpdateHeroPrimaryActions
+          canRepairCore={canRepairCore}
+          isDownloading={isDownloading}
+          isErrorTone={tone === 'error'}
+          isActionBusy={isActionBusy}
+          actionLabel={action.label}
+          actionIcon={ActionIcon}
+          onAction={action.handleClick}
+          onCheckAgain={checkUpdate}
+        />
         <span className="flex-1" />
 
         {canUpdate && lastCheckedLabel && (

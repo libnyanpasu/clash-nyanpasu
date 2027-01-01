@@ -18,6 +18,16 @@ pub enum CycleError {
     VaultTooNew { found: u32, supported: u32 },
     #[snafu(display("the vault belongs to a different baseline"))]
     VaultMismatch { found: String, expected: String },
+    #[snafu(display("the previously joined vault was cleared"))]
+    VaultCleared { head: Option<String>, shared: bool },
+    #[snafu(display("the approved sync plan has changed"))]
+    PlanChanged,
+    #[snafu(display("the local deletion plan requires confirmation"))]
+    MassDeletion {
+        items: Vec<String>,
+        total_files: u32,
+        plan_id: String,
+    },
     #[snafu(display("failed to read or write a commit"))]
     Commit { source: commit::CommitError },
     #[snafu(display("the cycle was cancelled"))]

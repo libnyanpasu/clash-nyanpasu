@@ -1,13 +1,12 @@
 import { openAsBlob } from 'node:fs'
 import { appendFile, readFile } from 'node:fs/promises'
-import { join, relative, sep } from 'node:path'
+import { basename, join, relative, sep } from 'node:path'
 import { Octokit } from 'octokit'
 import { z } from 'zod'
 import {
   CENTRAL_PUBLICATION_TARGETS,
   classifyPublicationArtifactDirectory,
   filesUnder,
-  publicationName,
 } from '../artifacts/central-publication.ts'
 import { hashFile } from '../artifacts/sourceforge.ts'
 import { defineCommand } from '../shared/cli.ts'
@@ -22,7 +21,7 @@ import {
 } from '../updater/nightly-assets.ts'
 import {
   collectUpdaterPlatforms,
-  UPDATER_TARGETS,
+  requireCompletePlatforms,
 } from '../updater/updater-platforms.ts'
 import {
   assetSchema,
@@ -59,8 +58,7 @@ export async function releaseFiles(root: string, buildId?: string) {
   const files = []
   for (const path of await filesUnder(root)) {
     const file = relative(root, path)
-    const original = publicationName(file)
-    const name = nightlyAssetName(original, buildId)
+    const name = nightlyAssetName(basename(file), buildId)
     if (names.has(name)) throw new Error(`Duplicate release asset ${name}`)
     names.add(name)
     const { fileSize, sha256 } = await hashFile(path)
@@ -170,10 +168,7 @@ export async function verifyNightly(
     `${version}-alpha+${commit.slice(0, 7)}`,
     'nightly',
   )
-  for (const target of UPDATER_TARGETS) {
-    if (!platforms[target])
-      throw new Error(`Missing updater platform ${target}`)
-  }
+  requireCompletePlatforms(platforms)
 }
 
 // Match only known build outputs. A generic extension or product prefix is

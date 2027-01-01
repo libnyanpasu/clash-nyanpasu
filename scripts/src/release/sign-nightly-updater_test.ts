@@ -12,7 +12,7 @@ import {
   type ReleaseAsset,
 } from '../updater/updater-platforms.ts'
 import { writeTestFeed } from './bundle-windows.ts'
-import { signCoreCompat } from './sign-core-compat.ts'
+import { policyChannels, signCoreCompat } from './sign-core-compat.ts'
 import { signFile } from './sign-nightly-updater.ts'
 
 const tauriCli = createRequire(import.meta.url).resolve(
@@ -50,10 +50,10 @@ test('nightly updater signatures bind all installer variants to the release vers
     const bundleDir = path.join(directory, 'backend/target/release/bundle')
     await mkdir(bundleDir, { recursive: true })
     const archives = [
-      'Clash.Nyanpasu_2.0.0_x64-setup.nsis.zip',
-      'Clash.Nyanpasu_2.0.0_fixed-webview-x64-setup.nsis.zip',
-      'Clash.Nyanpasu_2.0.0_arm64-setup.nsis.zip',
-      'Clash.Nyanpasu_2.0.0_fixed-webview-arm64-setup.nsis.zip',
+      'Clash.Nyanpasu_2.0.0_x64-updater.zip',
+      'Clash.Nyanpasu_2.0.0_fixed-webview-x64-updater.zip',
+      'Clash.Nyanpasu_2.0.0_arm64-updater.zip',
+      'Clash.Nyanpasu_2.0.0_fixed-webview-arm64-updater.zip',
       'Clash.Nyanpasu_2.0.0+alpha.83fbe50_amd64.AppImage.tar.gz',
     ]
     const assets: ReleaseAsset[] = []
@@ -89,6 +89,8 @@ test('nightly updater signatures bind all installer variants to the release vers
         ),
       { message: /Signed version mismatch/ },
     )
+    const windowsArchive = path.join(bundleDir, archives[0])
+    const original = await readFile(`${windowsArchive}.sig`, 'utf8')
     const result = await runCommand(process.execPath, {
       args: [
         fileURLToPath(new URL('sign-nightly-updater.ts', import.meta.url)),
@@ -118,7 +120,23 @@ test('nightly updater signatures bind all installer variants to the release vers
       true,
       policyResult.stderr.toString('utf8'),
     )
+    // The Tauri scanners must leave stray Windows archives untouched.
+    assert.equal(await readFile(`${windowsArchive}.sig`, 'utf8'), original)
+    await assert.rejects(readFile(`${windowsArchive}.core-compat.json`), {
+      code: 'ENOENT',
+    })
+    const context = { cwd: directory, env }
     for (const name of archives) {
+      if (name.endsWith('-updater.zip')) {
+        const archive = path.join(bundleDir, name)
+        await signFile(archive, version, context)
+        await signCoreCompat(
+          [archive],
+          version,
+          policyChannels(version, true),
+          context,
+        )
+      }
       const file = `${name}.core-compat.json`
       assets.push({
         name: file,
@@ -132,12 +150,27 @@ test('nightly updater signatures bind all installer variants to the release vers
       'nightly',
     )
     assert.deepStrictEqual(Object.keys(platforms).length, 7)
+    const stable = windowsArchive
+    for (const app of ['2.0.0', '2.0.1-rc.1']) {
+      await signFile(stable, app, context)
+      await signCoreCompat([stable], app, policyChannels(app, false), context)
+      const files = assets.filter((asset) => asset.name.startsWith(archives[0]))
+      const collect = (channel: 'stable' | 'beta') =>
+        collectUpdaterPlatforms(
+          files,
+          (file) => readFile(file, 'utf8'),
+          app,
+          channel,
+        )
+      assert.equal((await collect('beta'))['windows-x86_64'].url, stable)
+      if (app === '2.0.0') assert.ok((await collect('stable')).win64)
+      else await assert.rejects(collect('stable'))
+    }
+    assert.deepEqual(policyChannels(version, true), ['nightly'])
     const testDir = path.join(directory, 'isolated')
     await mkdir(testDir)
-    const candidate =
-      'Clash Nyanpasu_2.0.0-alpha+83fbe50_candidate-standard-x64-setup.nsis.zip'
+    const candidate = 'Clash.Nyanpasu_2.0.0-alpha+83fbe50_x64-updater.zip'
     await writeFile(path.join(testDir, candidate), 'test feed archive')
-    const context = { cwd: directory, env }
     const relative = path.join('isolated', candidate)
     await signFile(relative, version, context)
     await signCoreCompat([relative], version, ['nightly'], context)

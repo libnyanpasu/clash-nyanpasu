@@ -54,7 +54,7 @@ jobs:
   windows_build:
     name: Windows Build
     needs: [storage_preflight]
-    uses: ./.github/workflows/deps-build-windows-nsis.yaml
+    uses: ./.github/workflows/deps-build-windows.yaml
     with:
       portable: true
       nightly: false
@@ -69,7 +69,7 @@ jobs:
   windows_aarch64_build:
     name: Windows aarch64 Build
     needs: [storage_preflight]
-    uses: ./.github/workflows/deps-build-windows-nsis.yaml
+    uses: ./.github/workflows/deps-build-windows.yaml
     with:
       portable: true
       nightly: false
@@ -259,7 +259,7 @@ jobs:
       - name: Install script dependencies
         run: pnpm install --frozen-lockfile --filter @nyanpasu/scripts
 
-      - name: Submit WinGet PR for stable release
+      - name: Submit dual-scope WinGet EXE manifests for stable release
         run: pnpm run ops release winget-publish --tag "$RELEASE_TAG" --channel stable --submit --skip-if-unconfigured
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

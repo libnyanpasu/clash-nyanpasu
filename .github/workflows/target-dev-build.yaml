@@ -64,11 +64,10 @@ jobs:
     name: Windows x86_64 Build
     needs: [check_changes]
     if: ${{ needs.check_changes.outputs.should_build == 'true' }}
-    uses: ./.github/workflows/deps-build-windows-nsis.yaml
+    uses: ./.github/workflows/deps-build-windows.yaml
     with:
       portable: true
       nightly: true
-      use-nyanpasu-installer: true
       bundle-type: 'both'
       arch: 'x86_64'
       tag: 'pre-release'
@@ -81,11 +80,10 @@ jobs:
     name: Windows aarch64 Build
     needs: [check_changes]
     if: ${{ needs.check_changes.outputs.should_build == 'true' }}
-    uses: ./.github/workflows/deps-build-windows-nsis.yaml
+    uses: ./.github/workflows/deps-build-windows.yaml
     with:
       portable: true
       nightly: true
-      use-nyanpasu-installer: true
       bundle-type: 'both'
       arch: 'aarch64'
       tag: 'pre-release'

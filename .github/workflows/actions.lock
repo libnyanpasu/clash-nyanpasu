@@ -44,7 +44,7 @@ workflows:
         - 'actions/upload-artifact@v7.0.2'
         - 'pnpm/action-setup@v6.1.1'
         - 'swatinem/rust-cache@v2.9.3'
-    '.github/workflows/deps-build-windows-nsis.yaml':
+    '.github/workflows/deps-build-windows.yaml':
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-node@v7.2.0'
         - 'actions/upload-artifact@v7.0.2'

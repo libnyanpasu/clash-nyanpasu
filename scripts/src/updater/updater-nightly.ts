@@ -14,7 +14,7 @@ import {
 } from './sourceforge-mirrors.ts'
 import {
   collectUpdaterPlatforms,
-  UPDATER_TARGETS,
+  requireCompletePlatforms,
 } from './updater-platforms.ts'
 
 const GITHUB_PROXY = 'https://nyanpasu-script.majokeiko.com/'
@@ -142,11 +142,7 @@ async function resolveUpdater() {
   }
 
   consola.info(updateData)
-  for (const target of UPDATER_TARGETS) {
-    if (!updateData.platforms[target]) {
-      throw new Error(`failed to parse release for "${target}"`)
-    }
-  }
+  requireCompletePlatforms(updateData.platforms)
 
   const updateDataNew = {
     ...updateData,

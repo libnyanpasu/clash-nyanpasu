@@ -18,7 +18,7 @@ import {
 import { resolveUpdateLog } from './updatelog.ts'
 import {
   collectUpdaterPlatforms,
-  UPDATER_TARGETS,
+  requireCompletePlatforms,
 } from './updater-platforms.ts'
 
 const GITHUB_PROXY = 'https://nyanpasu-script.majokeiko.com/'
@@ -179,12 +179,12 @@ async function resolveUpdater(channel: ReleaseChannel) {
   if (!latestRelease) throw new Error(`No release found for ${channel}`)
   const tag = latestRelease.tag_name
   const assets = await listReleaseAssets(github, options, latestRelease.id)
-  // The first beta carrying signed policies can precede the first stable
-  // release carrying them. Preserve that older feed without fabricating data.
+  // A new beta may precede the first stable release with these Windows
+  // packages. Leave that historical stable feed untouched.
   if (
     channel === 'stable' &&
     process.env['RELEASE_TAG'] !== tag &&
-    !assets.some((item) => item.name.endsWith('.core-compat.json'))
+    !assets.some((item) => item.name.endsWith('-updater.zip'))
   ) {
     consola.info(`Leaving the historical stable feed for ${tag} unchanged`)
     return
@@ -224,11 +224,7 @@ async function resolveUpdater(channel: ReleaseChannel) {
   }
 
   consola.info(updateData)
-  for (const target of UPDATER_TARGETS) {
-    if (!updateData.platforms[target]) {
-      throw new Error(`failed to parse release for "${target}"`)
-    }
-  }
+  requireCompletePlatforms(updateData.platforms)
 
   const updateDataNew = {
     ...updateData,

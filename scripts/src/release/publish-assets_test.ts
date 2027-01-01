@@ -47,7 +47,7 @@ test('preflight binds all target reports and the two symbol archives before chec
   const commit = 'a'.repeat(40)
   await mkdir(join(root, 'manifests'))
   const directories = [
-    'windows-x86_64-nsis-installer',
+    'windows-x86_64-installer',
     'windows-aarch64-portable',
     'linux-x86_64-appimage',
     'linux-aarch64-rpm',
@@ -63,7 +63,7 @@ test('preflight binds all target reports and the two symbol archives before chec
       ? 'Clash.Nyanpasu_aaaaaaaaa_' +
         directory.replace('-symbols', '_symbols.7z')
       : index === 0
-        ? 'x64.nsis.zip'
+        ? 'Clash.Nyanpasu_x64-updater.zip'
         : directory
     await writeFile(join(dir, name), 'package')
   }
@@ -115,7 +115,11 @@ test('preflight binds all target reports and the two symbol archives before chec
   )
 
   await writeFile(
-    join(artifacts, 'Clash.Nyanpasu-windows-aarch64-symbols', 'x64.nsis.zip'),
+    join(
+      artifacts,
+      'Clash.Nyanpasu-windows-aarch64-symbols',
+      'Clash.Nyanpasu_x64-updater.zip',
+    ),
     'conflict',
   )
   await assert.rejects(releaseFiles(artifacts), /Duplicate release asset/)

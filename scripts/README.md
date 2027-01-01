@@ -79,11 +79,11 @@ pnpm run ops test release/windows-bundle
 | `ops release publish-assets <directory>`   | Stage and verify release files. Nightly requires `--reports <directory>` and moves the tag after verification.        |
 | `ops release retire-nightly`               | Remove the previous inventory's obsolete IDs from `OBSOLETE_ASSETS` after the updater succeeds.                       |
 | `ops release portable`                     | Create a Windows portable package: ZIP, or 7z with the fixed WebView2 runtime                                         |
-| `ops release bundle-windows`               | Pack [Nightly candidates](../docs/testing/windows-bundle.md) or signed test updaters                                  |
+| `ops release bundle-windows`               | Pack [Windows installers and signed updates](../docs/testing/windows-bundle.md) for release and Nightly               |
 | `ops release finalize-linux`               | Finalize Linux release package metadata                                                                               |
 | `ops release finalize-macos-dmg`           | Keep the hidden DMG background inside the Finder scroll bounds                                                        |
-| `ops release sign-core-compat`             | Sign the build's core policy for each updater target and package digest. Pass `--nightly` for nightly builds.         |
-| `ops release sign-nightly-updater`         | Sign updater artifacts for a nightly build                                                                            |
+| `ops release sign-core-compat`             | Sign Linux and macOS Tauri archive policies. Pass `--nightly` for nightly builds.                                     |
+| `ops release sign-nightly-updater`         | Sign nightly Linux AppImage updates. Windows signing runs in `bundle-windows`.                                        |
 | `ops release updater`                      | Generate and upload stable or beta updater metadata                                                                   |
 | `ops release updater-nightly`              | Generate and upload nightly updater metadata                                                                          |
 | `ops release upload-macos-updater`         | Upload the macOS updater to GitHub Releases                                                                           |

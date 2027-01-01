@@ -58,7 +58,7 @@ test('SourceForge SFTP reports the final transport failure after the attempt bou
 test('SourceForge inputs constrain project, account and SFTP filenames', () => {
   validateSourceforgeProject('nyanpasu-project')
   validateSourceforgeUsername('build.bot')
-  validateSourceforgeFilename('Clash.Nyanpasu-x64-setup.exe')
+  validateSourceforgeFilename('Clash.Nyanpasu-x64-installer.exe')
   assert.throws(() => validateSourceforgeProject('bad-project-'), Error)
   assert.throws(() => validateSourceforgeProject('a'.repeat(64)), Error)
   assert.throws(() => validateSourceforgeUsername('-option-like'), Error)
@@ -133,12 +133,12 @@ test('web manifest batch stages every selected feed before promoting any', () =>
 
 const releaseArtifacts = [
   {
-    fileName: 'Clash.Nyanpasu_x64.nsis.zip',
+    fileName: 'Clash.Nyanpasu_x64-updater.zip',
     fileSize: 12,
     sha256: 'a'.repeat(64),
   },
   {
-    fileName: 'Clash.Nyanpasu_x64.nsis.zip.sig',
+    fileName: 'Clash.Nyanpasu_x64-updater.zip.sig',
     fileSize: 8,
     sha256: 'b'.repeat(64),
   },
@@ -148,12 +148,12 @@ const releaseArtifacts = [
     sha256: 'c'.repeat(64),
   },
   {
-    fileName: 'Clash.Nyanpasu_fixed-webview-x64.nsis.zip',
+    fileName: 'Clash.Nyanpasu_fixed-webview-x64-updater.zip',
     fileSize: 14,
     sha256: 'd'.repeat(64),
   },
   {
-    fileName: 'Clash.Nyanpasu_fixed-webview-x64.nsis.zip.sig',
+    fileName: 'Clash.Nyanpasu_fixed-webview-x64-updater.zip.sig',
     fileSize: 9,
     sha256: 'e'.repeat(64),
   },

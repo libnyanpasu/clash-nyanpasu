@@ -10,17 +10,14 @@ async function main() {
     await readFile(path.join(workspaceRoot, 'package.json'), 'utf8'),
   )
   const archives = await globby(
-    [
-      'backend/target/**/bundle/**/*.nsis.zip',
-      'backend/target/**/bundle/**/*.AppImage.tar.gz',
-    ],
+    'backend/target/**/bundle/**/*.AppImage.tar.gz',
     { cwd: workspaceRoot, absolute: true },
   )
   if (archives.length === 0) {
     throw new Error('No nightly updater archives found')
   }
 
-  // Installer versions differ from the release version for Windows and RPM/DEB.
+  // Linux package versions differ from the release version.
   // Bind updater signatures to the version compiled as NYANPASU_VERSION instead.
   for (const archive of archives) {
     await signFile(archive, version)

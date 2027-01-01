@@ -66,6 +66,21 @@ fn musl_prefers_a_native_build_without_overriding_explicit_choices() {
 }
 
 #[test]
+fn rolling_variants_are_installable_with_upstream_checksums() {
+    let current = serde_json::from_slice(POLICY_BYTES).unwrap();
+    for &platform in SupportedPlatform::VARIANTS {
+        let catalog = CoreCatalog::open(fixture(), platform, now()).unwrap();
+        for &slot in ClashCore::VARIANTS.iter().filter(|slot| slot.is_alpha()) {
+            for variant in catalog.variants(slot).unwrap() {
+                let view = catalog.describe_variant(slot, variant, &current, Some(&current), None);
+                assert_eq!(view.checksum, manifest_core::ChecksumKind::Parsed);
+                assert_eq!(view.blocked, None, "{platform:?} {slot} {}", variant.id);
+            }
+        }
+    }
+}
+
+#[test]
 fn remote_variants_defer_the_exact_build_check_to_live_resolution() {
     use nyanpasu_contracts::core_compat::BlockReason;
 
@@ -73,6 +88,7 @@ fn remote_variants_defer_the_exact_build_check_to_live_resolution() {
     let slot = ClashCore::MihomoAlpha;
     let variant = catalog.resolve(slot, None).unwrap();
     let mut doc: serde_json::Value = serde_json::from_slice(POLICY_BYTES).unwrap();
+    doc["slots"]["mihomo-alpha"] = serde_json::json!({"kind":"exact","builds":[]});
     let empty: CorePolicy = serde_json::from_value(doc.clone()).unwrap();
     doc["slots"]["mihomo-alpha"]["builds"] = serde_json::json!(["alpha-1234567"]);
     let approved = serde_json::from_value(doc).unwrap();

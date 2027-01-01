@@ -1778,6 +1778,13 @@ impl NyanpasuClient {
             let policy: CorePolicy = serde_json::from_slice(POLICY_BYTES)
                 .map_err(|_| blocked(BlockReason::InvalidPolicy))?;
             policy.check(&resolved.identity).map_err(blocked)?;
+            if candidate.enable_service_mode
+                && let nyanpasu_contracts::core_version::CoreOrigin::Managed(source) =
+                    resolved.origin
+                && source.is_local_only()
+            {
+                return Err(blocked(BlockReason::ServiceNotReady).into());
+            }
         }
         self.persist_app_config_patch_for(patch, attribution).await
     }

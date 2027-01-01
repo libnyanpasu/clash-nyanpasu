@@ -786,27 +786,66 @@ async fn an_installer_handoff_excludes_selection_and_replacement_until_release()
 }
 
 #[tokio::test]
-async fn unverified_builds_reach_neither_preflight_nor_installation() {
+async fn rolling_alpha_is_checked_installed_and_selectable_locally() {
     let f = Fixture::new(false, false).await;
     let core = ClashCore::MihomoAlpha;
+    let (artifact, _) = f.artifact(core);
+    f.client
+        .inner
+        .reconciler
+        .replace_binary(artifact)
+        .await
+        .unwrap();
+    assert_eq!(f.installer.calls.load(Ordering::SeqCst), 1);
+    assert!(!f.endpoint.checked().is_empty());
+
     let mut patch = nyanpasu_config::application::NyanpasuAppConfig::new_empty_patch();
     patch.core = Some(core);
-    assert!(f.client.patch_app_config(patch).await.is_err());
-    assert_ne!(f.client.inner.application.snapshot().state.core, core);
-    let (artifact, _) = f.artifact(core);
+    f.client.patch_app_config(patch).await.unwrap();
+    assert_eq!(f.client.inner.application.snapshot().state.core, core);
+    let slots = f.client.list_core_slots().await.unwrap();
+    let alpha = slots.iter().find(|slot| slot.summary.core == core).unwrap();
     assert!(matches!(
-        f.client.inner.reconciler.replace_binary(artifact).await,
-        Err(RuntimeError::ResolveCoreBinary {
-            source: nyanpasu_runtime_values::core_spec::CoreSpecError::CoreBlock {
-                reason: nyanpasu_contracts::core_compat::BlockReason::UnknownBuild,
-                ..
-            },
-            ..
-        })
+        alpha.summary.source,
+        crate::client::core_catalog::CoreSource::Managed
     ));
-    assert_eq!(f.installer.calls.load(Ordering::SeqCst), 0);
-    assert!(f.endpoint.checked().is_empty());
-    assert_eq!(f.endpoint.submissions(), 0);
+    assert!(alpha.summary.unanchored);
+    assert_eq!(alpha.summary.blocked, None);
+
+    let mut patch = nyanpasu_config::application::NyanpasuAppConfig::new_empty_patch();
+    patch.enable_service_mode = Some(true);
+    assert!(f.client.patch_app_config(patch).await.is_err());
+    assert!(
+        !f.client
+            .inner
+            .application
+            .snapshot()
+            .state
+            .enable_service_mode
+    );
+}
+
+#[tokio::test]
+async fn service_preference_keeps_upstream_checksum_downloads_local() {
+    let f = Fixture::new(false, false).await;
+    let mut patch = nyanpasu_config::application::NyanpasuAppConfig::new_empty_patch();
+    patch.enable_service_mode = Some(true);
+    f.client.inner.application.patch(patch).await.unwrap();
+    let (artifact, _) = f.artifact(ClashCore::MihomoAlpha);
+    f.client
+        .inner
+        .reconciler
+        .replace_binary(artifact)
+        .await
+        .unwrap();
+    assert_eq!(f.installer.calls.load(Ordering::SeqCst), 1);
+    let mut patch = nyanpasu_config::application::NyanpasuAppConfig::new_empty_patch();
+    patch.core = Some(ClashCore::MihomoAlpha);
+    assert!(f.client.patch_app_config(patch).await.is_err());
+    assert_eq!(
+        f.client.inner.application.snapshot().state.core,
+        ClashCore::Mihomo
+    );
 }
 
 #[tokio::test]

@@ -18,6 +18,20 @@ pub enum CoreProvenance {
     },
 }
 
+impl CoreProvenance {
+    /// A checksum retrieved from upstream cannot be used to enroll a service core.
+    #[must_use]
+    pub fn is_local_only(&self) -> bool {
+        matches!(
+            self,
+            Self::Manifest {
+                anchored: false,
+                ..
+            }
+        )
+    }
+}
+
 /// Only the committed executable and provenance survive an installation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InstalledCoreRecord {

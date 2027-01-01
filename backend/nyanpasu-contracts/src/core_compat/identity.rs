@@ -159,7 +159,7 @@ impl CoreIdentity {
     }
 
     /// Stable installations may switch variants or move forward, never backwards.
-    /// Rolling builds have no ordering and still require an exact policy match.
+    /// Rolling builds have no ordering. The slot policy decides which builds are allowed.
     #[must_use]
     pub fn allows_replacement(&self, slot: ClashCore, candidate: &str) -> bool {
         if slot != self.slot {

@@ -428,7 +428,7 @@ importers:
         version: 6.0.2
       '@hookform/resolvers':
         specifier: 7.1.2
-        version: 7.1.2(@standard-schema/spec@1.1.0)(ajv@8.17.1)(react-hook-form@7.94.0(@types/react@19.3.4)(react@19.3.1))(valibot@1.4.2(typescript@7.1.2))(zod@4.6.7)
+        version: 7.1.2(@standard-schema/spec@1.1.0)(ajv@8.17.1)(react-hook-form@7.95.0(@types/react@19.3.4)(react@19.3.1))(valibot@1.4.2(typescript@7.1.2))(zod@4.6.7)
       '@inlang/paraglide-js':
         specifier: 3.5.2
         version: 3.5.2(typescript@7.1.2)(vite@8.4.6(@types/node@26.6.12)(jiti@2.7.0)(less@4.11.0)(terser@5.36.0)(yaml@2.9.1))
@@ -511,8 +511,8 @@ importers:
         specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
       react-hook-form:
-        specifier: 7.94.0
-        version: 7.94.0(@types/react@19.3.4)(react@19.3.1)
+        specifier: 7.95.0
+        version: 7.95.0(@types/react@19.3.4)(react@19.3.1)
       react-markdown:
         specifier: 10.1.0
         version: 10.1.0(@types/react@19.3.4)(react@19.3.1)
@@ -6456,8 +6456,8 @@ packages:
     peerDependencies:
       react: ^19.3.1
 
-  react-hook-form@7.94.0:
-    resolution: {integrity: sha512-ebG11u+E3Lu652Gvm5aoX6UjUnbXttjXfdUWMPYnrw8qzEnYHvicgruSyX0ITOxhKABm6Mzaswbe568ZUzDvEA==}
+  react-hook-form@7.95.0:
+    resolution: {integrity: sha512-IAEz5JKqMNIyQqKdfLA2JyFaexohidRfV20u2V0alO8UJ54j1KecIoe6BhAeyoVcbk2aWW9E65gktkerRmDeXg==}
     engines: {node: '>=18.0.0'}
     peerDependencies:
       '@types/react': '*'
@@ -8437,10 +8437,10 @@ snapshots:
 
   '@grammyjs/types@5.2.0': {}
 
-  '@hookform/resolvers@7.1.2(@standard-schema/spec@1.1.0)(ajv@8.17.1)(react-hook-form@7.94.0(@types/react@19.3.4)(react@19.3.1))(valibot@1.4.2(typescript@7.1.2))(zod@4.6.7)':
+  '@hookform/resolvers@7.1.2(@standard-schema/spec@1.1.0)(ajv@8.17.1)(react-hook-form@7.95.0(@types/react@19.3.4)(react@19.3.1))(valibot@1.4.2(typescript@7.1.2))(zod@4.6.7)':
     dependencies:
       '@standard-schema/utils': 0.3.0
-      react-hook-form: 7.94.0(@types/react@19.3.4)(react@19.3.1)
+      react-hook-form: 7.95.0(@types/react@19.3.4)(react@19.3.1)
     optionalDependencies:
       '@standard-schema/spec': 1.1.0
       ajv: 8.17.1
@@ -12879,7 +12879,7 @@ snapshots:
       react: 19.3.1
       scheduler: 0.28.0
 
-  react-hook-form@7.94.0(@types/react@19.3.4)(react@19.3.1):
+  react-hook-form@7.95.0(@types/react@19.3.4)(react@19.3.1):
     dependencies:
       react: 19.3.1
     optionalDependencies:

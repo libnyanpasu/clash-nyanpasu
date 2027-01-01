@@ -22,7 +22,7 @@
     "@dnd-kit/dom": "0.5.4",
     "@dnd-kit/helpers": "0.5.4",
     "@dnd-kit/react": "0.5.4",
-    "@fontsource-variable/inter": "6.0.2",
+    "@fontsource-variable/inter": "6.0.3",
     "@hookform/resolvers": "7.1.2",
     "@inlang/paraglide-js": "3.5.2",
     "@juggle/resize-observer": "3.4.0",

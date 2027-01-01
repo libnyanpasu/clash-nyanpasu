@@ -579,6 +579,7 @@ pub(crate) mod tests {
             RuntimeSnapshotData {
                 config_text: Arc::from("mode: rule\n"),
                 exists_keys: Vec::new(),
+                overridden_fields: Vec::new(),
                 postprocessing_output: PostProcessingOutput::default(),
                 inspection: Arc::new(inspection_data()),
             },

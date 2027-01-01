@@ -113,6 +113,7 @@ command | get_remote_access_authority_pem | remote:read |  | query | desktop,loc
 command | get_remote_access_certificate | remote:read |  | query | desktop,local,ubus |  |
 command | get_runtime_config | profile:read | sensitive | query | desktop,http,local,ubus |  |
 command | get_runtime_exists | profile:read |  | query | desktop,http,local,ubus |  |
+command | get_runtime_overridden_fields | profile:read |  | query | desktop,http,local,ubus |  |
 command | get_runtime_yaml | profile:read | sensitive | query | desktop,http,local,ubus |  |
 command | get_script_transform_options | profile:read | sensitive | query | desktop,http,ubus |  |
 command | get_service_install_prompt | system:read | sensitive | query | desktop,http |  |

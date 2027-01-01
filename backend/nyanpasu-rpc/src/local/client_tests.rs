@@ -274,6 +274,7 @@ async fn local_allowlist_matches_the_reviewed_existing_commands() {
         "get_remote_access_certificate",
         "get_runtime_config",
         "get_runtime_exists",
+        "get_runtime_overridden_fields",
         "get_runtime_yaml",
         "get_service_status_summary",
         "get_storage_item",

@@ -29,6 +29,7 @@ export const MutationProvider = ({ children }: PropsWithChildren) => {
         api.queries.getClashInfo().queryKey,
         api.queries.clashApiGetSettings().queryKey,
         api.queries.clashApiGetConfigs().queryKey,
+        api.queries.getRuntimeOverriddenFields().queryKey,
       ],
       profiles: [
         api.queries.getProfiles().queryKey,

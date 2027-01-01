@@ -469,7 +469,7 @@ mod tests {
             .map(|command| command.name)
             .collect();
         local.sort_unstable();
-        assert_eq!(local.len(), 127);
+        assert_eq!(local.len(), 128);
         assert_eq!(
             local,
             [
@@ -534,6 +534,7 @@ mod tests {
                 "get_remote_access_certificate",
                 "get_runtime_config",
                 "get_runtime_exists",
+                "get_runtime_overridden_fields",
                 "get_runtime_yaml",
                 "get_service_status_summary",
                 "get_storage_item",

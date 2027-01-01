@@ -128,6 +128,8 @@ jobs:
 
       - name: Prepare sidecars and resources
         shell: bash
+        env:
+          NYANPASU_REPO_ROOT: ${{ github.workspace }}
         run: |
           case "${{ inputs.arch }}" in
             "x86_64")
@@ -205,6 +207,7 @@ jobs:
         shell: bash
         env:
           NYANPASU_SKILLS_DIR: ${{ github.workspace }}/skills
+          NYANPASU_REPO_ROOT: ${{ github.workspace }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NYANPASU_SOURCEFORGE_PROJECT: ${{ vars.SOURCEFORGE_PROJECT }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_PRIVATE_KEY }}

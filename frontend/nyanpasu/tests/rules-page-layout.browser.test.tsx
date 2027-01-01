@@ -484,3 +484,26 @@ test('at 900px the header sorts and there is no drawer button', async ({
     view.container.querySelector('[data-slot="rules-filter-button"]'),
   ).toBeNull()
 })
+
+test('a search without a match says so and can be cleared', async ({
+  onTestFinished,
+}) => {
+  const { view, router } = await openRules()
+  onTestFinished(() => view.unmount())
+
+  await view.getByRole('searchbox').fill('netfilx')
+
+  await expect.element(view.getByText(m.rules_no_match())).toBeVisible()
+  await expect
+    .element(
+      view.getByText(
+        m.common_search_no_match_description({ query: 'netfilx' }),
+      ),
+    )
+    .toBeVisible()
+
+  await view.getByRole('button', { name: m.common_clear_search() }).click()
+
+  await expect.element(view.getByText('rule-0.example')).toBeVisible()
+  await expect.poll(() => router.state.location.search).toEqual({})
+})

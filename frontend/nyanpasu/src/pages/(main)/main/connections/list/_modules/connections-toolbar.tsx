@@ -1,4 +1,3 @@
-import CloseRounded from '~icons/material-symbols/close-rounded'
 import ViewColumnRounded from '~icons/material-symbols/view-column-rounded'
 import type { ReactNode } from 'react'
 import { Button } from '@nyanpasu/ui/button'
@@ -23,7 +22,7 @@ export default function ConnectionsToolbar({
   onSelectionChange,
   search,
   onSearchChange,
-  onCloseAll,
+  closeAction,
 }: {
   /** Rendered before every control, such as the way back after a jump. */
   start?: ReactNode
@@ -32,8 +31,8 @@ export default function ConnectionsToolbar({
   onSelectionChange: (selection: ConnectionsSelection) => void
   search: string
   onSearchChange: (search: string) => void
-  /** Absent while no live connection is listed. */
-  onCloseAll?: () => void
+  /** Closes the listed connections; absent while no live one is listed. */
+  closeAction?: ReactNode
 }) {
   const filtered = isFiltered(selection)
 
@@ -78,49 +77,30 @@ export default function ConnectionsToolbar({
         </GlassControlGroup>
       )}
 
-      {(!isCompact || onCloseAll) && (
+      {!isCompact && (
         <GlassControlGroup
           className="ml-auto shrink-0"
           data-slot="connections-actions"
         >
-          {!isCompact && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <ModalTrigger asChild>
-                  <Button
-                    variant="glass"
-                    aria-label={m.connections_column_settings()}
-                    icon
-                  >
-                    <ViewColumnRounded />
-                  </Button>
-                </ModalTrigger>
-              </TooltipTrigger>
-
-              <TooltipContent>{m.connections_column_settings()}</TooltipContent>
-            </Tooltip>
-          )}
-
-          {onCloseAll && (
-            <Tooltip>
-              <TooltipTrigger asChild>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <ModalTrigger asChild>
                 <Button
                   variant="glass"
-                  onClick={onCloseAll}
-                  aria-label={m.connections_close_all_connections()}
+                  aria-label={m.connections_column_settings()}
                   icon
                 >
-                  <CloseRounded />
+                  <ViewColumnRounded />
                 </Button>
-              </TooltipTrigger>
+              </ModalTrigger>
+            </TooltipTrigger>
 
-              <TooltipContent>
-                {m.connections_close_all_connections()}
-              </TooltipContent>
-            </Tooltip>
-          )}
+            <TooltipContent>{m.connections_column_settings()}</TooltipContent>
+          </Tooltip>
         </GlassControlGroup>
       )}
+
+      {closeAction}
     </DataPageToolbar>
   )
 }

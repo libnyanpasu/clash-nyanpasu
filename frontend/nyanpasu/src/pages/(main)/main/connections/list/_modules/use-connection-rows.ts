@@ -195,7 +195,13 @@ export function useActiveConnectionRows({
     }
   }
 
-  return { connections, rows, loading, failure }
+  // Every live connection, whatever the filters narrow.
+  const total =
+    mockNow === null
+      ? (details?.connections?.length ?? 0)
+      : mockActiveConnections(mockNow).length
+
+  return { connections, rows, total, loading, failure }
 }
 
 /** The closed connections of the selection, a page at a time. */
@@ -229,18 +235,24 @@ export function useClosedConnectionRows({
   // others as new objects; the cache keys their text by row id instead.
   const searchTexts = useRef(new Map<string, string>())
 
+  const loaded = useMemo(
+    () =>
+      mockNow === null
+        ? (history?.pages ?? []).flatMap((page) => page.connections)
+        : mockClosedRows(mockNow, selection),
+    [history, mockNow, selection],
+  )
+
   const rows = useMemo(
     () =>
       filterRows(
-        mockNow === null
-          ? (history?.pages ?? []).flatMap((page) => page.connections)
-          : mockClosedRows(mockNow, selection),
+        loaded,
         { search, proxy },
         closedChains,
         closedConnectionId,
         searchTexts,
       ),
-    [history, mockNow, selection, search, proxy],
+    [loaded, search, proxy],
   )
 
   // A new function whenever a fetch starts or ends, so an empty table asks
@@ -263,6 +275,7 @@ export function useClosedConnectionRows({
 
   return {
     rows,
+    total: loaded.length,
     failure,
     loading: mockNow === null && isPending,
     hasNextPage,

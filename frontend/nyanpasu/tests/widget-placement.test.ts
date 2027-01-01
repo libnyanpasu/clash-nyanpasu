@@ -28,13 +28,13 @@ test('recommended size fits first; minimum is used when only a smaller opening e
   ).toMatchObject({ x: 0, y: 0, w: 3, h: 2 })
 })
 
-test('full layouts append below existing items without overlap; narrow grids refuse an invalid width', () => {
+test('a full grid and a grid too narrow for the widget refuse it', () => {
   expect(
     placeWidget({
       ...input,
       items: [{ id: 'full', type: WidgetId.Memory, x: 0, y: 0, w: 6, h: 4 }],
     }),
-  ).toMatchObject({ x: 0, y: 4, w: 3, h: 2 })
+  ).toBeNull()
   expect(placeWidget({ ...input, cols: 2, items: [] })).toBeNull()
 })
 

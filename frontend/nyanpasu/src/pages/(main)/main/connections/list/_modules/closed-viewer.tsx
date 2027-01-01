@@ -28,6 +28,7 @@ import TableRow, {
 } from './table-row'
 import {
   closedConnectionId,
+  isFiltered,
   processName,
   useClosedConnectionRows,
   type ConnectionsSelection,
@@ -40,6 +41,7 @@ const sameRecord = () => true
 // keystroke's urgent render skips the table.
 const ClosedViewer = memo(function ClosedViewer({
   search,
+  onClearSearch,
   proxy,
   selection,
   onLocateRule,
@@ -47,6 +49,7 @@ const ClosedViewer = memo(function ClosedViewer({
   focusRowId,
 }: {
   search: string
+  onClearSearch?: () => void
   proxy?: string | null
   selection: ConnectionsSelection
   onLocateRule?: (detail: ConnectionDetail) => void
@@ -54,7 +57,7 @@ const ClosedViewer = memo(function ClosedViewer({
   // The row to scroll to and highlight once it appears.
   focusRowId?: string
 }) {
-  const { rows, failure, loading, hasNextPage, onEndReached } =
+  const { rows, total, failure, loading, hasNextPage, onEndReached } =
     useClosedConnectionRows({
       search,
       proxy,
@@ -239,9 +242,17 @@ const ClosedViewer = memo(function ClosedViewer({
     [search],
   )
 
+  // A traffic selection narrows the history itself, so nothing loads.
+  const noMatch =
+    !failure &&
+    !hasNextPage &&
+    (isFiltered(selection) || (total > 0 && Boolean(search || proxy)))
+
   const emptyMessage = hasNextPage
     ? m.connections_closed_loading()
-    : m.connections_empty_message()
+    : noMatch
+      ? m.connections_no_match()
+      : m.connections_empty_message()
 
   if (!rows.length && failure) {
     return (
@@ -264,6 +275,8 @@ const ClosedViewer = memo(function ClosedViewer({
           renderCard={renderCard}
           isRowEqual={sameRecord}
           emptyMessage={emptyMessage}
+          emptySearch={noMatch ? search : undefined}
+          onClearSearch={onClearSearch}
           onEndReached={onEndReached}
           focusRowId={focusRowId}
         />
@@ -276,6 +289,8 @@ const ClosedViewer = memo(function ClosedViewer({
           renderRow={renderRow}
           isRowEqual={sameRecord}
           emptyMessage={emptyMessage}
+          emptySearch={noMatch ? search : undefined}
+          onClearSearch={onClearSearch}
           onEndReached={onEndReached}
           focusRowId={focusRowId}
         />

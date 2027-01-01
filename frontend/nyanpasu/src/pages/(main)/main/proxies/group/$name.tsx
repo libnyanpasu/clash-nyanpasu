@@ -70,6 +70,7 @@ import {
   HideUnavailableButton,
   LocateCurrentNodeButton,
   NodeSearchOverlay,
+  NodeSearchSummary,
   NoMatchingNodes,
   SearchNodesButton,
   SortNodesButton,
@@ -421,7 +422,21 @@ function RouteComponent() {
 
   return (
     <>
-      <GroupHeader ref={headerRef}>
+      <GroupHeader
+        ref={headerRef}
+        below={
+          // The query stays across groups, so it shows while its field is shut.
+          search &&
+          !searchOpen && (
+            <NodeSearchSummary
+              search={search}
+              onClear={() => setSearch('')}
+              shown={members.length}
+              total={currentGroup?.all.length ?? 0}
+            />
+          )
+        }
+      >
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           {currentGroup && groupStatus ? (
             <GroupMeta
@@ -538,7 +553,10 @@ function RouteComponent() {
       </GroupHeader>
 
       {noMatch ? (
-        <NoMatchingNodes />
+        <NoMatchingNodes
+          search={deferredSearch}
+          onClearSearch={() => setSearch('')}
+        />
       ) : (
         <DelayHistoryTooltip>
           <div

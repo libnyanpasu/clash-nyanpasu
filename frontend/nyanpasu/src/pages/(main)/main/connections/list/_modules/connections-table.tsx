@@ -7,7 +7,6 @@ import {
   type ComponentProps,
   type ReactNode,
 } from 'react'
-import { EmptyState } from '@nyanpasu/ui/empty-state'
 import {
   useScrollAreaViewport,
   useScrollAreaViewportElement,
@@ -38,6 +37,7 @@ import {
   focusHighlightStyle,
   useFocusHighlight,
 } from '../../../_modules/focus-highlight'
+import NoMatchState from '../../../_modules/no-match-state'
 import { RowsTickContext } from './cells'
 import { useColumnSettings } from './column-settings'
 import ColumnSettingsModal from './column-settings-modal'
@@ -148,6 +148,8 @@ function ConnectionsTable<TRow extends RowData>({
   renderRow = renderPlainRow,
   isRowEqual = Object.is,
   emptyMessage,
+  emptySearch,
+  onClearSearch,
   onEndReached,
   focusRowId,
 }: {
@@ -159,6 +161,9 @@ function ConnectionsTable<TRow extends RowData>({
   // Whether a row from a new sample shows the same as the one it replaces.
   isRowEqual?: (a: TRow, b: TRow) => boolean
   emptyMessage: string
+  // The search that left the list empty, offered to be cleared.
+  emptySearch?: string
+  onClearSearch?: () => void
   onEndReached?: () => void
   // The row to scroll to and highlight once it appears.
   focusRowId?: string
@@ -287,9 +292,11 @@ function ConnectionsTable<TRow extends RowData>({
   if (rows.length === 0) {
     return (
       <>
-        <EmptyState
+        <NoMatchState
           className="absolute inset-0"
           data-slot="connections-no-connections"
+          search={emptySearch}
+          onClearSearch={onClearSearch}
           message={
             <span data-slot="connections-no-connections-message">
               {emptyMessage}

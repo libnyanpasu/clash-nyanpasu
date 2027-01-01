@@ -83,7 +83,9 @@ export default function MeowLogbook({
       )}
     </div>
   ) : (
-    <EmptyState message={m.logs_empty_message()} />
+    <EmptyState
+      message={kind === 'all' ? m.logs_empty_message() : m.logs_no_match()}
+    />
   )
 
   return (

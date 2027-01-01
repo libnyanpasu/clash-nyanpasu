@@ -1,5 +1,7 @@
 import ChatInfoRounded from '~icons/material-symbols/chat-info-rounded'
 import CloseRounded from '~icons/material-symbols/close-rounded'
+import DesignServicesRounded from '~icons/material-symbols/design-services-rounded'
+import SchemaRounded from '~icons/material-symbols/schema-rounded'
 import { sentenceCase } from 'change-case'
 import { isValid, parseISO } from 'date-fns'
 import { ComponentProps, createContext, memo, useContext } from 'react'
@@ -17,6 +19,7 @@ import { Badge } from '@nyanpasu/ui/badge'
 import { Button } from '@nyanpasu/ui/button'
 import { ContextMenuItem } from '@nyanpasu/ui/context-menu'
 import { EmptyState } from '@nyanpasu/ui/empty-state'
+import { ItemAction, ItemGroup } from '@nyanpasu/ui/item-group'
 import { ScrollArea } from '@nyanpasu/ui/scroll-area'
 import {
   RegisterContextMenu,
@@ -180,6 +183,8 @@ export type ConnectionDetail = {
   // The connection is gone: a closed record, or a live connection's last
   // sample kept after it closed.
   closed: boolean
+  // Where the connection goes, which names it.
+  host: string
   // The rule the connection matched, as the rules and traffic pages name it.
   ruleLabel: string
   // The row's id in the table that opened the dialog, to focus on return.
@@ -212,6 +217,7 @@ export function activeConnectionDetail(
       ),
     ],
     closed,
+    host: row.metadata?.host || row.metadata?.destinationIP || '',
     ruleLabel: ruleLabel(row.rule, row.rulePayload),
     rowId,
   }
@@ -242,6 +248,7 @@ export function closedConnectionDetail(
       ] satisfies DetailFields
     ).filter(([, value]) => isShown(value)),
     closed: true,
+    host: dimensions.target,
     ruleLabel: ruleLabel(dimensions.rule.kind, dimensions.rule.payload),
     rowId,
   }
@@ -291,7 +298,7 @@ function ClosedBadge({ detail }: { detail: ConnectionDetail }) {
   )
 }
 
-// The pages a connection leads to.
+// The pages a connection leads to, as rows of the details.
 function ConnectionDetailJumps({
   detail,
   onLocateRule,
@@ -306,19 +313,24 @@ function ConnectionDetailJumps({
   }
 
   return (
-    <div className="mr-auto flex gap-2" data-slot="connections-detail-jumps">
+    <ItemGroup className="px-4 py-2" data-slot="connections-detail-jumps">
       {onLocateRule && (
-        <Button variant="basic" onClick={() => onLocateRule(detail)}>
-          {m.connections_locate_rule()}
-        </Button>
+        <ItemAction
+          leading={<DesignServicesRounded />}
+          title={m.connections_locate_rule()}
+          description={<span className="break-all">{detail.ruleLabel}</span>}
+          onClick={() => onLocateRule(detail)}
+        />
       )}
 
       {onViewRuleUsage && (
-        <Button variant="basic" onClick={() => onViewRuleUsage(detail)}>
-          {m.connections_view_rule_usage()}
-        </Button>
+        <ItemAction
+          leading={<SchemaRounded />}
+          title={m.connections_view_rule_usage()}
+          onClick={() => onViewRuleUsage(detail)}
+        />
       )}
-    </div>
+    </ItemGroup>
   )
 }
 
@@ -357,19 +369,19 @@ function ConnectionDetailPane({
         data-app-content-scroll-area=""
         className="min-h-0 flex-1 select-text"
       >
-        <div className="flex flex-wrap justify-end gap-2 px-4">
-          <ConnectionDetailJumps
-            detail={detail}
-            onLocateRule={onLocateRule}
-            onViewRuleUsage={onViewRuleUsage}
-          />
-
-          {!detail.closed && onCloseConnection && (
+        {!detail.closed && onCloseConnection && (
+          <div className="flex justify-end px-4">
             <Button variant="flat" onClick={handleCloseConnection}>
               {m.connections_close_connection()}
             </Button>
-          )}
-        </div>
+          </div>
+        )}
+
+        <ConnectionDetailJumps
+          detail={detail}
+          onLocateRule={onLocateRule}
+          onViewRuleUsage={onViewRuleUsage}
+        />
 
         <ConnectionDetailFields detail={detail} />
       </ScrollArea>
@@ -440,51 +452,61 @@ export const ConnectionDetailModal = memo(function ConnectionDetailModal({
         {detail && (
           <>
             <AdaptiveDialogHeader className="flex-row items-center gap-2">
-              <AdaptiveDialogTitle>
-                {m.connections_view_details()}
+              <AdaptiveDialogTitle className="min-w-0 break-all">
+                {detail.host || m.connections_view_details()}
               </AdaptiveDialogTitle>
 
               <ClosedBadge detail={detail} />
+
+              <AdaptiveDialogClose asChild>
+                <Button
+                  icon
+                  // Unlayered normalize.css resets button margins.
+                  className="ml-auto! size-8 shrink-0"
+                  aria-label={m.common_close()}
+                >
+                  <CloseRounded className="size-4" />
+                </Button>
+              </AdaptiveDialogClose>
             </AdaptiveDialogHeader>
 
             <AdaptiveDialogBody className="p-0">
               <ScrollArea className="max-h-[70vh] select-text">
+                {/* A jump closes the dialog first, so it does not stay over
+                    the next page. */}
+                <ConnectionDetailJumps
+                  detail={detail}
+                  onLocateRule={
+                    onLocateRule &&
+                    ((target) => {
+                      onClose()
+                      onLocateRule(target)
+                    })
+                  }
+                  onViewRuleUsage={
+                    onViewRuleUsage &&
+                    ((target) => {
+                      onClose()
+                      onViewRuleUsage(target)
+                    })
+                  }
+                />
+
                 <ConnectionDetailFields detail={detail} />
               </ScrollArea>
             </AdaptiveDialogBody>
 
-            <AdaptiveDialogFooter className="gap-2">
-              {/* The jumps sit apart at the start while closing stays at the
-                  end. A jump closes the dialog first, so it does not stay over
-                  the next page. */}
-              <ConnectionDetailJumps
-                detail={detail}
-                onLocateRule={
-                  onLocateRule &&
-                  ((target) => {
-                    onClose()
-                    onLocateRule(target)
-                  })
-                }
-                onViewRuleUsage={
-                  onViewRuleUsage &&
-                  ((target) => {
-                    onClose()
-                    onViewRuleUsage(target)
-                  })
-                }
-              />
-
-              {!detail.closed && onCloseConnection && (
-                <Button onClick={handleCloseConnection}>
+            {!detail.closed && onCloseConnection && (
+              <AdaptiveDialogFooter>
+                <Button
+                  variant="flat"
+                  className="max-sm:flex-1"
+                  onClick={handleCloseConnection}
+                >
                   {m.connections_close_connection()}
                 </Button>
-              )}
-
-              <AdaptiveDialogClose variant="flat">
-                {m.common_close()}
-              </AdaptiveDialogClose>
-            </AdaptiveDialogFooter>
+              </AdaptiveDialogFooter>
+            )}
           </>
         )}
       </AdaptiveDialogContent>

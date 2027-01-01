@@ -23,7 +23,6 @@ import {
   DialogTrigger,
   useDialog,
 } from '@nyanpasu/ui/dialog'
-import { EmptyState } from '@nyanpasu/ui/empty-state'
 import {
   ScrollArea,
   useScrollArea,
@@ -47,6 +46,7 @@ import {
   FilterRadioSection,
   useFilterSlot,
 } from '../../../_modules/filter-drawer'
+import NoMatchState from '../../../_modules/no-match-state'
 import { useScrollMargin } from '../../../_modules/use-scroll-margin'
 import { Route as LogsRoute } from '../../route'
 import { LogFileMenu } from './log-file-menu'
@@ -396,6 +396,12 @@ function FileLogsContent({ source, showLogbook }: FileLogsProps) {
             key={`${file}:${JSON.stringify(filter)}`}
             logs={logs}
             search={debounced}
+            filtered={
+              Boolean(level || debounced) ||
+              filterCount > 0 ||
+              Boolean(process && stream)
+            }
+            onClearSearch={() => setSearch('')}
             following={following}
             setFollowing={setFollowing}
             setUnseen={setUnseen}
@@ -419,6 +425,8 @@ function FileRows({
   process,
   logs,
   search,
+  filtered,
+  onClearSearch,
   following,
   setFollowing,
   setUnseen,
@@ -426,6 +434,8 @@ function FileRows({
   process: boolean
   logs: ReturnType<typeof useFileLogs>
   search: string
+  filtered: boolean
+  onClearSearch: () => void
   following: boolean
   setFollowing: (value: boolean) => void
   setUnseen: React.Dispatch<React.SetStateAction<number>>
@@ -550,10 +560,18 @@ function FileRows({
   return (
     <div>
       {!logs.rows.length && !logs.loading && !logs.error && (
-        <EmptyState
+        <NoMatchState
           className="py-16"
           data-slot="logs-no-logs"
-          message={logs.more ? m.logs_search_incomplete() : emptyMessage}
+          message={
+            logs.more
+              ? m.logs_search_incomplete()
+              : filtered
+                ? m.logs_no_match()
+                : emptyMessage
+          }
+          search={logs.more ? undefined : search}
+          onClearSearch={onClearSearch}
         />
       )}
       <div ref={list} className="relative" style={{ height: totalSize }}>

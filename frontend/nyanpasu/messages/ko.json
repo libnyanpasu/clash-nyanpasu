@@ -779,6 +779,7 @@
   "settings_clash_core_manager_card_in_use": "사용 중",
   "settings_clash_core_manager_variants": "변형",
   "settings_clash_core_manager_bundled": "기본 제공",
+  "settings_clash_core_manager_external": "외부 지정",
   "settings_clash_core_manager_managed": "관리됨",
   "settings_clash_core_manager_invalid": "기록 손상",
   "settings_clash_core_manager_missing": "설치 안 됨",

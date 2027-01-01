@@ -86,6 +86,28 @@ fn remote_variants_defer_the_exact_build_check_to_live_resolution() {
 }
 
 #[tokio::test]
+async fn desktop_mihomo_defaults_to_the_signed_v2_artifact_on_x64() {
+    let policy = serde_json::from_slice(POLICY_BYTES).unwrap();
+    for platform in [
+        SupportedPlatform::WindowsX86_64,
+        SupportedPlatform::LinuxAmd64,
+        SupportedPlatform::DarwinX64,
+    ] {
+        let catalog = CoreCatalog::open(fixture(), platform, now()).unwrap();
+        let plan = catalog
+            .plan_core(&Client::new(), ClashCore::Mihomo, None, &policy, None, None)
+            .await
+            .unwrap();
+        assert!(plan.anchored());
+        assert!(
+            plan.artifact().contains("-amd64-v2-"),
+            "{}",
+            plan.artifact()
+        );
+    }
+}
+
+#[tokio::test]
 async fn history_uses_the_highest_verifiable_common_release() {
     let catalog = CoreCatalog::open(fixture(), PLATFORM, now()).unwrap();
     let current: CorePolicy = serde_json::from_slice(POLICY_BYTES).unwrap();

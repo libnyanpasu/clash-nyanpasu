@@ -793,6 +793,7 @@
   "settings_clash_core_manager_card_in_use": "Используется",
   "settings_clash_core_manager_variants": "Варианты",
   "settings_clash_core_manager_bundled": "В комплекте",
+  "settings_clash_core_manager_external": "Внешний",
   "settings_clash_core_manager_managed": "Установлено",
   "settings_clash_core_manager_invalid": "Запись повреждена",
   "settings_clash_core_manager_missing": "Не установлено",

@@ -2,6 +2,7 @@
 use std::sync::Arc;
 
 use nyanpasu_config::{application::NyanpasuAppConfig, clash::config::ClashConfig};
+use nyanpasu_contracts::core_version::CoreOrigin;
 use nyanpasu_runtime_values::{mutation::ConfigDomain, runtime_error::RuntimeError};
 use nyanpasu_state_engine::{StateSnapshot, Version};
 
@@ -178,7 +179,7 @@ impl RuntimeGate for CandidateCheck {
         };
         let bundle = if enabling && service.is_some() {
             let program = self.reader.resolve(core).await.map_err(blocked)?;
-            program.provenance.is_none().then_some(program.identity)
+            matches!(program.origin, CoreOrigin::Bundled).then_some(program.identity)
         } else {
             None
         };

@@ -655,6 +655,10 @@ function slotView(desktop: boolean, saved: string[], blocked = false) {
   })
   state.switchCore.mockClear()
   state.updateCore.mockClear()
+  return renderSlots(desktop, !blocked)
+}
+
+function renderSlots(desktop: boolean, repair: boolean) {
   state.setVariant.mockClear()
 
   return render(
@@ -663,7 +667,7 @@ function slotView(desktop: boolean, saved: string[], blocked = false) {
         <BlockTaskProvider>
           <ActivityProvider>
             <CoreDownloads>
-              <CoreManagerCard repair={!blocked} />
+              <CoreManagerCard repair={repair} />
             </CoreDownloads>
           </ActivityProvider>
         </BlockTaskProvider>
@@ -821,6 +825,98 @@ test('slot rows expose distinct origin badges and open the variant dialog cleanl
   triggers[1]!.click()
   await expect.element(dialog).toBeVisible()
   await expect.poll(() => dialog.element().textContent).toContain('Meow Alpha')
+})
+
+test('only the bundled slot carries its badge and rolling Alpha can be installed locally', async ({
+  onTestFinished,
+}) => {
+  const previous = state.cores
+  const alpha = { id: 'channel:alpha', name: 'Alpha' }
+  const base = {
+    version: null,
+    blocked: null,
+    tags: [alpha],
+    checksum: 'parsed',
+  }
+  const offer = { core: 'mihomo-alpha', version: null, blocked: null }
+  const missing = { version: null, source: 'missing', blocked: 'missing' }
+  state.currentCore = 'mihomo'
+  state.updateCore.mockClear()
+  const cores = {
+    mihomo: {
+      name: 'Mihomo',
+      slot: { version: '1.19.36', source: 'bundled' },
+      offer: { version: 'v1.19.36' },
+    },
+    'mihomo-alpha': {
+      name: 'Mihomo Alpha',
+      slot: missing,
+      offer,
+      catalog: {
+        summary: offer,
+        updated_at: '2026-12-26T00:00:00Z',
+        selected_tags: [alpha.id],
+        variants: [
+          base,
+          {
+            ...base,
+            tags: [alpha, { id: 'cpu:x86-64-v3', name: 'x86-64-v3' }],
+          },
+        ],
+      },
+    },
+    'clash-rs': { name: 'ClashRS', slot: missing },
+    'clash-rs-alpha': { name: 'ClashRS Alpha', slot: missing },
+    meow: { name: 'Meow', slot: { version: '0.33.0', source: 'external' } },
+    'meow-alpha': {
+      name: 'Meow Alpha',
+      slot: { version: 'alpha-3c27aca', source: 'managed' },
+      offer: { version: 'alpha-3c27aca' },
+    },
+  }
+
+  state.cores = cores
+  const view = await renderSlots(true, false)
+  onTestFinished(async () => {
+    state.cores = previous
+    await view.unmount()
+  })
+
+  const bundled = m.settings_clash_core_manager_bundled()
+  const rows = view.container.querySelectorAll(
+    '[data-slot="core-manager-slot"]',
+  )
+  expect(Array.from(rows, (row) => row.textContent?.includes(bundled))).toEqual(
+    [true, false, false, false, false, false],
+  )
+  expect(rows[1]?.querySelector('[data-slot="core-slot-blocked"]')).toBeNull()
+  expect(rows[4]?.textContent).toContain(
+    m.settings_clash_core_manager_external(),
+  )
+  await view
+    .getByRole('button', {
+      name: `Mihomo Alpha ${m.settings_clash_core_manager_variants()}`,
+    })
+    .click()
+  const dialog = page.getByRole('dialog')
+  await expect.element(dialog).toBeVisible()
+  expect(dialog.element().textContent).not.toContain(bundled)
+  expect(dialog.element().textContent).toContain(
+    m.settings_clash_core_manager_parsed(),
+  )
+  const radios = page.getByRole('radio')
+  await expect.element(radios.nth(0)).toBeEnabled()
+  await radios.nth(1).click()
+  await expect.element(radios.nth(1)).toHaveAttribute('aria-checked', 'true')
+  await radios.nth(0).click()
+  await page
+    .getByRole('button', {
+      name: m.settings_clash_core_manager_install(),
+      exact: true,
+    })
+    .click()
+  await expect.poll(() => state.updateCore.mock.calls.length).toBe(1)
+  expect(state.updateCore).toHaveBeenCalledWith('mihomo-alpha')
 })
 
 test('a failed core switch shows an inline alert instead of a modal error notification', async ({

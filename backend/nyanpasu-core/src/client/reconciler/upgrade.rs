@@ -5,7 +5,7 @@ use std::sync::Arc;
 use nyanpasu_config::application::ClashCore;
 use nyanpasu_contracts::{
     core_compat::{BlockReason, CorePolicy, POLICY_BYTES},
-    core_version::CoreVersionReader,
+    core_version::{CoreOrigin, CoreVersionReader},
 };
 use nyanpasu_runtime_values::execution_host::ExecutionHost;
 use ractor::rpc::CallResult;
@@ -35,7 +35,7 @@ impl RuntimeReconcilerState {
         let core = app.core;
         let resolved = reader.resolve(core).await?;
         // Only the default core is guaranteed to be included in every future bundle.
-        if resolved.provenance.is_none() && core != ClashCore::Mihomo {
+        if !matches!(resolved.origin, CoreOrigin::Managed(_)) && core != ClashCore::Mihomo {
             return Err(BlockReason::Missing);
         }
         let installed: CorePolicy =

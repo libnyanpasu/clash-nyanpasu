@@ -5,7 +5,7 @@ use nyanpasu_config::application::ClashCore;
 use nyanpasu_contracts::{
     core_compat::{BinarySha256, BlockReason, CoreIdentity},
     core_install::ManagedCoreStore,
-    core_version::{CoreVersionReader, ResolvedCore},
+    core_version::{CoreOrigin, CoreVersionReader, ResolvedCore},
 };
 use nyanpasu_paths::PathResolver;
 use std::{fs::File, path::PathBuf, sync::Arc};
@@ -26,7 +26,11 @@ impl CorePrograms {
         Self::new(paths, managed)
     }
 
-    async fn probe(core: ClashCore, path: PathBuf) -> Result<ResolvedCore, BlockReason> {
+    async fn probe(
+        core: ClashCore,
+        path: PathBuf,
+        origin: CoreOrigin,
+    ) -> Result<ResolvedCore, BlockReason> {
         let binary = path.clone();
         let digest = tokio::task::spawn_blocking(move || {
             let meta = std::fs::symlink_metadata(&binary)?;
@@ -62,7 +66,7 @@ impl CorePrograms {
         Ok(ResolvedCore {
             path,
             identity,
-            provenance: None,
+            origin,
         })
     }
 }
@@ -86,14 +90,22 @@ impl CoreVersionReader for CorePrograms {
             return Ok(ResolvedCore {
                 path,
                 identity: record.identity,
-                provenance: Some(record.provenance),
+                origin: CoreOrigin::Managed(record.provenance),
             });
         }
         let executable = format!("{}{}", core.binary_name(), std::env::consts::EXE_SUFFIX);
+        if let Some(path) = self.paths.core_binary_override(&executable) {
+            return Self::probe(core, path.as_std_path().to_owned(), CoreOrigin::External).await;
+        }
+        // Older installers left optional sidecars behind. Do not even run
+        // their version probes when no managed installation exists.
+        if core != ClashCore::Mihomo {
+            return Err(BlockReason::Missing);
+        }
         let path = self
             .paths
-            .find_binary_path(&executable)
+            .find_bundled_binary(&executable)
             .map_err(|_| BlockReason::Missing)?;
-        Self::probe(core, path.into_std_path_buf()).await
+        Self::probe(core, path.into_std_path_buf(), CoreOrigin::Bundled).await
     }
 }

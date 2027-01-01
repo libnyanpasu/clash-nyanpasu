@@ -111,6 +111,31 @@ fn development_binaries() -> BTreeMap<String, Utf8PathBuf> {
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    async fn only_the_bundled_core_is_probed_in_the_install_directory() {
+        use nyanpasu_config::application::ClashCore;
+        use nyanpasu_contracts::{core_compat::BlockReason, core_version::CoreVersionReader as _};
+        use nyanpasu_os::core_version::CorePrograms;
+        use strum::VariantArray as _;
+
+        let dir = tempfile::tempdir().unwrap();
+        let root = Utf8PathBuf::from_path_buf(dir.path().to_owned()).unwrap();
+        let paths = PathResolver::with_base_dirs(root.join("config"), root.join("data"));
+        let install = paths.app_data_dir().join("install");
+        fs::create_dir_all(&install).unwrap();
+        let reader = CorePrograms::filesystem(paths.with_install_dir(install.clone()));
+        for &slot in ClashCore::VARIANTS {
+            let name = format!("{}{}", slot.binary_name(), std::env::consts::EXE_SUFFIX);
+            fs::write(install.join(name), b"not an executable").unwrap();
+            let expected = if slot == ClashCore::Mihomo {
+                BlockReason::InvalidRecord
+            } else {
+                BlockReason::Missing
+            };
+            assert_eq!(reader.resolve(slot).await.unwrap_err(), expected, "{slot}");
+        }
+    }
+
     #[test]
     fn cli_update_cleanup_removes_only_the_installers_regular_backup_files() {
         let directory = tempfile::tempdir().unwrap();

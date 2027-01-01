@@ -203,8 +203,6 @@ const binaryNames = [
   'mihomo.exe',
   'nyanpasu-service.exe',
   'nyanpasu-cli.exe',
-  'clash-rs.exe',
-  'meow.exe',
 ]
 
 async function addBuild(directory: string) {
@@ -213,7 +211,13 @@ async function addBuild(directory: string) {
   await mkdir(path.join(buildDir, 'resources'), { recursive: true })
   await mkdir(path.join(buildDir, 'skills/nyanpasu-cli'), { recursive: true })
   await mkdir(path.join(buildDir, 'completions'), { recursive: true })
-  for (const name of binaryNames) {
+  // A reused build directory may still contain cores from an older release.
+  for (const name of [
+    ...binaryNames,
+    'clash-rs.exe',
+    'meow.exe',
+    'mihomo-alpha.exe',
+  ]) {
     await writeFile(path.join(buildDir, name), `binary:${name}`)
   }
   await writeFile(path.join(buildDir, 'resources/geoip.dat'), 'geoip')

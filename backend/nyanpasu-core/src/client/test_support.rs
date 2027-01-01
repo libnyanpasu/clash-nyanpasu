@@ -860,7 +860,7 @@ pub fn test_core_versions() -> Arc<dyn core_version::CoreVersionReader> {
         Ok(core_version::ResolvedCore {
             identity: record.identity,
             path: "fake-core".into(),
-            provenance: Some(record.provenance),
+            origin: core_version::CoreOrigin::Managed(record.provenance),
         })
     });
     Arc::new(reader)

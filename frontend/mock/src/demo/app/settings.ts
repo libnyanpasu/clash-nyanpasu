@@ -58,7 +58,7 @@ function coreSlots(world: DemoWorld): CoreSlotSummary_Serialize[] {
   return CORES.map((core) => ({
     core,
     selected: world.app.config.core === core,
-    source: core.endsWith('-alpha') ? 'managed' : 'bundled',
+    source: core === 'mihomo' ? 'bundled' : 'managed',
     version: CORE_VERSIONS[core],
     blocked: null,
     unanchored: core.endsWith('-alpha'),

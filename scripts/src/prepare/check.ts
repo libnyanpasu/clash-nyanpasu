@@ -76,13 +76,12 @@ export function manifestTasks(
   sidecarHost: string,
 ): ManifestTask[] {
   const suffix = sidecarHost.includes('windows') ? '.exe' : ''
-  const cores = ['mihomo', 'clash-rs', 'meow']
   return [
-    ...cores.map((name) => ({
-      name,
-      resource: name,
-      output: path.join(dirs.sidecarDir, `${name}-${sidecarHost}${suffix}`),
-    })),
+    {
+      name: 'mihomo',
+      resource: 'mihomo',
+      output: path.join(dirs.sidecarDir, `mihomo-${sidecarHost}${suffix}`),
+    },
     {
       name: 'mmdb',
       resource: 'country_mmdb',

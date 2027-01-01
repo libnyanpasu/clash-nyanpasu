@@ -169,8 +169,9 @@ function CoreSlotRow({
     stateLabel: updaterStateLabel,
   } = useCoreUpdateTask(core, item)
 
-  // Avoid duplicating the current core's block message that CurrentCoreCard already displays.
-  const showInlineBlockedReason = Boolean(blockedReason && !isSelected)
+  // Optional downloads already carry a "Not installed" badge.
+  const showInlineBlockedReason =
+    !isSelected && !(showMissingDownload && blockedReason === 'missing')
   const urgentBlock = Boolean(blockedReason && isUrgentSlotBlock(blockedReason))
 
   return (

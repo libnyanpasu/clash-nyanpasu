@@ -1,3 +1,5 @@
+// Without the icon, only the button styles give the trigger its full hit area.
+import '@/assets/styles/tailwind.css'
 import { expect, test, vi, type TestContext } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { userEvent } from 'vitest/browser'
@@ -456,11 +458,16 @@ test('a backup opens from its menu', async ({ onTestFinished }) => {
   await expect.poll(() => backupMenus(view).length).toBe(3)
   const menus = backupMenus(view)
   await userEvent.click(menus[0])
+  expect(open).not.toHaveBeenCalled()
   await view
     .getByRole('menuitem', { name: m.settings_storage_backup_open() })
     .click()
 
-  await expect.poll(() => open).toHaveBeenCalledWith({ name: BACKUPS[0].name })
+  await expect
+    .poll(() => open)
+    .toHaveBeenCalledExactlyOnceWith({
+      name: BACKUPS[0].name,
+    })
 })
 
 test('deleting a backup asks first and cannot be dismissed while it runs', async ({

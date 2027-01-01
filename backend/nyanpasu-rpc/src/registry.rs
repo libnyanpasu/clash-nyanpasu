@@ -46,10 +46,12 @@ impl<T: ?Sized> std::ops::Deref for RpcState<'_, T> {
     }
 }
 
-impl<T: ?Sized> specta::function::FunctionArg for RpcState<'_, T> {
-    fn to_datatype(_: &mut specta::Types) -> Option<specta::datatype::DataType> {
-        None
-    }
+/// Wire signature collected by the RPC macro without host-injected parameters.
+pub struct CommandSchema {
+    pub name: &'static str,
+    pub docs: &'static str,
+    pub args: Vec<(&'static str, specta::datatype::DataType)>,
+    pub result: Option<specta::datatype::DataType>,
 }
 
 /// Transport-resolved caller identity, scopes, and owner label omitted from wire schemas.
@@ -96,12 +98,6 @@ impl RpcCaller {
     }
 }
 
-impl specta::function::FunctionArg for RpcCaller {
-    fn to_datatype(_: &mut specta::Types) -> Option<specta::datatype::DataType> {
-        None
-    }
-}
-
 const RPC_DESCRIBE_PROTOCOL_VERSION: u32 = nyanpasu_rpc_protocol::frame::PROTOCOL_VERSION;
 
 fn describe(
@@ -132,12 +128,6 @@ impl RpcDescribeContext {
     #[must_use]
     pub fn into_response(self) -> RpcDescribeResponse {
         self.response
-    }
-}
-
-impl specta::function::FunctionArg for RpcDescribeContext {
-    fn to_datatype(_: &mut specta::Types) -> Option<specta::datatype::DataType> {
-        None
     }
 }
 

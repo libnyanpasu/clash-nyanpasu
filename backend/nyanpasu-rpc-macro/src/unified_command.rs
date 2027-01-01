@@ -1,6 +1,6 @@
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
-use syn::{Error, FnArg, ItemFn, Pat, ReturnType, Type, spanned::Spanned};
+use syn::{Error, FnArg, ItemFn, Pat, ReturnType, Type, ext::IdentExt as _, spanned::Spanned};
 
 #[derive(Default)]
 /// The arguments of `#[rpc(...)]`.
@@ -252,6 +252,7 @@ pub fn expand_with_options(item: ItemFn, options: Options) -> syn::Result<TokenS
     implementation.vis = syn::Visibility::Inherited;
     implementation.sig.ident = implementation_name.clone();
 
+    let mut schema_args = Vec::new();
     let mut wrapper_args = Vec::new();
     let mut neutral_args = Vec::new();
     let mut dependency_bindings = Vec::new();
@@ -328,20 +329,21 @@ pub fn expand_with_options(item: ItemFn, options: Options) -> syn::Result<TokenS
         {
             wrapper_args.push(quote!(#ident));
             neutral_supported = false;
-        } else if is_tauri_channel(&argument.ty) {
-            // Decode the frontend descriptor, then bind it to the invoking webview.
-            // Channel commands remain unsupported over HTTP.
-            neutral_supported = false;
-            wrapper_args.push(quote!(#ident));
-            tauri_fields.push(quote!(#ident: ::tauri::ipc::JavaScriptChannelId));
-            tauri_field_names.push(ident.clone());
         } else {
-            let ty = argument.ty.clone();
+            let ty = &argument.ty;
+            let key = ident.unraw().to_string();
+            schema_args.push(quote!((#key, <#ty as ::specta::Type>::definition(types))));
+            wrapper_args.push(quote!(#ident));
+            tauri_field_names.push(ident.clone());
+            if is_tauri_channel(ty) {
+                // Export the typed channel but bind its descriptor on the invoking webview.
+                neutral_supported = false;
+                tauri_fields.push(quote!(#ident: ::tauri::ipc::JavaScriptChannelId));
+                continue;
+            }
             fields.push(quote!(#ident: #ty));
             field_names.push(ident.clone());
             tauri_fields.push(quote!(#ident: #ty));
-            tauri_field_names.push(ident.clone());
-            wrapper_args.push(quote!(#ident));
             neutral_args.push(quote!(#ident));
             if contains_reference(&argument.ty) {
                 tauri_supported = false;
@@ -359,6 +361,14 @@ pub fn expand_with_options(item: ItemFn, options: Options) -> syn::Result<TokenS
         }
     });
     let vis = &item.vis;
+    let docs = attrs.iter().filter_map(|attr| match &attr.meta {
+        syn::Meta::NameValue(meta) if meta.path.is_ident("doc") => Some(&meta.value),
+        _ => None,
+    });
+    let result = match &original.output {
+        ReturnType::Default => quote!(None),
+        ReturnType::Type(_, ty) => quote!(Some(<#ty as ::specta::Type>::definition(types))),
+    };
     let block = &item.block;
     let wrapper_call = call(
         &implementation_name,
@@ -528,10 +538,30 @@ pub fn expand_with_options(item: ItemFn, options: Options) -> syn::Result<TokenS
         format_ident!("_params")
     };
 
+    // Private handlers are local fixtures and may return non-wire errors.
+    // Only commands visible to the shell need a Specta signature.
+    let schema = (!matches!(vis, syn::Visibility::Inherited)).then(|| quote! {
+        #(#cfg_attrs)*
+        /// Schema for the command of the same name, independent of its transport.
+        #vis mod #name {
+            use super::*;
+
+            /// Register the wire types and return their command signature.
+            pub fn schema(types: &mut ::specta::Types) -> ::nyanpasu_rpc::registry::CommandSchema {
+                ::nyanpasu_rpc::registry::CommandSchema {
+                    name: stringify!(#name),
+                    docs: concat!(#(#docs, "\n",)*).trim_end(),
+                    args: vec![#(#schema_args),*],
+                    result: #result,
+                }
+            }
+        }
+    });
+
     Ok(quote! {
         #implementation
         #wrapper
-
+        #schema
         #name_check
 
         #(#cfg_attrs)*
@@ -1427,7 +1457,6 @@ mod tests {
     fn neutral_expansion_contains_no_tauri_types() {
         let command = syn::parse_quote! {
             #[nyanpasu_rpc::rpc(owner, result, expose = [http, local])]
-            #[specta::specta]
             pub async fn shared(
                 client: RpcState<'_, NyanpasuClient>, storage: RpcState<'_, Storage>, paths: RpcState<'_, PathResolver>,
                 caller: RpcCaller, page_size: usize,
@@ -1445,7 +1474,8 @@ mod tests {
                 "neutral expansion contains {forbidden}"
             );
         }
-        assert!(expanded.contains("specta :: specta"));
+        assert!(expanded.contains("CommandSchema"));
+        assert!(expanded.contains("\"page_size\""));
         assert!(expanded.contains("& dependencies . client"));
         assert!(expanded.contains("& dependencies . storage"));
         assert!(expanded.contains("& dependencies . paths"));

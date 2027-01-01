@@ -92,7 +92,6 @@ pub struct FileDialogFilter {
 
 #[nyanpasu_rpc::rpc(capabilities(dialog), expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub async fn ask_native_dialog(
     app_handle: AppHandle,
     message: String,
@@ -124,7 +123,6 @@ pub async fn ask_native_dialog(
 
 #[nyanpasu_rpc::rpc(capabilities(dialog), expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub async fn collect_logs(
     app_handle: AppHandle,
     paths: State<'_, PathResolver>,
@@ -156,7 +154,6 @@ pub async fn collect_logs(
 
 #[nyanpasu_rpc::rpc(capabilities(clipboard), expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub fn copy_clash_env(
     app_handle: AppHandle,
     client: State<'_, NyanpasuClient>,
@@ -167,7 +164,6 @@ pub fn copy_clash_env(
 
 #[nyanpasu_rpc::rpc(capabilities(elevation), expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub async fn flush_system_dns_cache(client: State<'_, NyanpasuClient>) -> Result {
     client.flush_system_dns_cache().await?;
     Ok(())
@@ -176,7 +172,6 @@ pub async fn flush_system_dns_cache(client: State<'_, NyanpasuClient>) -> Result
 /// Links the bundled `nyanpasu-cli` onto the user's `PATH`, for the macOS app and the AppImage.
 #[nyanpasu_rpc::rpc(capabilities(os_integration), expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub async fn install_cli(paths: State<'_, PathResolver>) -> Result<CliInstallation> {
     cli_install::install_cli(&paths)
         .await
@@ -186,7 +181,6 @@ pub async fn install_cli(paths: State<'_, PathResolver>) -> Result<CliInstallati
 /// Adds or removes only the bundled CLI's directory in the current Windows user's PATH.
 #[nyanpasu_rpc::rpc(capabilities(os_integration), expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub async fn set_cli_user_path(paths: State<'_, PathResolver>, enabled: bool) -> Result {
     cli_install::set_cli_user_path(paths, enabled)
         .await
@@ -197,7 +191,6 @@ pub async fn set_cli_user_path(paths: State<'_, PathResolver>, enabled: bool) ->
 /// this computer, so only the desktop asks.
 #[nyanpasu_rpc::rpc(query, capabilities(os_integration), expose = [], sensitive)]
 #[tauri::command]
-#[specta::specta]
 pub async fn get_cli_integration(paths: State<'_, PathResolver>) -> Result<CliIntegration> {
     cli_install::cli_integration(&paths)
         .await
@@ -207,7 +200,6 @@ pub async fn get_cli_integration(paths: State<'_, PathResolver>) -> Result<CliIn
 /// Links (or, where links are refused, copies) the agent skill into one agent's folder.
 #[nyanpasu_rpc::rpc(capabilities(os_integration), expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub async fn install_agent_skill(
     paths: State<'_, PathResolver>,
     agent: SkillAgent,
@@ -221,7 +213,6 @@ pub async fn install_agent_skill(
 #[cfg(windows)]
 #[nyanpasu_rpc::rpc(capabilities(elevation), expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub async fn invoke_uwp_tool(
     app_handle: tauri::AppHandle,
     client: State<'_, NyanpasuClient>,
@@ -236,14 +227,12 @@ pub async fn invoke_uwp_tool(
 #[cfg(not(windows))]
 #[nyanpasu_rpc::rpc(expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub async fn invoke_uwp_tool() -> Result {
     Ok(())
 }
 
 #[nyanpasu_rpc::rpc(capabilities(opener), expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub fn open_app_config_dir(paths: State<'_, PathResolver>) -> Result<()> {
     (crate::utils::open::that(paths.app_config_dir()))?;
     Ok(())
@@ -251,7 +240,6 @@ pub fn open_app_config_dir(paths: State<'_, PathResolver>) -> Result<()> {
 
 #[nyanpasu_rpc::rpc(capabilities(opener), expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub fn open_app_data_dir(paths: State<'_, PathResolver>) -> Result<()> {
     (crate::utils::open::that(paths.app_data_dir()))?;
     Ok(())
@@ -259,7 +247,6 @@ pub fn open_app_data_dir(paths: State<'_, PathResolver>) -> Result<()> {
 
 #[nyanpasu_rpc::rpc(capabilities(opener), expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub fn open_backups_dir(client: State<'_, NyanpasuClient>) -> Result<()> {
     (crate::utils::open::that(client.backups_dir()?))?;
     Ok(())
@@ -268,7 +255,6 @@ pub fn open_backups_dir(client: State<'_, NyanpasuClient>) -> Result<()> {
 /// Opens one configuration backup directory; the name cannot leave the backups directory.
 #[nyanpasu_rpc::rpc(capabilities(opener), expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub fn open_config_backup(client: State<'_, NyanpasuClient>, name: String) -> Result<()> {
     let name = nyanpasu_migration::backup::BackupName::parse(&name)?;
     (crate::utils::open::that(client.config_backup_path(&name)?))?;
@@ -277,7 +263,6 @@ pub fn open_config_backup(client: State<'_, NyanpasuClient>, name: String) -> Re
 
 #[nyanpasu_rpc::rpc(capabilities(opener), expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub fn open_core_logs_dir(client: State<'_, NyanpasuClient>) -> Result<()> {
     crate::utils::open::that(
         client
@@ -289,7 +274,6 @@ pub fn open_core_logs_dir(client: State<'_, NyanpasuClient>) -> Result<()> {
 
 #[nyanpasu_rpc::rpc(capabilities(opener), expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub fn open_logs_dir(paths: State<'_, PathResolver>) -> Result<()> {
     (crate::utils::open::that(paths.app_logs_dir()))?;
     Ok(())
@@ -297,7 +281,6 @@ pub fn open_logs_dir(paths: State<'_, PathResolver>) -> Result<()> {
 
 #[nyanpasu_rpc::rpc(capabilities(dialog), expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub async fn open_native_file_dialog(
     app_handle: AppHandle,
     title: Option<String>,
@@ -331,7 +314,6 @@ pub async fn open_native_file_dialog(
 /// Asks the user to pick a folder; `None` when the dialog was dismissed.
 #[nyanpasu_rpc::rpc(capabilities(dialog), expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub async fn open_native_folder_dialog(
     app_handle: AppHandle,
     title: Option<String>,
@@ -355,7 +337,6 @@ pub async fn open_native_folder_dialog(
 
 #[nyanpasu_rpc::rpc(capabilities(opener), expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub fn open_that(path: String) -> Result {
     (crate::utils::open::that(path))?;
     Ok(())
@@ -363,7 +344,6 @@ pub fn open_that(path: String) -> Result {
 
 #[nyanpasu_rpc::rpc(capabilities(opener), expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub fn open_web_url(url: String) -> Result<()> {
     (crate::utils::open::that(url))?;
     Ok(())
@@ -371,7 +351,6 @@ pub fn open_web_url(url: String) -> Result<()> {
 
 #[nyanpasu_rpc::rpc(capabilities(clipboard), query, expose = [], sensitive)]
 #[tauri::command]
-#[specta::specta]
 pub async fn read_clipboard_text(app_handle: AppHandle) -> Result<String> {
     Ok(app_handle
         .clipboard()
@@ -381,7 +360,6 @@ pub async fn read_clipboard_text(app_handle: AppHandle) -> Result<String> {
 
 #[nyanpasu_rpc::rpc(capabilities(opener), expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub fn report_issue(
     paths: State<'_, PathResolver>,
     client: State<'_, NyanpasuClient>,
@@ -393,7 +371,6 @@ pub fn report_issue(
 
 #[nyanpasu_rpc::rpc(capabilities(dialog), expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub async fn show_native_message_dialog(
     app_handle: AppHandle,
     message: String,
@@ -446,7 +423,6 @@ pub async fn show_native_message_dialog(
 
 #[nyanpasu_rpc::rpc(capabilities(notification), expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub async fn show_native_notification(
     app_handle: AppHandle,
     title: String,
@@ -465,14 +441,12 @@ pub async fn show_native_notification(
 /// every such event.
 #[nyanpasu_rpc::rpc(capabilities(deep_link), expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub async fn take_pending_deep_links(pending: State<'_, PendingDeepLinks>) -> Result<Vec<String>> {
     Ok(pending.take_all())
 }
 
 #[nyanpasu_rpc::rpc(capabilities(opener), expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub async fn view_profile(client: State<'_, NyanpasuClient>, uid: ProfileId) -> Result {
     let path = client.get_profile_materialized_path(uid.clone()).await?;
     if !path.exists() {
@@ -484,7 +458,6 @@ pub async fn view_profile(client: State<'_, NyanpasuClient>, uid: ProfileId) -> 
 
 #[nyanpasu_rpc::rpc(capabilities(opener), expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub async fn open_profile(client: State<'_, NyanpasuClient>, uid: ProfileId) -> Result {
     let path = client.get_profile_materialized_path(uid.clone()).await?;
     if !path.exists() {
@@ -497,7 +470,6 @@ pub async fn open_profile(client: State<'_, NyanpasuClient>, uid: ProfileId) -> 
 /// The selected program is a desktop-only, device-local preference.
 #[nyanpasu_rpc::rpc(privacy, capabilities(opener), expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub async fn set_profile_file_opener(
     client: State<'_, NyanpasuClient>,
     opener: ProfileFileOpener,
@@ -514,7 +486,6 @@ pub async fn set_profile_file_opener(
 
 #[nyanpasu_rpc::rpc(capabilities(clipboard), expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub async fn write_clipboard_text(app_handle: AppHandle, text: String) -> Result {
     app_handle
         .clipboard()

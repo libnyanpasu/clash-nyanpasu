@@ -30,7 +30,6 @@ pub struct CreatedRemoteAccessToken {
 }
 
 #[nyanpasu_rpc::rpc(query)]
-#[specta::specta]
 pub async fn list_remote_access_tokens(
     client: RpcState<'_, NyanpasuClient>,
 ) -> Result<Vec<AccessTokenSummary>> {
@@ -38,7 +37,6 @@ pub async fn list_remote_access_tokens(
 }
 
 #[nyanpasu_rpc::rpc]
-#[specta::specta]
 pub async fn create_remote_access_token(
     client: RpcState<'_, NyanpasuClient>,
     request: CreateRemoteAccessTokenRequest,
@@ -57,7 +55,6 @@ pub async fn create_remote_access_token(
 }
 
 #[nyanpasu_rpc::rpc]
-#[specta::specta]
 pub async fn revoke_remote_access_token(
     client: RpcState<'_, NyanpasuClient>,
     id: TokenId,

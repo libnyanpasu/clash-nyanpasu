@@ -14,7 +14,6 @@ nyanpasu_rpc::resource!(event "storage-resync-event", targets = [desktop, http])
 /// Debug: clears all frontend KV entries (keys with the `web:` prefix).
 /// Internal storage entries used by other subsystems are left intact.
 #[nyanpasu_rpc::rpc]
-#[specta::specta]
 pub fn clear_storage(storage: RpcState<'_, Storage>) -> Result {
     let web_keys: Vec<String> = storage
         .get_all()?
@@ -31,7 +30,6 @@ pub fn clear_storage(storage: RpcState<'_, Storage>) -> Result {
 /// Debug: returns all frontend KV entries (keys with the `web:` prefix).
 /// Internal storage entries used by other subsystems are excluded.
 #[nyanpasu_rpc::rpc(query, sensitive)]
-#[specta::specta]
 pub fn get_all_storage_items(storage: RpcState<'_, Storage>) -> Result<Vec<StorageEntry>> {
     let items = storage.get_all()?;
     Ok(items
@@ -48,7 +46,6 @@ pub fn get_all_storage_items(storage: RpcState<'_, Storage>) -> Result<Vec<Stora
 }
 
 #[nyanpasu_rpc::rpc(operation = nyanpasu_rpc_protocol::operations::GetStorageItem, query, sensitive)]
-#[specta::specta]
 pub fn get_storage_item(
     storage: RpcState<'_, Storage>,
     key: String,
@@ -57,13 +54,11 @@ pub fn get_storage_item(
 }
 
 #[nyanpasu_rpc::rpc(operation = nyanpasu_rpc_protocol::operations::RemoveStorageItem)]
-#[specta::specta]
 pub fn remove_storage_item(storage: RpcState<'_, Storage>, key: String) -> Result<StorageRevision> {
     Ok(storage.remove_item(web_key(&key))?)
 }
 
 #[nyanpasu_rpc::rpc(operation = nyanpasu_rpc_protocol::operations::SetStorageItem)]
-#[specta::specta]
 pub fn set_storage_item(
     storage: RpcState<'_, Storage>,
     key: String,

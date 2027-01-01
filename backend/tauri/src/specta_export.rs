@@ -41,15 +41,32 @@ pub(crate) fn build_transport_builder() -> tauri_specta::Builder<tauri::Wry> {
 
 /// Collect only function schemas; shared declarations have no native wrappers.
 macro_rules! schema_commands {
-    ($($command:tt)*) => {
-        tauri_specta::Commands::<tauri::Wry>(
-            std::sync::Arc::new(|_| false),
-            std::sync::Arc::new(|types: &mut specta::Types| tauri_specta::CollectedCommands {
-                functions: specta::function::collect_functions![$($command)*](types),
-                accessor_names: Default::default(),
-            }),
+    ($($($command:ident)::+),* $(,)?) => {
+        // The public collector requires a Tauri handler for every command.
+        // Keep this macro-only constructor isolated here and covered by the binding export test.
+        tauri_specta::internal::command::<tauri::Wry, _, _>(
+            |_| false,
+            |types| vec![$($crate::specta_export::command_schema($($command)::+::schema(types))),*],
         )
     };
+}
+
+fn command_schema(schema: nyanpasu_rpc::registry::CommandSchema) -> tauri_specta::Command {
+    tauri_specta::Command {
+        name: schema.name.into(),
+        accessor: schema.name.into(),
+        args: schema
+            .args
+            .into_iter()
+            .map(|(name, ty)| tauri_specta::CommandArg {
+                name: tauri_specta::Casing::CamelCase.apply(name),
+                ty,
+            })
+            .collect(),
+        result: schema.result,
+        docs: schema.docs.into(),
+        deprecated: None,
+    }
 }
 
 pub(crate) fn build_specta_builder() -> (String, tauri_specta::Builder<tauri::Wry>) {
@@ -554,6 +571,11 @@ fn adapt_command_transport(path: impl AsRef<std::path::Path>) -> std::io::Result
             .find("/* Constants */")
             .unwrap_or(types_at - events_at),
     );
+    // Built-in window events belong only to the native transport. The shared
+    // client exposes the application events registered on the RPC bus.
+    let (events, _) = events
+        .split_once("/** Built-in Tauri events */")
+        .ok_or_else(|| Error::new(ErrorKind::InvalidData, "missing built-in Tauri events"))?;
     let events_and_separator = events.replacen(events_start, "", 1);
     let event_object_at = events_and_separator
         .find("export const events = {")
@@ -972,8 +994,11 @@ mod tests {
             .expect("query-bindings.ts must exist after export");
         assert!(transport_generated.contains("invoke as __TAURI_INVOKE"));
         assert!(transport_generated.contains("callRpc:"));
+        assert!(transport_generated.contains("export const tauriEvents"));
         assert!(!transport_generated.contains("getProfiles:"));
         assert!(generated.contains("createRpcClient"));
+        assert!(!generated.contains("tauriEvents"));
+        assert!(generated.contains("onProgress: Channel<StorageUsage_Serialize>"));
         assert!(generated.contains("transport.commands.invoke"));
         assert!(!generated.contains("__TAURI_INVOKE"));
         assert!(!generated.contains("export const queries ="));
@@ -1628,19 +1653,16 @@ mod tests {
         }
 
         #[tauri::command]
-        #[specta::specta]
         fn probe_u32_cmd() -> ProbeConcreteU32 {
             unreachable!("type-export regression only")
         }
 
         #[tauri::command]
-        #[specta::specta]
         fn probe_string_cmd() -> ProbeConcreteString {
             unreachable!("type-export regression only")
         }
 
         #[tauri::command]
-        #[specta::specta]
         fn probe_inline_u32_cmd() -> ProbeInlineOutcome<u32> {
             unreachable!("type-export regression only")
         }

@@ -7,7 +7,6 @@ use nyanpasu_rpc_protocol::types::{RpcFolderMutationOutcome, RpcUnitMutationOutc
 use crate::{error::Result, registry::RpcState};
 
 #[nyanpasu_rpc::rpc(privacy, optional_capabilities(presentation))]
-#[specta::specta]
 pub async fn create_profile_folder(
     client: RpcState<'_, NyanpasuClient>,
     name: String,
@@ -17,7 +16,6 @@ pub async fn create_profile_folder(
 }
 
 #[nyanpasu_rpc::rpc(privacy, optional_capabilities(presentation))]
-#[specta::specta]
 pub async fn create_proxy_group_folder(
     client: RpcState<'_, NyanpasuClient>,
     profile: ProfileId,
@@ -31,7 +29,6 @@ pub async fn create_proxy_group_folder(
 }
 
 #[nyanpasu_rpc::rpc(privacy, optional_capabilities(presentation))]
-#[specta::specta]
 pub async fn set_profile_layout(
     client: RpcState<'_, NyanpasuClient>,
     layout: ProfileLayout,
@@ -40,7 +37,6 @@ pub async fn set_profile_layout(
 }
 
 #[nyanpasu_rpc::rpc(privacy, optional_capabilities(presentation))]
-#[specta::specta]
 pub async fn set_proxy_group_layout(
     client: RpcState<'_, NyanpasuClient>,
     profile: ProfileId,

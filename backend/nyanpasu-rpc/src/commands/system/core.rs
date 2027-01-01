@@ -15,7 +15,6 @@ nyanpasu_rpc::resource!(event "core-status-summary-changed-event", targets = [de
 nyanpasu_rpc::resource!(event "core-status-changed-event", targets = [desktop, http, local], sensitive);
 
 #[nyanpasu_rpc::rpc(optional_capabilities(elevation, os_integration, presentation))]
-#[specta::specta]
 pub async fn change_clash_core(
     client: RpcState<'_, NyanpasuClient>,
     clash_core: ClashCore,
@@ -25,7 +24,6 @@ pub async fn change_clash_core(
 }
 
 #[nyanpasu_rpc::rpc(query)]
-#[specta::specta]
 pub async fn clash_api_get_version(
     client: RpcState<'_, NyanpasuClient>,
 ) -> Result<nyanpasu_core::clash::api::ClashVersion> {
@@ -33,7 +31,6 @@ pub async fn clash_api_get_version(
 }
 
 #[nyanpasu_rpc::rpc(expose = [])]
-#[specta::specta]
 pub async fn refresh_core_catalog(client: RpcState<'_, NyanpasuClient>) -> Result<()> {
     client.refresh_core_catalog().await?;
     Ok(())
@@ -41,7 +38,6 @@ pub async fn refresh_core_catalog(client: RpcState<'_, NyanpasuClient>) -> Resul
 
 /// Download a verified core and return the task to follow.
 #[nyanpasu_rpc::rpc(optional_capabilities(presentation), expose = [])]
-#[specta::specta]
 pub async fn update_core(
     client: RpcState<'_, NyanpasuClient>,
     core_type: ClashCore,
@@ -50,13 +46,11 @@ pub async fn update_core(
 }
 
 #[nyanpasu_rpc::rpc(query, expose = [http], sensitive)]
-#[specta::specta]
 pub async fn list_core_slots(client: RpcState<'_, NyanpasuClient>) -> Result<Vec<CoreSlot>> {
     Ok(client.list_core_slots().await?)
 }
 
 #[nyanpasu_rpc::rpc(query, expose = [http])]
-#[specta::specta]
 pub async fn list_core_slots_summary(
     client: RpcState<'_, NyanpasuClient>,
 ) -> Result<Vec<CoreSlotSummary>> {
@@ -69,7 +63,6 @@ pub async fn list_core_slots_summary(
 }
 
 #[nyanpasu_rpc::rpc(query, expose = [http], sensitive)]
-#[specta::specta]
 pub async fn inspect_core_catalog(
     client: RpcState<'_, NyanpasuClient>,
 ) -> Result<Vec<CatalogSlot>> {
@@ -77,7 +70,6 @@ pub async fn inspect_core_catalog(
 }
 
 #[nyanpasu_rpc::rpc(query, expose = [http])]
-#[specta::specta]
 pub async fn inspect_core_catalog_summary(
     client: RpcState<'_, NyanpasuClient>,
 ) -> Result<Vec<CatalogSlotSummary>> {
@@ -90,7 +82,6 @@ pub async fn inspect_core_catalog_summary(
 }
 
 #[nyanpasu_rpc::rpc(query)]
-#[specta::specta]
 pub async fn get_config_features(client: RpcState<'_, NyanpasuClient>) -> Result<ConfigFeatures> {
     Ok(client.config_features())
 }
@@ -98,7 +89,6 @@ pub async fn get_config_features(client: RpcState<'_, NyanpasuClient>) -> Result
 /// The agent skills a core ships. Their folders are on the host that runs
 /// Nyanpasu, which is also where an agent driving the core has to run.
 #[nyanpasu_rpc::rpc(query, expose = [http], sensitive)]
-#[specta::specta]
 pub async fn get_core_agent_skills(
     client: RpcState<'_, NyanpasuClient>,
     core_type: ClashCore,
@@ -109,7 +99,6 @@ pub async fn get_core_agent_skills(
 /// Safe agent skill names and descriptions without local filesystem directories.
 /// The full skills (including `dir`) are returned by [`get_core_agent_skills`].
 #[nyanpasu_rpc::rpc(query, expose = [http])]
-#[specta::specta]
 pub async fn get_core_agent_skills_summary(
     client: RpcState<'_, NyanpasuClient>,
     core_type: ClashCore,
@@ -118,13 +107,11 @@ pub async fn get_core_agent_skills_summary(
 }
 
 #[nyanpasu_rpc::rpc(query, expose = [http], sensitive, no_ubus = "opens a directory on the desktop")]
-#[specta::specta]
 pub fn get_core_dir(resolver: RpcState<'_, dyn CoreDirectoryResolver>) -> Result<String> {
     resolver.core_directory()
 }
 
 #[nyanpasu_rpc::rpc(operation = nyanpasu_rpc_protocol::operations::GetCoreStatus, query, sensitive)]
-#[specta::specta]
 pub async fn get_core_status(
     client: RpcState<'_, NyanpasuClient>,
 ) -> Result<nyanpasu_runtime_values::core_status::CoreStatusInfo> {
@@ -133,7 +120,6 @@ pub async fn get_core_status(
 
 /// Which core is running and in what state, without controller endpoints or failure text.
 #[nyanpasu_rpc::rpc(query)]
-#[specta::specta]
 pub async fn get_core_status_summary(
     client: RpcState<'_, NyanpasuClient>,
 ) -> Result<nyanpasu_runtime_values::observation::CoreStatusSummary> {
@@ -145,7 +131,6 @@ pub async fn get_core_status_summary(
 }
 
 #[nyanpasu_rpc::rpc(query, expose = [http], sensitive)]
-#[specta::specta]
 pub async fn inspect_updater(
     client: RpcState<'_, NyanpasuClient>,
     updater_id: usize,
@@ -156,7 +141,6 @@ pub async fn inspect_updater(
 /// Safe updater progress without raw failure diagnostics. The full summary is
 /// [`inspect_updater`].
 #[nyanpasu_rpc::rpc(query, expose = [http])]
-#[specta::specta]
 pub async fn inspect_updater_summary(
     client: RpcState<'_, NyanpasuClient>,
     updater_id: usize,
@@ -168,7 +152,6 @@ pub async fn inspect_updater_summary(
 
 /// restart the sidecar
 #[nyanpasu_rpc::rpc(optional_capabilities(elevation, os_integration, presentation))]
-#[specta::specta]
 pub async fn restart_sidecar(client: RpcState<'_, NyanpasuClient>) -> Result {
     client.reconcile_core().await?;
     Ok(())
@@ -177,7 +160,6 @@ pub async fn restart_sidecar(client: RpcState<'_, NyanpasuClient>) -> Result {
 /// Explicitly stops the proxy core and persists the stopped intent across restarts.
 /// Local administration only; never exposed over HTTP.
 #[nyanpasu_rpc::rpc(expose = [local])]
-#[specta::specta]
 pub async fn stop_core(client: RpcState<'_, NyanpasuClient>) -> Result {
     client.stop_core().await?;
     Ok(())

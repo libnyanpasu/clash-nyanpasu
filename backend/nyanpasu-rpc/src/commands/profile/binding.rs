@@ -14,7 +14,6 @@ use crate::{error::Result, registry::RpcState};
     no_ubus = "requires desktop confirmation",
     optional_capabilities(elevation, os_integration, presentation)
 )]
-#[specta::specta]
 pub async fn take_over_profile(
     client: RpcState<'_, NyanpasuClient>,
     review: BindingReview,
@@ -29,7 +28,6 @@ pub async fn take_over_profile(
     no_ubus = "requires desktop confirmation",
     optional_capabilities(elevation, os_integration, presentation)
 )]
-#[specta::specta]
 pub async fn detach_profile(
     client: RpcState<'_, NyanpasuClient>,
     review: BindingReview,

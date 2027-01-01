@@ -12,7 +12,6 @@ use crate::{error::Result, registry::RpcState};
 /// reaches the same optional effects as a configuration patch. A redacted response holds the
 /// status without the network reading and the matched rule.
 #[nyanpasu_rpc::rpc(privacy, optional_capabilities(os_integration, presentation, elevation), expose = [], no_ubus = "a router does not roam between networks")]
-#[specta::specta]
 pub async fn apply_network_automation(
     client: RpcState<'_, NyanpasuClient>,
 ) -> Result<RpcNetworkAutomationStatus> {
@@ -20,7 +19,6 @@ pub async fn apply_network_automation(
 }
 
 #[nyanpasu_rpc::rpc(query)]
-#[specta::specta]
 pub async fn get_ip_lookup_providers(
     client: RpcState<'_, NyanpasuClient>,
 ) -> Result<Vec<IpLookupProviderInfo>> {
@@ -30,7 +28,6 @@ pub async fn get_ip_lookup_providers(
 /// The network the host is on and what the network rules last did about it.
 /// Desktop-only: the status holds the live Wi-Fi name and gateway address.
 #[nyanpasu_rpc::rpc(query, expose = [], sensitive, no_ubus = "a router does not roam between networks")]
-#[specta::specta]
 pub async fn get_network_automation_status(
     client: RpcState<'_, NyanpasuClient>,
 ) -> Result<NetworkAutomationStatus> {
@@ -43,7 +40,6 @@ pub async fn get_network_automation_status(
 /// none, except that a redacted response holds neither the name nor the gateway.
 /// Desktop-only: the status holds the live Wi-Fi name and gateway.
 #[nyanpasu_rpc::rpc(privacy, expose = [], no_ubus = "a router does not roam between networks")]
-#[specta::specta]
 pub async fn request_wifi_name_access(
     client: RpcState<'_, NyanpasuClient>,
 ) -> Result<RpcNetworkAutomationStatus> {
@@ -51,7 +47,6 @@ pub async fn request_wifi_name_access(
 }
 
 #[nyanpasu_rpc::rpc(query, expose = [])]
-#[specta::specta]
 // TODO: specta 2.0.0-rc.25 cannot export recursive inline types (serde_json::Value). Wrapped in
 // Any<> to avoid infinite type expansion.
 pub async fn get_ipsb_asn(

@@ -5,7 +5,6 @@ use nyanpasu_core::client::NyanpasuClient;
 use crate::{error::Result, registry::RpcState};
 
 #[nyanpasu_rpc::rpc(query)]
-#[specta::specta]
 pub async fn clash_api_get_providers_rules(
     client: RpcState<'_, NyanpasuClient>,
 ) -> Result<nyanpasu_core::clash::api::ProvidersRulesRes> {
@@ -13,7 +12,6 @@ pub async fn clash_api_get_providers_rules(
 }
 
 #[nyanpasu_rpc::rpc(query, sensitive)]
-#[specta::specta]
 pub async fn clash_api_get_rule_provider_content(
     client: RpcState<'_, NyanpasuClient>,
     query: nyanpasu_core::clash::api::RuleProviderContentQuery,
@@ -22,7 +20,6 @@ pub async fn clash_api_get_rule_provider_content(
 }
 
 #[nyanpasu_rpc::rpc(query)]
-#[specta::specta]
 pub async fn clash_api_get_rules(
     client: RpcState<'_, NyanpasuClient>,
 ) -> Result<nyanpasu_core::clash::api::RulesRes> {

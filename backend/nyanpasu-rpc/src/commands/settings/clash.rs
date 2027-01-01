@@ -9,7 +9,6 @@ use nyanpasu_rpc_protocol::types::RpcUnitMutationOutcome;
 use crate::{error::Result, registry::RpcState};
 
 #[nyanpasu_rpc::rpc(query, sensitive)]
-#[specta::specta]
 pub async fn clash_api_get_configs(
     client: RpcState<'_, NyanpasuClient>,
 ) -> Result<nyanpasu_core::clash::api::ClashConfig> {
@@ -19,7 +18,6 @@ pub async fn clash_api_get_configs(
 /// The live Clash configuration without the controller secret. The full one is
 /// [`clash_api_get_configs`].
 #[nyanpasu_rpc::rpc(query)]
-#[specta::specta]
 pub async fn clash_api_get_settings(
     client: RpcState<'_, NyanpasuClient>,
 ) -> Result<nyanpasu_core::clash::api::ClashApiSettings> {
@@ -27,13 +25,11 @@ pub async fn clash_api_get_settings(
 }
 
 #[nyanpasu_rpc::rpc(query, sensitive)]
-#[specta::specta]
 pub async fn get_clash_config(client: RpcState<'_, NyanpasuClient>) -> Result<ClashConfig> {
     Ok(client.get_clash_config().await?)
 }
 
 #[nyanpasu_rpc::rpc(query, sensitive)]
-#[specta::specta]
 pub fn get_clash_info(
     client: RpcState<'_, NyanpasuClient>,
 ) -> Result<nyanpasu_core::client::clash_info::ClashInfo> {
@@ -43,7 +39,6 @@ pub fn get_clash_info(
 /// The persistent Clash settings without the controller secret and the web UI URL templates. The
 /// full config is [`get_clash_config`].
 #[nyanpasu_rpc::rpc(query)]
-#[specta::specta]
 pub async fn get_clash_settings(client: RpcState<'_, NyanpasuClient>) -> Result<ClashSettings> {
     Ok(client.get_clash_settings().await?)
 }
@@ -53,7 +48,6 @@ pub async fn get_clash_settings(client: RpcState<'_, NyanpasuClient>) -> Result<
     privacy,
     optional_capabilities(elevation, os_integration, presentation)
 )]
-#[specta::specta]
 pub async fn patch_clash_config(
     client: RpcState<'_, NyanpasuClient>,
     patch: ClashSettingsPatch,
@@ -66,7 +60,6 @@ pub async fn patch_clash_config(
     privacy,
     optional_capabilities(elevation, os_integration, presentation)
 )]
-#[specta::specta]
 #[tracing_attributes::instrument(skip_all)]
 pub async fn patch_runtime_overrides(
     client: RpcState<'_, NyanpasuClient>,

@@ -8,7 +8,6 @@ use crate::desktop::logo_easter_egg::{self, LogoEasterEgg, LogoEasterEggs};
 /// The look the logo wears now: the day's, or the one previewed.
 #[nyanpasu_rpc::rpc(query, expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub async fn get_logo_easter_egg(eggs: State<'_, LogoEasterEggs>) -> Result<Option<LogoEasterEgg>> {
     Ok(eggs.current())
 }
@@ -17,7 +16,6 @@ pub async fn get_logo_easter_egg(eggs: State<'_, LogoEasterEggs>) -> Result<Opti
 /// day's look again when it is `None`.
 #[nyanpasu_rpc::rpc(capabilities(presentation), expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub async fn set_logo_easter_egg_preview(
     app_handle: AppHandle,
     eggs: State<'_, LogoEasterEggs>,

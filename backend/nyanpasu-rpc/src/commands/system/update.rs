@@ -9,7 +9,6 @@ nyanpasu_rpc::resource!(event "app-update-summary-changed", targets = [desktop, 
 nyanpasu_rpc::resource!(event "app-update-state-changed", targets = [desktop, http, local], capabilities(app_update), sensitive);
 
 #[nyanpasu_rpc::rpc(query, expose = [])]
-#[specta::specta]
 pub async fn get_app_update_changelog(
     client: RpcState<'_, NyanpasuClient>,
     from: String,

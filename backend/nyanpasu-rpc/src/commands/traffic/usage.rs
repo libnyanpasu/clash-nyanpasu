@@ -9,7 +9,6 @@ use crate::{error::Result, registry::RpcState};
 
 /// Session totals and named proxy counters from the Meow controller.
 #[nyanpasu_rpc::rpc(query, expose = [], sensitive)]
-#[specta::specta]
 pub async fn get_meow_statistics(
     client: RpcState<'_, NyanpasuClient>,
 ) -> Result<Option<MeowStatistics>> {
@@ -18,7 +17,6 @@ pub async fn get_meow_statistics(
 
 /// The engine's persisted traffic ledger can include host and app names.
 #[nyanpasu_rpc::rpc(query, expose = [], sensitive)]
-#[specta::specta]
 pub async fn query_meow_traffic_ledger(
     client: RpcState<'_, NyanpasuClient>,
     query: MeowTrafficLedgerQuery,
@@ -27,7 +25,6 @@ pub async fn query_meow_traffic_ledger(
 }
 
 #[nyanpasu_rpc::rpc(query)]
-#[specta::specta]
 pub async fn get_traffic_summary(
     client: RpcState<'_, NyanpasuClient>,
 ) -> Result<nyanpasu_traffic::TrafficSummary> {
@@ -35,7 +32,6 @@ pub async fn get_traffic_summary(
 }
 
 #[nyanpasu_rpc::rpc(query)]
-#[specta::specta]
 pub async fn query_traffic_report(
     client: RpcState<'_, NyanpasuClient>,
     request: nyanpasu_traffic::ReportRequest,
@@ -44,7 +40,6 @@ pub async fn query_traffic_report(
 }
 
 #[nyanpasu_rpc::rpc(query)]
-#[specta::specta]
 pub async fn query_traffic_usage(
     client: RpcState<'_, NyanpasuClient>,
     query: nyanpasu_traffic::TrafficQuery,
@@ -59,7 +54,6 @@ pub async fn query_traffic_usage(
 }
 
 #[nyanpasu_rpc::rpc(query)]
-#[specta::specta]
 pub async fn query_traffic_usage_by_keys(
     client: RpcState<'_, NyanpasuClient>,
     query: nyanpasu_traffic::TrafficQuery,

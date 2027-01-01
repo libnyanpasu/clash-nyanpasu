@@ -8,7 +8,6 @@ use tauri::State;
 
 #[nyanpasu_rpc::rpc(capabilities(opener), expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub fn open_core_dir(paths: State<'_, nyanpasu_paths::PathResolver>) -> Result<()> {
     let dir = paths.core_bin_dir();
     std::fs::create_dir_all(&dir)?;
@@ -18,7 +17,6 @@ pub fn open_core_dir(paths: State<'_, nyanpasu_paths::PathResolver>) -> Result<(
 
 #[nyanpasu_rpc::rpc(expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub async fn set_core_variant(
     client: State<'_, NyanpasuClient>,
     core_type: ClashCore,

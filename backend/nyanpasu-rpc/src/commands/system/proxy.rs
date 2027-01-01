@@ -12,7 +12,6 @@ use crate::{commands::types::GetSysProxyResponse, error::Result, registry::RpcSt
 /// get the system proxy
 /// server field is the combination of host and port
 #[nyanpasu_rpc::rpc(capabilities(os_integration), query)]
-#[specta::specta]
 pub async fn get_sys_proxy(client: RpcState<'_, NyanpasuClient>) -> Result<GetSysProxyResponse> {
     let current = client.get_os_proxy().await?;
 
@@ -33,7 +32,6 @@ pub async fn get_sys_proxy(client: RpcState<'_, NyanpasuClient>) -> Result<GetSy
     privacy,
     optional_capabilities(elevation, os_integration, presentation)
 )]
-#[specta::specta]
 pub async fn patch_clash_system_config(
     client: RpcState<'_, NyanpasuClient>,
     patch: ClashSystemPatch,
@@ -46,7 +44,6 @@ pub async fn patch_clash_system_config(
     privacy,
     optional_capabilities(elevation, os_integration, presentation)
 )]
-#[specta::specta]
 #[tracing_attributes::instrument(skip_all)]
 pub async fn patch_runtime_access(
     client: RpcState<'_, NyanpasuClient>,
@@ -68,7 +65,6 @@ pub async fn patch_runtime_access(
     optional_capabilities(os_integration, presentation, elevation),
     no_ubus = "OpenWrt has no system proxy or login items"
 )]
-#[specta::specta]
 pub async fn patch_system_settings(
     client: RpcState<'_, NyanpasuClient>,
     patch: SystemSettingsPatch,
@@ -79,7 +75,6 @@ pub async fn patch_system_settings(
 /// Full transparent proxy capture status including raw host diagnostics.
 /// Exposed on the desktop and local socket only.
 #[nyanpasu_rpc::rpc(query, expose = [local], sensitive)]
-#[specta::specta]
 pub async fn get_transparent_proxy_status(
     client: RpcState<'_, NyanpasuClient>,
 ) -> Result<nyanpasu_ipc::api::network::transparent_proxy::NetworkTransparentProxyStatus> {
@@ -89,7 +84,6 @@ pub async fn get_transparent_proxy_status(
 /// Safe transparent proxy capture status without raw host error diagnostics. The full status is
 /// [`get_transparent_proxy_status`].
 #[nyanpasu_rpc::rpc(query)]
-#[specta::specta]
 pub async fn get_transparent_proxy_status_summary(
     client: RpcState<'_, NyanpasuClient>,
 ) -> Result<nyanpasu_runtime_values::observation::TransparentProxyStatusSummary> {
@@ -103,7 +97,6 @@ pub async fn get_transparent_proxy_status_summary(
 /// Read-only Linux transparent proxy diagnostics. Contains observed host kernel objects, so it
 /// stays off HTTP and is marked sensitive.
 #[nyanpasu_rpc::rpc(query, expose = [local], sensitive)]
-#[specta::specta]
 pub async fn get_transparent_proxy_diagnostics(
     client: RpcState<'_, NyanpasuClient>,
 ) -> Result<nyanpasu_runtime_values::transparent_proxy::TransparentProxyDiagnostics> {

@@ -361,7 +361,7 @@ export function createRpcClient(
      *  is sent before the reply, which carries the final figures.
      */
     measureStorageUsage: (
-      onProgress: Channel<StorageUsage_Deserialize>,
+      onProgress: Channel<StorageUsage_Serialize>,
       options?: InvokeOptions,
     ) =>
       __RPC_INVOKE<StorageUsage_Serialize>(
@@ -631,7 +631,7 @@ export function createRpcClient(
     getServiceInstallPrompt: (options?: InvokeOptions) =>
       __RPC_INVOKE<string>('get_service_install_prompt', undefined, options),
     getStorageItem: (key: string, options?: InvokeOptions) =>
-      __RPC_INVOKE<StorageItem_Serialize<T>>(
+      __RPC_INVOKE<StorageItem_Serialize<string>>(
         'get_storage_item',
         { key },
         options,
@@ -1041,7 +1041,7 @@ export function createRpcClient(
         options,
       ),
     subscribeClashConnectionDetails: (
-      onFrame: Channel<ClashConnectionDetails_Deserialize>,
+      onFrame: Channel<ClashConnectionDetails_Serialize>,
       options?: InvokeOptions,
     ) =>
       __RPC_INVOKE<SubscriptionId>(
@@ -6761,7 +6761,7 @@ export type CoreStateSummary_Serialize =
       Switching?: never
     })
 
-export type CoreState_Deserialize = 'Running' | { Stopped?: string | null }
+export type CoreState_Deserialize = 'Running' | { Stopped: string | null }
 
 export type CoreState_Serialize = 'Running' | { Stopped: string | null }
 

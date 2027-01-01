@@ -9,7 +9,6 @@ use nyanpasu_core::client::NyanpasuClient;
 use crate::{error::Result, registry::RpcState};
 
 #[nyanpasu_rpc::rpc(query, expose = [http], sensitive)]
-#[specta::specta]
 pub async fn get_script_transform_options(
     client: RpcState<'_, NyanpasuClient>,
     transform_id: ProfileId,
@@ -18,7 +17,6 @@ pub async fn get_script_transform_options(
 }
 
 #[nyanpasu_rpc::rpc(expose = [http])]
-#[specta::specta]
 pub async fn set_script_transform_options(
     client: RpcState<'_, NyanpasuClient>,
     transform_id: ProfileId,
@@ -30,7 +28,6 @@ pub async fn set_script_transform_options(
 }
 
 #[nyanpasu_rpc::rpc(expose = [http])]
-#[specta::specta]
 pub async fn reset_script_transform_options(
     client: RpcState<'_, NyanpasuClient>,
     transform_id: ProfileId,

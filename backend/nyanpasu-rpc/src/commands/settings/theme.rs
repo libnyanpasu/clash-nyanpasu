@@ -27,7 +27,6 @@ fn ensure_batch(what: &str, len: usize, max: usize) -> Result<()> {
 
 /// One theme for each of `options`, in order.
 #[nyanpasu_rpc::rpc(query)]
-#[specta::specta]
 pub async fn generate_themes(
     client: RpcState<'_, NyanpasuClient>,
     options: Vec<ThemeOptions>,
@@ -42,14 +41,12 @@ pub async fn generate_themes(
 
 /// The color picker channels of `color`.
 #[nyanpasu_rpc::rpc(query)]
-#[specta::specta]
 pub fn get_hct_color(client: RpcState<'_, NyanpasuClient>, color: Argb) -> HctColor {
     client.hct_color(color)
 }
 
 /// The color of each of `channels`, in order.
 #[nyanpasu_rpc::rpc(query)]
-#[specta::specta]
 pub fn get_colors_from_hct(
     client: RpcState<'_, NyanpasuClient>,
     channels: Vec<HctColor>,

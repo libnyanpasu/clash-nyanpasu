@@ -17,7 +17,6 @@ use crate::registry::{RpcDescribeContext, RpcState};
 /// discovery metadata only and never discloses another principal or grants
 /// business data access.
 #[nyanpasu_rpc::rpc(query, operation = nyanpasu_rpc_protocol::operations::RpcDescribe)]
-#[specta::specta]
 pub fn rpc_describe(context: RpcDescribeContext) -> RpcDescribeResponse {
     context.into_response()
 }
@@ -25,7 +24,6 @@ pub fn rpc_describe(context: RpcDescribeContext) -> RpcDescribeResponse {
 /// Whether this host requires desktop first-run setup before mounting its GUI.
 /// The separate server has no such gate; this reveals no acceptance metadata.
 #[nyanpasu_rpc::rpc(query)]
-#[specta::specta]
 pub fn get_usage_notice_required(client: RpcState<'_, NyanpasuClient>) -> bool {
     client.usage_notice_required_for_gui()
 }

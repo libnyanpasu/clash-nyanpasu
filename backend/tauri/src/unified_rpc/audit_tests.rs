@@ -13,7 +13,6 @@ type NativeOutcomeAlias = nyanpasu_rpc_protocol::types::RpcMutationOutcome<Strin
 
 #[nyanpasu_rpc::rpc(privacy, capabilities(presentation))]
 #[tauri::command]
-#[specta::specta]
 async fn audit_native_echo(
     calls: tauri::State<'_, AtomicUsize>,
     value: String,

@@ -410,8 +410,15 @@ The capability inventory uses Linux's rows as one `[baseline]`, with per-platfor
 differences: `+ row` adds or replaces a command and `- name` removes it. Its
 freshness check compares the complete generated inventory for every platform.
 
-`build_specta_builder` uses `schema_commands!` to collect Specta function schemas
-from both native and shared declarations, without generating Tauri handlers.
+`#[rpc]` generates a `schema` function in a module named after each visible
+command. Private handlers used in local tests need no exported signature.
+It exports the Rust argument names and the declared return type, omitting
+injected dependencies and retaining typed Channels. Keep the command lists in
+`build_specta_builder` in sync with the declarations. Its `schema_commands!`
+collector converts argument names to camelCase for Tauri Specta without generating handlers
+for shared commands. The GUI collector alone uses `tauri_specta::internal::command`
+because the public collector requires native commands. Recheck this constructor
+and run `specta_export::tests::export_typescript_bindings` on upgrades.
 `build_transport_builder` registers only `unified_rpc::native::call_rpc`.
 The shell's `DesktopRpc` binds native handlers separately from `UnifiedRpc`;
 both native calls and shared desktop calls enter the same audit kernel exactly

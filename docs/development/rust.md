@@ -337,8 +337,10 @@ consequences are:
   counterpart next to it with the same signature.
 - Keep test-only APIs out of production interfaces: put them behind `#[cfg(test)]` or
   in test-support modules, not behind a `dead_code` suppression.
-- Do not access another crate's `#[doc(hidden)]` items or overload operators as
-  syntax sugar.
+- Do not access another crate's `#[doc(hidden)]` items. The sole exception is
+  `tauri_specta::internal::command` in the GUI's [RPC schema collector](rpc.md#neutral-declarations-and-native-wrappers)
+  until Tauri Specta exposes a public constructor for schema-only commands.
+- Do not overload operators as syntax sugar.
 
 ## 10. Naming and documentation
 

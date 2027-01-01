@@ -55,7 +55,7 @@ nyanpasu-theme = { workspace = true, features = ['specta'] }
 nyanpasu-migration = { path = '../nyanpasu-migration', default-features = false, features = [
   'specta',
 ] }
-specta-typescript = { version = '0.0.15', features = ['serde'] }
+specta-typescript = { version = '0.1.0', features = ['serde'] }
 nyanpasu-rpc-protocol = { path = '../nyanpasu-rpc-protocol', default-features = false }
 nyanpasu-runtime-values = { path = '../nyanpasu-runtime-values', default-features = false }
 nyanpasu-observers = { path = '../nyanpasu-observers', default-features = false }
@@ -93,13 +93,12 @@ serde = { version = '1', features = ['derive', 'rc'] }
 serde_json = { version = '1.0', features = ['preserve_order'] }
 yaml_serde = { workspace = true }
 snafu = { workspace = true }
-specta = { version = '^2.0.0-rc.28', features = [
-  'serde_json',
-  'serde_yaml',
-  'uuid',
-  'url',
-  'indexmap',
-  'function',
+specta = { version = '2.0.0', features = [
+  'serde_json1',
+  'serde_yaml09',
+  'uuid1',
+  'url2',
+  'indexmap2',
 ] }
 tempfile = { version = '3.9.0', optional = true }
 tokio = { workspace = true }

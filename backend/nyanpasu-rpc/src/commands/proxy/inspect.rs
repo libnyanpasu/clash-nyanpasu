@@ -11,7 +11,6 @@ use nyanpasu_core::{clash::node_inspect::ProxyNodeInspection, client::NyanpasuCl
 use crate::{error::Result, registry::RpcState};
 
 #[nyanpasu_rpc::rpc(query, expose = [http], sensitive)]
-#[specta::specta]
 pub async fn inspect_proxy_node(
     client: RpcState<'_, NyanpasuClient>,
     name: String,
@@ -20,7 +19,6 @@ pub async fn inspect_proxy_node(
 }
 
 #[nyanpasu_rpc::rpc(query, expose = [http])]
-#[specta::specta]
 pub async fn get_proxy_node_probes(
     client: RpcState<'_, NyanpasuClient>,
     names: Option<Vec<String>>,
@@ -29,7 +27,6 @@ pub async fn get_proxy_node_probes(
 }
 
 #[nyanpasu_rpc::rpc(expose = [http])]
-#[specta::specta]
 pub async fn run_proxy_node_probe(
     client: RpcState<'_, NyanpasuClient>,
     request: RunProxyNodeProbeRequest,

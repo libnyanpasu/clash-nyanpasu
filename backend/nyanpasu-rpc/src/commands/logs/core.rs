@@ -17,7 +17,6 @@ nyanpasu_rpc::resource!(event "core-logs-summary-changed", targets = [desktop, h
 nyanpasu_rpc::resource!(event "core-logs-changed", targets = [desktop, http, local], sensitive);
 
 #[nyanpasu_rpc::rpc(result)]
-#[specta::specta]
 pub async fn clear_core_logs(
     client: RpcState<'_, NyanpasuClient>,
 ) -> std::result::Result<(), crate::error::CoreLogCommandError> {
@@ -25,7 +24,6 @@ pub async fn clear_core_logs(
 }
 
 #[nyanpasu_rpc::rpc(result, query, sensitive)]
-#[specta::specta]
 pub async fn get_core_log(
     client: RpcState<'_, NyanpasuClient>,
     cursor: CoreLogCursor,
@@ -34,7 +32,6 @@ pub async fn get_core_log(
 }
 
 #[nyanpasu_rpc::rpc(result, query, sensitive)]
-#[specta::specta]
 pub async fn get_core_log_status(
     client: RpcState<'_, NyanpasuClient>,
 ) -> CoreLogResult<CoreLogStatus> {
@@ -43,7 +40,6 @@ pub async fn get_core_log_status(
 
 /// Public core-log status summary without raw storage error messages.
 #[nyanpasu_rpc::rpc(query)]
-#[specta::specta]
 pub async fn get_core_log_status_summary(
     client: RpcState<'_, NyanpasuClient>,
 ) -> Result<CoreLogStatusSummary> {
@@ -51,7 +47,6 @@ pub async fn get_core_log_status_summary(
 }
 
 #[nyanpasu_rpc::rpc(result, query, sensitive)]
-#[specta::specta]
 pub async fn query_core_logs(
     client: RpcState<'_, NyanpasuClient>,
     query: CoreLogQuery,
@@ -61,7 +56,6 @@ pub async fn query_core_logs(
 
 /// Engine events may include profile names and URLs.
 #[nyanpasu_rpc::rpc(query, expose = [], sensitive)]
-#[specta::specta]
 pub async fn query_meow_logbook(
     client: RpcState<'_, NyanpasuClient>,
     query: MeowLogbookQuery,
@@ -71,7 +65,6 @@ pub async fn query_meow_logbook(
 
 /// Public core-log page summary without payloads, source labels, raw timestamps, keyword search, or storage error text.
 #[nyanpasu_rpc::rpc(query)]
-#[specta::specta]
 pub async fn query_core_logs_summary(
     client: RpcState<'_, NyanpasuClient>,
     query: CoreLogSummaryQuery,

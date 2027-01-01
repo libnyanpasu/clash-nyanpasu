@@ -15,7 +15,6 @@ use crate::{error::Result, registry::RpcState};
     privacy,
     optional_capabilities(elevation, os_integration, presentation)
 )]
-#[specta::specta]
 pub async fn activate_profile(
     client: RpcState<'_, NyanpasuClient>,
     uid: Option<ProfileId>,
@@ -25,7 +24,6 @@ pub async fn activate_profile(
 
 /// create a new profile
 #[nyanpasu_rpc::rpc(privacy, operation = nyanpasu_rpc_protocol::operations::CreateProfile, optional_capabilities(elevation, os_integration, presentation))]
-#[specta::specta]
 pub async fn create_profile(
     client: RpcState<'_, NyanpasuClient>,
     request: NewProfileRequest,
@@ -36,7 +34,6 @@ pub async fn create_profile(
 }
 
 #[nyanpasu_rpc::rpc(privacy, operation = nyanpasu_rpc_protocol::operations::DeleteProfile, optional_capabilities(elevation, os_integration, presentation))]
-#[specta::specta]
 pub async fn delete_profile(
     client: RpcState<'_, NyanpasuClient>,
     uid: ProfileId,
@@ -47,14 +44,12 @@ pub async fn delete_profile(
 /// Rebuild-only command: there is no prior state commit, so a failure is a
 /// plain error — the committed/degraded model (spec §6.2) does not apply.
 #[nyanpasu_rpc::rpc(optional_capabilities(elevation, os_integration, presentation))]
-#[specta::specta]
 pub async fn enhance_profiles(client: RpcState<'_, NyanpasuClient>) -> Result {
     client.reconcile_core().await?;
     Ok(())
 }
 
 #[nyanpasu_rpc::rpc(operation = nyanpasu_rpc_protocol::operations::GetProfiles, query, sensitive)]
-#[specta::specta]
 pub async fn get_profiles(client: RpcState<'_, NyanpasuClient>) -> Result<DomainProfiles> {
     Ok((*client.get_profiles().await?).clone())
 }
@@ -62,7 +57,6 @@ pub async fn get_profiles(client: RpcState<'_, NyanpasuClient>) -> Result<Domain
 /// The profile structure without subscription URLs, request headers, external paths or
 /// descriptions. The full document is [`get_profiles`].
 #[nyanpasu_rpc::rpc(query)]
-#[specta::specta]
 pub fn get_profiles_listing(client: RpcState<'_, NyanpasuClient>) -> ProfilesListing {
     client.get_profiles_listing()
 }
@@ -71,7 +65,6 @@ pub fn get_profiles_listing(client: RpcState<'_, NyanpasuClient>) -> ProfilesLis
     privacy,
     optional_capabilities(elevation, os_integration, presentation)
 )]
-#[specta::specta]
 pub async fn import_profile(
     client: RpcState<'_, NyanpasuClient>,
     url: String,
@@ -94,7 +87,6 @@ pub async fn import_profile(
 }
 
 #[nyanpasu_rpc::rpc(privacy, optional_capabilities(presentation))]
-#[specta::specta]
 pub async fn patch_profile_metadata(
     client: RpcState<'_, NyanpasuClient>,
     uid: ProfileId,
@@ -107,7 +99,6 @@ pub async fn patch_profile_metadata(
     privacy,
     optional_capabilities(elevation, os_integration, presentation)
 )]
-#[specta::specta]
 pub async fn patch_remote_profile_options(
     client: RpcState<'_, NyanpasuClient>,
     uid: ProfileId,
@@ -120,7 +111,6 @@ pub async fn patch_remote_profile_options(
 }
 
 #[nyanpasu_rpc::rpc(privacy, optional_capabilities(presentation))]
-#[specta::specta]
 pub async fn reorder_profile(
     client: RpcState<'_, NyanpasuClient>,
     active_id: ProfileId,
@@ -130,7 +120,6 @@ pub async fn reorder_profile(
 }
 
 #[nyanpasu_rpc::rpc(privacy, optional_capabilities(presentation))]
-#[specta::specta]
 pub async fn reorder_profiles_by_list(
     client: RpcState<'_, NyanpasuClient>,
     list: Vec<ProfileId>,
@@ -142,7 +131,6 @@ pub async fn reorder_profiles_by_list(
     privacy,
     optional_capabilities(elevation, os_integration, presentation)
 )]
-#[specta::specta]
 pub async fn replace_profile_definition(
     client: RpcState<'_, NyanpasuClient>,
     uid: ProfileId,
@@ -158,7 +146,6 @@ pub async fn replace_profile_definition(
     privacy,
     optional_capabilities(elevation, os_integration, presentation)
 )]
-#[specta::specta]
 pub async fn set_global_transforms(
     client: RpcState<'_, NyanpasuClient>,
     ids: Vec<ProfileId>,
@@ -170,7 +157,6 @@ pub async fn set_global_transforms(
     privacy,
     optional_capabilities(elevation, os_integration, presentation)
 )]
-#[specta::specta]
 pub async fn set_profile_valid_fields(
     client: RpcState<'_, NyanpasuClient>,
     fields: Vec<String>,
@@ -182,7 +168,6 @@ pub async fn set_profile_valid_fields(
     privacy,
     optional_capabilities(elevation, os_integration, presentation)
 )]
-#[specta::specta]
 pub async fn update_profile(
     client: RpcState<'_, NyanpasuClient>,
     uid: ProfileId,

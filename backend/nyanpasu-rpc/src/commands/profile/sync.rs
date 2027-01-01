@@ -6,7 +6,6 @@ use nyanpasu_core::client::NyanpasuClient;
 use crate::{error::Result, registry::RpcState};
 
 #[nyanpasu_rpc::rpc(query, sensitive)]
-#[specta::specta]
 pub async fn get_profile_sync_logs(
     client: RpcState<'_, NyanpasuClient>,
     uid: ProfileId,
@@ -17,7 +16,6 @@ pub async fn get_profile_sync_logs(
 }
 
 #[nyanpasu_rpc::rpc(query, sensitive)]
-#[specta::specta]
 pub async fn get_profile_sync_runs(
     client: RpcState<'_, NyanpasuClient>,
     uid: ProfileId,
@@ -29,7 +27,6 @@ pub async fn get_profile_sync_runs(
 /// One page of sync runs with each outcome reduced to its kind. The full page is
 /// [`get_profile_sync_runs`].
 #[nyanpasu_rpc::rpc(query)]
-#[specta::specta]
 pub async fn get_profile_sync_runs_summary(
     client: RpcState<'_, NyanpasuClient>,
     uid: ProfileId,
@@ -40,7 +37,6 @@ pub async fn get_profile_sync_runs_summary(
 
 // Run logs and errors carry the failing request's URL, which can hold a subscription token.
 #[nyanpasu_rpc::rpc(query, sensitive)]
-#[specta::specta]
 pub async fn get_profile_sync_status(
     client: RpcState<'_, NyanpasuClient>,
     uid: ProfileId,
@@ -51,7 +47,6 @@ pub async fn get_profile_sync_status(
 /// The sync schedule and active runs without the registration error text. The full status is
 /// [`get_profile_sync_status`].
 #[nyanpasu_rpc::rpc(query)]
-#[specta::specta]
 pub async fn get_profile_sync_status_summary(
     client: RpcState<'_, NyanpasuClient>,
     uid: ProfileId,

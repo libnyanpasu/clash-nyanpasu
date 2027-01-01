@@ -86,12 +86,12 @@ nyanpasu-config = { path = '../nyanpasu-config', default-features = false, featu
   'nesting',
   'snapshot-persistence'
 ] }
-specta = { version = '^2.0.0-rc.28', features = [
-  'serde_json',
-  'serde_yaml',
-  'uuid',
-  'url',
-  'indexmap'
+specta = { version = '2.0.0', features = [
+  'serde_json1',
+  'serde_yaml09',
+  'uuid1',
+  'url2',
+  'indexmap2'
 ] }
 snafu = { workspace = true }
 strum = { version = '0.28', features = ['derive'] }

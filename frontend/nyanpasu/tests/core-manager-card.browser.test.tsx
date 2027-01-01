@@ -1,3 +1,5 @@
+// The fixed drawer overlay blocks clicks on other slots through the exit.
+import '@/assets/styles/tailwind.css'
 import { useState, type ReactNode } from 'react'
 import { expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'

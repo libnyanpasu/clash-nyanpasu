@@ -1,3 +1,5 @@
+// The overlay blocks clicks on the entry while the drawer closes after a clear.
+import '@/assets/styles/tailwind.css'
 import { expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { page } from 'vitest/browser'

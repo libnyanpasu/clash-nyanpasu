@@ -519,6 +519,8 @@ test('duplicates stay read-only', async ({ onTestFinished }) => {
     }
   })
   await expect.element(view.getByRole('alert')).toBeVisible()
+  // The server snapshot raises the alert before the draft adopts its rows.
+  await expect.poll(ids).toEqual(['dns', 'dns'])
   await expect
     .element(
       page.elementLocator(

@@ -7,7 +7,6 @@ use tauri::State;
 
 #[nyanpasu_rpc::rpc(privacy, capabilities(app_update), expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub async fn cancel_app_update_download(
     client: State<'_, NyanpasuClient>,
 ) -> Result<nyanpasu_rpc_protocol::types::RpcAppUpdateOutcome> {
@@ -16,7 +15,6 @@ pub async fn cancel_app_update_download(
 
 #[nyanpasu_rpc::rpc(privacy, capabilities(app_update), expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub async fn check_app_update(
     client: State<'_, NyanpasuClient>,
 ) -> Result<nyanpasu_rpc_protocol::types::RpcAppUpdateOutcome> {
@@ -25,7 +23,6 @@ pub async fn check_app_update(
 
 #[nyanpasu_rpc::rpc(privacy, capabilities(app_update), expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub async fn discard_app_update_package(
     client: State<'_, NyanpasuClient>,
 ) -> Result<nyanpasu_rpc_protocol::types::RpcAppUpdateOutcome> {
@@ -34,7 +31,6 @@ pub async fn discard_app_update_package(
 
 #[nyanpasu_rpc::rpc(privacy, capabilities(app_update), expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub async fn download_app_update(
     client: State<'_, NyanpasuClient>,
 ) -> Result<nyanpasu_rpc_protocol::types::RpcAppUpdateOutcome> {
@@ -43,7 +39,6 @@ pub async fn download_app_update(
 
 #[nyanpasu_rpc::rpc(capabilities(app_update), query, expose = [], sensitive)]
 #[tauri::command]
-#[specta::specta]
 pub async fn get_app_update_state(
     client: State<'_, NyanpasuClient>,
 ) -> Result<nyanpasu_runtime_values::app_update::AppUpdateSnapshot> {
@@ -54,7 +49,6 @@ pub async fn get_app_update_state(
 /// The full snapshot is [`get_app_update_state`].
 #[nyanpasu_rpc::rpc(capabilities(app_update), query, expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub async fn get_app_update_summary(
     client: State<'_, NyanpasuClient>,
 ) -> Result<nyanpasu_runtime_values::app_update::AppUpdateSummary> {
@@ -65,7 +59,6 @@ pub async fn get_app_update_summary(
 
 #[nyanpasu_rpc::rpc(privacy, capabilities(app_update), expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub async fn install_app_update(
     client: State<'_, NyanpasuClient>,
 ) -> Result<nyanpasu_rpc_protocol::types::RpcAppUpdateOutcome> {

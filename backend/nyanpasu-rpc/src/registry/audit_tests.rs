@@ -466,8 +466,7 @@ async fn audit_drop_does_not_claim_transaction_cancellation() {
 }
 
 #[nyanpasu_rpc::rpc(owner, optional_capabilities(elevation), expose = [local])]
-#[specta::specta]
-fn local_optional_effect(
+pub(super) fn local_optional_effect(
     _client: RpcState<'_, NyanpasuClient>,
     _storage: RpcState<'_, Storage>,
     _paths: RpcState<'_, PathResolver>,
@@ -479,14 +478,13 @@ fn local_optional_effect(
 
 #[tokio::test]
 async fn local_optional_elevation_expands_and_registers() {
-    let schema =
-        specta::function::fn_datatype!(local_optional_effect)(&mut specta::Types::default());
+    let schema = local_optional_effect::schema(&mut specta::Types::default());
     assert_eq!(
-        schema.args().len(),
+        schema.args.len(),
         1,
         "injected inputs must not reach the wire schema"
     );
-    assert_eq!(schema.args()[0].0, "page_size");
+    assert_eq!(schema.args[0].0, "page_size");
     let fixture = Fixture::with_capabilities(false, &[]).await;
     let command = fixture.rpc.commands.get("local_optional_effect").unwrap();
     assert!(command.metadata.capabilities.is_empty());

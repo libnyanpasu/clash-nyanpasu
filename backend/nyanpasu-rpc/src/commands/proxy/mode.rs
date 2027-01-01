@@ -11,7 +11,6 @@ use crate::{error::Result, registry::RpcState};
     privacy,
     optional_capabilities(elevation, os_integration, presentation)
 )]
-#[specta::specta]
 pub async fn set_proxy_mode(
     client: RpcState<'_, NyanpasuClient>,
     mode: Mode,

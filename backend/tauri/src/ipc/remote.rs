@@ -12,7 +12,6 @@ use crate::adapters::certificate_viewer;
 /// window on this computer, so only the desktop offers it.
 #[nyanpasu_rpc::rpc(capabilities(opener), expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub async fn open_remote_access_certificate(
     client: State<'_, NyanpasuClient>,
     paths: State<'_, PathResolver>,
@@ -30,7 +29,6 @@ pub async fn open_remote_access_certificate(
 /// devices. Returns whether a file was written; `false` when the user cancelled.
 #[nyanpasu_rpc::rpc(capabilities(dialog), expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub async fn export_remote_access_authority(
     app_handle: AppHandle,
     client: State<'_, NyanpasuClient>,

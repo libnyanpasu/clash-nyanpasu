@@ -16,7 +16,6 @@ use crate::{
 
 #[nyanpasu_rpc::rpc(capabilities(window))]
 #[tauri::command]
-#[specta::specta]
 pub async fn create_debug_tray_menu_window(app_handle: AppHandle) -> Result<()> {
     kinds::create_debug_tray_menu_window(&app_handle)?;
     Ok(())
@@ -24,7 +23,6 @@ pub async fn create_debug_tray_menu_window(app_handle: AppHandle) -> Result<()> 
 
 #[nyanpasu_rpc::rpc(capabilities(window))]
 #[tauri::command]
-#[specta::specta]
 pub async fn create_editor_window(
     windows: State<'_, WindowManager>,
     window_type: EditorWindowType,
@@ -37,7 +35,6 @@ pub async fn create_editor_window(
 
 #[nyanpasu_rpc::rpc(capabilities(window))]
 #[tauri::command]
-#[specta::specta]
 pub async fn create_main_window(app_handle: AppHandle) -> Result<()> {
     crate::desktop::first_run::open_app_entry_and_wait(
         &app_handle,
@@ -51,7 +48,6 @@ pub async fn create_main_window(app_handle: AppHandle) -> Result<()> {
 /// navigation bar leaves out.
 #[nyanpasu_rpc::rpc(capabilities(window), query)]
 #[tauri::command]
-#[specta::specta]
 pub async fn get_detached_sections(
     sections: State<'_, SectionWindows>,
 ) -> Result<Vec<NavigationSection>> {
@@ -62,7 +58,6 @@ pub async fn get_detached_sections(
 /// path, the window goes there.
 #[nyanpasu_rpc::rpc(capabilities(window))]
 #[tauri::command]
-#[specta::specta]
 pub async fn open_section_window(
     app_handle: AppHandle,
     section: NavigationSection,
@@ -75,7 +70,6 @@ pub async fn open_section_window(
 /// Shows the main window at a page, for a link in another window.
 #[nyanpasu_rpc::rpc(capabilities(window))]
 #[tauri::command]
-#[specta::specta]
 pub async fn open_section_in_main_window(app_handle: AppHandle, path: String) -> Result<()> {
     section_windows::open_in_main(&app_handle, &path)?;
     Ok(())
@@ -84,7 +78,6 @@ pub async fn open_section_in_main_window(app_handle: AppHandle, path: String) ->
 /// Opens the candidate a failed change kept, one window per candidate.
 #[nyanpasu_rpc::rpc(capabilities(window))]
 #[tauri::command]
-#[specta::specta]
 pub async fn open_candidate_config_window(
     windows: State<'_, WindowManager>,
     snapshot_id: CandidateSnapshotId,
@@ -96,7 +89,6 @@ pub async fn open_candidate_config_window(
 
 #[nyanpasu_rpc::rpc(capabilities(lifecycle))]
 #[tauri::command]
-#[specta::specta]
 pub fn quit_application(app_handle: AppHandle) {
     crate::utils::help::quit_application(&app_handle);
 }
@@ -105,7 +97,6 @@ pub fn quit_application(app_handle: AppHandle) {
 /// so a window can only report itself.
 #[nyanpasu_rpc::rpc(capabilities(caller_webview))]
 #[tauri::command]
-#[specta::specta]
 pub async fn report_window_ready(
     windows: State<'_, WindowManager>,
     webview: Webview,
@@ -118,7 +109,6 @@ pub async fn report_window_ready(
 /// page, which Tauri tells with `tauri://close-requested`.
 #[nyanpasu_rpc::rpc(capabilities(caller_webview))]
 #[tauri::command]
-#[specta::specta]
 pub async fn set_window_close_guard(
     windows: State<'_, WindowManager>,
     webview: Webview,
@@ -131,7 +121,6 @@ pub async fn set_window_close_guard(
 /// Closes the calling window although it is guarded: its page has asked.
 #[nyanpasu_rpc::rpc(capabilities(caller_webview))]
 #[tauri::command]
-#[specta::specta]
 pub async fn close_guarded_window(
     windows: State<'_, WindowManager>,
     webview: Webview,
@@ -142,7 +131,6 @@ pub async fn close_guarded_window(
 
 #[nyanpasu_rpc::rpc(capabilities(lifecycle))]
 #[tauri::command]
-#[specta::specta]
 pub fn restart_application(app_handle: tauri::AppHandle) -> Result {
     crate::utils::help::restart_application(&app_handle);
     Ok(())
@@ -150,7 +138,6 @@ pub fn restart_application(app_handle: tauri::AppHandle) -> Result {
 
 #[nyanpasu_rpc::rpc(capabilities(window))]
 #[tauri::command]
-#[specta::specta]
 pub async fn save_window_size_state(
     windows: State<'_, WindowManager>,
     label: String,
@@ -163,7 +150,6 @@ pub async fn save_window_size_state(
 /// exits differently when the main thread panics, hence the choice.
 #[nyanpasu_rpc::rpc(capabilities(lifecycle))]
 #[tauri::command]
-#[specta::specta]
 pub async fn simulate_crash(app_handle: AppHandle, main_thread: bool) -> Result<()> {
     if main_thread {
         app_handle

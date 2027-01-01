@@ -9,7 +9,6 @@ use nyanpasu_runtime_values::profiles::InvalidSubscriptionUrlSnafu;
 use crate::{error::Result, registry::RpcState};
 
 #[nyanpasu_rpc::rpc(operation = nyanpasu_rpc_protocol::operations::ReadProfileFile, query, sensitive)]
-#[specta::specta]
 pub async fn read_profile_file(
     client: RpcState<'_, NyanpasuClient>,
     uid: ProfileId,
@@ -21,7 +20,6 @@ pub async fn read_profile_file(
     privacy,
     optional_capabilities(elevation, os_integration, presentation)
 )]
-#[specta::specta]
 pub async fn save_profile_file(
     client: RpcState<'_, NyanpasuClient>,
     uid: ProfileId,
@@ -33,7 +31,6 @@ pub async fn save_profile_file(
 /// Downloads a profile URL and suggests how to import it, for the user to
 /// confirm. Not on HTTP: it sends a request to any URL the caller names.
 #[nyanpasu_rpc::rpc(query, expose = [], sensitive)]
-#[specta::specta]
 pub async fn probe_profile_url(
     client: RpcState<'_, NyanpasuClient>,
     url: String,

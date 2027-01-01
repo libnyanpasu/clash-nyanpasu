@@ -14,7 +14,6 @@ nyanpasu_rpc::resource!(event "activity-summary-changed", targets = [desktop,htt
 
 /// Reads the complete desktop projection.
 #[nyanpasu_rpc::rpc(query,sensitive,expose = [])]
-#[specta::specta]
 pub async fn get_activity(
     client: RpcState<'_, NyanpasuClient>,
 ) -> Result<ActivitySnapshot, ActivityError> {
@@ -23,7 +22,6 @@ pub async fn get_activity(
 
 /// Reads only the system subset.
 #[nyanpasu_rpc::rpc(query)]
-#[specta::specta]
 pub async fn get_activity_summary(
     client: RpcState<'_, NyanpasuClient>,
 ) -> Result<ActivitySummary, ActivityError> {
@@ -32,7 +30,6 @@ pub async fn get_activity_summary(
 
 /// Advances the shared desktop read cursor.
 #[nyanpasu_rpc::rpc(expose = [])]
-#[specta::specta]
 pub async fn mark_activity_read(
     client: RpcState<'_, NyanpasuClient>,
     request: ReadThrough,
@@ -42,7 +39,6 @@ pub async fn mark_activity_read(
 
 /// Suppresses one occurrence without resolving it.
 #[nyanpasu_rpc::rpc(expose = [])]
-#[specta::specta]
 pub async fn dismiss_notice(
     client: RpcState<'_, NyanpasuClient>,
     request: NoticeVersion,
@@ -52,7 +48,6 @@ pub async fn dismiss_notice(
 
 /// Freezes an undo copy for the trusted caller.
 #[nyanpasu_rpc::rpc(owner, expose = [])]
-#[specta::specta]
 pub async fn clear_activity_history(
     window: RpcCaller,
     client: RpcState<'_, NyanpasuClient>,
@@ -65,7 +60,6 @@ pub async fn clear_activity_history(
 
 /// Merges a single-use undo copy into current history.
 #[nyanpasu_rpc::rpc(owner, expose = [])]
-#[specta::specta]
 pub async fn restore_activity_history(
     window: RpcCaller,
     client: RpcState<'_, NyanpasuClient>,
@@ -78,7 +72,6 @@ pub async fn restore_activity_history(
 
 /// Cancel only a matching active application download.
 #[nyanpasu_rpc::rpc(expose = [], capabilities(app_update))]
-#[specta::specta]
 pub async fn cancel_task(
     client: RpcState<'_, NyanpasuClient>,
     request: ActionRequest,
@@ -88,7 +81,6 @@ pub async fn cancel_task(
 
 /// Retry the selected download without installing it.
 #[nyanpasu_rpc::rpc(expose = [], capabilities(app_update))]
-#[specta::specta]
 pub async fn retry_task(
     client: RpcState<'_, NyanpasuClient>,
     request: ActionRequest,
@@ -98,7 +90,6 @@ pub async fn retry_task(
 
 /// Commit the host preference through its dedicated desktop command.
 #[nyanpasu_rpc::rpc(privacy, expose = [], capabilities(notification))]
-#[specta::specta]
 pub async fn set_activity_notifications(
     client: RpcState<'_, NyanpasuClient>,
     enabled: bool,

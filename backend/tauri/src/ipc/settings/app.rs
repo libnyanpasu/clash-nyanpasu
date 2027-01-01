@@ -17,7 +17,6 @@ pub struct ReleaseChannelInfo {
 
 #[nyanpasu_rpc::rpc(query, expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub async fn get_release_channel(client: State<'_, NyanpasuClient>) -> Result<ReleaseChannelInfo> {
     Ok(ReleaseChannelInfo {
         current: client.release_channel().await?,
@@ -27,7 +26,6 @@ pub async fn get_release_channel(client: State<'_, NyanpasuClient>) -> Result<Re
 
 #[nyanpasu_rpc::rpc(privacy, expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub async fn set_release_channel(
     client: State<'_, NyanpasuClient>,
     channel: ReleaseChannel,

@@ -8,7 +8,6 @@ use tauri::State;
 
 #[nyanpasu_rpc::rpc(privacy, expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub async fn accept_usage_notice(
     client: State<'_, NyanpasuClient>,
     revision: NoticeRevision,

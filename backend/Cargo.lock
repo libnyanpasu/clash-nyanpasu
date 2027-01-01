@@ -3,12 +3,6 @@
 version = 4
 
 [[package]]
-name = "Inflector"
-version = "0.11.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fe438c63458706e03479442743baae6c88256498e6431708f6dfc520a26515d3"
-
-[[package]]
 name = "ab_glyph"
 version = "0.2.32"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1756,7 +1750,7 @@ checksum = "1c133bc6a41be0d194c306b5506d15e6feeea7b1d6604bd3f8310dfb2ca96486"
 
 [[package]]
 name = "clash-api"
-version = "2.0.0-rc.2"
+version = "2.0.0-rc.3"
 dependencies = [
  "backon",
  "futures-core",
@@ -1938,7 +1932,7 @@ dependencies = [
  "windows-registry 0.101.0",
  "windows-sys 0.101.0",
  "winreg 0.56.0",
- "yaml_serde 0.10.7 (git+https://github.com/libnyanpasu/yaml-serde.git?rev=17f2267d811a6371bd316e4bb46ccb7a9b39f4fa)",
+ "yaml_serde 0.10.7 (git+https://github.com/libnyanpasu/yaml-serde.git?rev=2fed2f705d9077a29c9c227d89d0d4c642af9b08)",
  "zip 9.10.1",
  "zip-extensions",
 ]
@@ -4465,7 +4459,7 @@ dependencies = [
  "tokio",
  "tower-service",
  "tracing",
- "windows-registry 0.6.1",
+ "windows-registry 0.101.0",
 ]
 
 [[package]]
@@ -6032,7 +6026,7 @@ dependencies = [
 [[package]]
 name = "manifest-core"
 version = "0.1.0"
-source = "git+https://github.com/libnyanpasu/resources-manifest.git?rev=94bef8d335abad4ebb0fda861fac2cefc47c047f#94bef8d335abad4ebb0fda861fac2cefc47c047f"
+source = "git+https://github.com/libnyanpasu/resources-manifest.git?rev=bfca97e172270b5ed773a325ce0d53c38f5069c1#bfca97e172270b5ed773a325ce0d53c38f5069c1"
 dependencies = [
  "manifest-metadata",
  "manifest-parser",
@@ -6047,7 +6041,7 @@ dependencies = [
 [[package]]
 name = "manifest-metadata"
 version = "0.1.0"
-source = "git+https://github.com/libnyanpasu/resources-manifest.git?rev=94bef8d335abad4ebb0fda861fac2cefc47c047f#94bef8d335abad4ebb0fda861fac2cefc47c047f"
+source = "git+https://github.com/libnyanpasu/resources-manifest.git?rev=bfca97e172270b5ed773a325ce0d53c38f5069c1#bfca97e172270b5ed773a325ce0d53c38f5069c1"
 dependencies = [
  "indexmap 2.15.0",
  "manifest-parser",
@@ -6062,7 +6056,7 @@ dependencies = [
 [[package]]
 name = "manifest-parser"
 version = "0.1.0"
-source = "git+https://github.com/libnyanpasu/resources-manifest.git?rev=94bef8d335abad4ebb0fda861fac2cefc47c047f#94bef8d335abad4ebb0fda861fac2cefc47c047f"
+source = "git+https://github.com/libnyanpasu/resources-manifest.git?rev=bfca97e172270b5ed773a325ce0d53c38f5069c1#bfca97e172270b5ed773a325ce0d53c38f5069c1"
 dependencies = [
  "base64 0.22.1",
  "percent-encoding",
@@ -6079,7 +6073,7 @@ dependencies = [
 [[package]]
 name = "manifest-signature"
 version = "0.1.0"
-source = "git+https://github.com/libnyanpasu/resources-manifest.git?rev=94bef8d335abad4ebb0fda861fac2cefc47c047f#94bef8d335abad4ebb0fda861fac2cefc47c047f"
+source = "git+https://github.com/libnyanpasu/resources-manifest.git?rev=bfca97e172270b5ed773a325ce0d53c38f5069c1#bfca97e172270b5ed773a325ce0d53c38f5069c1"
 dependencies = [
  "ct-codecs",
  "minisign-verify",
@@ -6859,7 +6853,7 @@ dependencies = [
  "tracing-subscriber",
  "url",
  "uuid",
- "yaml_serde 0.10.7 (git+https://github.com/libnyanpasu/yaml-serde.git?rev=17f2267d811a6371bd316e4bb46ccb7a9b39f4fa)",
+ "yaml_serde 0.10.7 (git+https://github.com/libnyanpasu/yaml-serde.git?rev=2fed2f705d9077a29c9c227d89d0d4c642af9b08)",
  "zstd",
 ]
 
@@ -6970,14 +6964,14 @@ dependencies = [
  "tracing-subscriber",
  "url",
  "uuid",
- "yaml_serde 0.10.7 (git+https://github.com/libnyanpasu/yaml-serde.git?rev=17f2267d811a6371bd316e4bb46ccb7a9b39f4fa)",
+ "yaml_serde 0.10.7 (git+https://github.com/libnyanpasu/yaml-serde.git?rev=2fed2f705d9077a29c9c227d89d0d4c642af9b08)",
  "zeroize",
  "zstd",
 ]
 
 [[package]]
 name = "nyanpasu-core-manager"
-version = "2.0.0-rc.2"
+version = "2.0.0-rc.3"
 dependencies = [
  "backon",
  "camino",
@@ -7005,7 +6999,7 @@ dependencies = [
 
 [[package]]
 name = "nyanpasu-core-metadata"
-version = "2.0.0-rc.2"
+version = "2.0.0-rc.3"
 dependencies = [
  "enumset",
  "hex",
@@ -7080,7 +7074,7 @@ dependencies = [
 
 [[package]]
 name = "nyanpasu-ipc"
-version = "3.0.0-rc.2"
+version = "3.0.0-rc.3"
 dependencies = [
  "anyhow",
  "derive_builder",
@@ -7109,7 +7103,7 @@ dependencies = [
 
 [[package]]
 name = "nyanpasu-jobs"
-version = "1.0.0-rc.2"
+version = "1.0.0-rc.3"
 dependencies = [
  "croner",
  "futures-util",
@@ -7155,7 +7149,7 @@ dependencies = [
 
 [[package]]
 name = "nyanpasu-logging"
-version = "1.0.0-rc.2"
+version = "1.0.0-rc.3"
 dependencies = [
  "file-id",
  "foldhash 0.2.0",
@@ -7224,7 +7218,7 @@ dependencies = [
  "tracing",
  "uuid",
  "windows-sys 0.101.0",
- "yaml_serde 0.10.7 (git+https://github.com/libnyanpasu/yaml-serde.git?rev=17f2267d811a6371bd316e4bb46ccb7a9b39f4fa)",
+ "yaml_serde 0.10.7 (git+https://github.com/libnyanpasu/yaml-serde.git?rev=2fed2f705d9077a29c9c227d89d0d4c642af9b08)",
 ]
 
 [[package]]
@@ -7298,7 +7292,7 @@ dependencies = [
  "sha2 0.11.3",
  "snafu 0.9.2",
  "tempfile",
- "yaml_serde 0.10.7 (git+https://github.com/libnyanpasu/yaml-serde.git?rev=17f2267d811a6371bd316e4bb46ccb7a9b39f4fa)",
+ "yaml_serde 0.10.7 (git+https://github.com/libnyanpasu/yaml-serde.git?rev=2fed2f705d9077a29c9c227d89d0d4c642af9b08)",
 ]
 
 [[package]]
@@ -7352,7 +7346,7 @@ dependencies = [
  "whoami",
  "windows-sys 0.101.0",
  "winreg 0.56.0",
- "yaml_serde 0.10.7 (git+https://github.com/libnyanpasu/yaml-serde.git?rev=17f2267d811a6371bd316e4bb46ccb7a9b39f4fa)",
+ "yaml_serde 0.10.7 (git+https://github.com/libnyanpasu/yaml-serde.git?rev=2fed2f705d9077a29c9c227d89d0d4c642af9b08)",
  "zbus 6.12.0",
  "zeroize",
 ]
@@ -7397,7 +7391,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "winreg 0.56.0",
- "yaml_serde 0.10.7 (git+https://github.com/libnyanpasu/yaml-serde.git?rev=17f2267d811a6371bd316e4bb46ccb7a9b39f4fa)",
+ "yaml_serde 0.10.7 (git+https://github.com/libnyanpasu/yaml-serde.git?rev=2fed2f705d9077a29c9c227d89d0d4c642af9b08)",
 ]
 
 [[package]]
@@ -7416,7 +7410,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.30",
  "tracing",
- "yaml_serde 0.10.7 (git+https://github.com/libnyanpasu/yaml-serde.git?rev=17f2267d811a6371bd316e4bb46ccb7a9b39f4fa)",
+ "yaml_serde 0.10.7 (git+https://github.com/libnyanpasu/yaml-serde.git?rev=2fed2f705d9077a29c9c227d89d0d4c642af9b08)",
 ]
 
 [[package]]
@@ -7436,7 +7430,7 @@ dependencies = [
  "snafu 0.9.2",
  "strum",
  "tempfile",
- "yaml_serde 0.10.7 (git+https://github.com/libnyanpasu/yaml-serde.git?rev=17f2267d811a6371bd316e4bb46ccb7a9b39f4fa)",
+ "yaml_serde 0.10.7 (git+https://github.com/libnyanpasu/yaml-serde.git?rev=2fed2f705d9077a29c9c227d89d0d4c642af9b08)",
 ]
 
 [[package]]
@@ -7456,7 +7450,7 @@ dependencies = [
  "specta",
  "tempfile",
  "url",
- "yaml_serde 0.10.7 (git+https://github.com/libnyanpasu/yaml-serde.git?rev=17f2267d811a6371bd316e4bb46ccb7a9b39f4fa)",
+ "yaml_serde 0.10.7 (git+https://github.com/libnyanpasu/yaml-serde.git?rev=2fed2f705d9077a29c9c227d89d0d4c642af9b08)",
 ]
 
 [[package]]
@@ -7527,7 +7521,7 @@ dependencies = [
  "url",
  "uuid",
  "whoami",
- "yaml_serde 0.10.7 (git+https://github.com/libnyanpasu/yaml-serde.git?rev=17f2267d811a6371bd316e4bb46ccb7a9b39f4fa)",
+ "yaml_serde 0.10.7 (git+https://github.com/libnyanpasu/yaml-serde.git?rev=2fed2f705d9077a29c9c227d89d0d4c642af9b08)",
  "zip 9.10.1",
 ]
 
@@ -7593,7 +7587,7 @@ dependencies = [
  "strum",
  "tokio",
  "url",
- "yaml_serde 0.10.7 (git+https://github.com/libnyanpasu/yaml-serde.git?rev=17f2267d811a6371bd316e4bb46ccb7a9b39f4fa)",
+ "yaml_serde 0.10.7 (git+https://github.com/libnyanpasu/yaml-serde.git?rev=2fed2f705d9077a29c9c227d89d0d4c642af9b08)",
 ]
 
 [[package]]
@@ -7625,12 +7619,12 @@ dependencies = [
  "tokio",
  "tracing",
  "url",
- "yaml_serde 0.10.7 (git+https://github.com/libnyanpasu/yaml-serde.git?rev=17f2267d811a6371bd316e4bb46ccb7a9b39f4fa)",
+ "yaml_serde 0.10.7 (git+https://github.com/libnyanpasu/yaml-serde.git?rev=2fed2f705d9077a29c9c227d89d0d4c642af9b08)",
 ]
 
 [[package]]
 name = "nyanpasu-serde"
-version = "1.0.0-rc.2"
+version = "1.0.0-rc.3"
 dependencies = [
  "indexmap 2.15.0",
  "nyanpasu-serde-derive",
@@ -7639,7 +7633,7 @@ dependencies = [
 
 [[package]]
 name = "nyanpasu-serde-derive"
-version = "1.0.0-rc.2"
+version = "1.0.0-rc.3"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -7763,7 +7757,7 @@ dependencies = [
  "thiserror 2.0.30",
  "tokio",
  "tracing",
- "yaml_serde 0.10.7 (git+https://github.com/libnyanpasu/yaml-serde.git?rev=17f2267d811a6371bd316e4bb46ccb7a9b39f4fa)",
+ "yaml_serde 0.10.7 (git+https://github.com/libnyanpasu/yaml-serde.git?rev=2fed2f705d9077a29c9c227d89d0d4c642af9b08)",
 ]
 
 [[package]]
@@ -7947,7 +7941,7 @@ dependencies = [
 
 [[package]]
 name = "nyanpasu-windows-security"
-version = "1.0.0-rc.2"
+version = "1.0.0-rc.3"
 dependencies = [
  "anyhow",
  "windows 0.62.2",
@@ -9104,12 +9098,6 @@ dependencies = [
  "parley_emoji",
  "skrifa",
 ]
-
-[[package]]
-name = "paste"
-version = "1.0.15"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "57c0d7b74b563b49d38dae00a0c37d4d6de9b432382b2892f0574ddcae73fd0a"
 
 [[package]]
 name = "pastey"
@@ -11490,12 +11478,11 @@ dependencies = [
 
 [[package]]
 name = "specta"
-version = "2.0.0-rc.28"
+version = "2.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3fa60a95f1bed059a9e9b1f4052dfa8fee47813c429223c8590b338f719ac12e"
+checksum = "7cb57d61f80110ade88b7d59744684d51ffa01689a6192c5282b8ed6ad79924b"
 dependencies = [
  "indexmap 2.15.0",
- "paste",
  "rustc_version",
  "serde_json",
  "serde_yaml",
@@ -11506,30 +11493,29 @@ dependencies = [
 
 [[package]]
 name = "specta-macros"
-version = "2.0.0-rc.28"
+version = "2.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7eeb2926ce0ef69a996fb8ad805c39936d47b6f02b327eca79cb207645ac8686"
+checksum = "b6ec1456d3962707ee94df10d89a5b4e8464a4649959acebd79f36e369ddbd38"
 dependencies = [
- "Inflector",
  "proc-macro2",
  "quote",
- "syn 2.0.119",
+ "syn 3.0.15",
 ]
 
 [[package]]
 name = "specta-serde"
-version = "0.0.15"
+version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "69fbb7f8846160cc2924352f5a3b199281742ea335b6b4328d886a44d398e417"
+checksum = "6f8d9b3a7b47dd78226871cc04398fb7a59911f566d39c9598d69a3c837950bf"
 dependencies = [
  "specta",
 ]
 
 [[package]]
 name = "specta-typescript"
-version = "0.0.15"
+version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b96519dc9b060d66e50b55ab10fb550bbf56c7576b9c9cca467d580a53cd473d"
+checksum = "0c639cf35a9a1d4897fa734651bc220812d4bf4c865b30d176ba3b5b12bac1ca"
 dependencies = [
  "serde",
  "specta",
@@ -11537,9 +11523,9 @@ dependencies = [
 
 [[package]]
 name = "specta-util"
-version = "0.0.15"
+version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ed24b868f6dec27caa846d02ea7ba6568fea4676dc7ebf27f2ca407f6b787d05"
+checksum = "3ad13e5af96ae0645045f137a268988008ee66b8d1b983095db72f312958a753"
 dependencies = [
  "specta",
 ]
@@ -12375,30 +12361,28 @@ dependencies = [
 
 [[package]]
 name = "tauri-specta"
-version = "2.0.0-rc.29"
+version = "2.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "361ab75cf70ddfb59b734738be745f319d3b405dea55392296928f97373c56a9"
+checksum = "3e7c1ccfc4ba7aeb418449a085c07459a13c767a34152c01766975d6eff5da6c"
 dependencies = [
  "heck",
- "paste",
  "serde",
  "serde_json",
  "specta",
  "specta-serde",
  "specta-typescript",
- "specta-util",
  "tauri",
  "tauri-specta-macros",
+ "tauri-specta-pin",
  "thiserror 2.0.30",
 ]
 
 [[package]]
 name = "tauri-specta-macros"
-version = "2.0.0-rc.29"
+version = "2.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "80ba28cf88e5e37a28ce01996b9db94325cdd228d3576bab5e0c224d2a918d9c"
+checksum = "0e4c74e635cc2d3532c9d38f1b04b3177339f5c4bffa4697f17330192d780f65"
 dependencies = [
- "darling 0.24.1",
  "heck",
  "proc-macro2",
  "quote",
@@ -12406,10 +12390,19 @@ dependencies = [
 ]
 
 [[package]]
-name = "tauri-specta-query"
-version = "2.0.0-rc.29"
+name = "tauri-specta-pin"
+version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "226a120a86a17aa9f77d7b694375978c4a993eef280d694eb5e7d54c7aaeb994"
+checksum = "f635c5a32ce1c74182fe9edabdb8a89b43212bdab7d2a0dc1a9541aba320ae4c"
+dependencies = [
+ "tauri",
+]
+
+[[package]]
+name = "tauri-specta-query"
+version = "2.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5fce9daf2c9fb688afc916d25e05cb13fcdc08f6bfce264735415d49c77af87d"
 dependencies = [
  "heck",
  "serde",
@@ -14587,17 +14580,6 @@ dependencies = [
 
 [[package]]
 name = "windows-registry"
-version = "0.6.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "02752bf7fbdcce7f2a27a742f798510f3e5ad88dbe84871e5168e2120c3d5720"
-dependencies = [
- "windows-link 0.2.1",
- "windows-result 0.4.1",
- "windows-strings 0.5.1",
-]
-
-[[package]]
-name = "windows-registry"
 version = "0.101.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "12fbe4d85e19fcacc2735a3585205c4fb144b6a434db14d4c17919f2caca2ae7"
@@ -15377,7 +15359,7 @@ dependencies = [
 [[package]]
 name = "yaml_serde"
 version = "0.10.7"
-source = "git+https://github.com/libnyanpasu/yaml-serde.git?rev=17f2267d811a6371bd316e4bb46ccb7a9b39f4fa#17f2267d811a6371bd316e4bb46ccb7a9b39f4fa"
+source = "git+https://github.com/libnyanpasu/yaml-serde.git?rev=2fed2f705d9077a29c9c227d89d0d4c642af9b08#2fed2f705d9077a29c9c227d89d0d4c642af9b08"
 dependencies = [
  "indexmap 2.15.0",
  "itoa",

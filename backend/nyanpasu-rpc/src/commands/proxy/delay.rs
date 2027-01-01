@@ -6,7 +6,6 @@ use nyanpasu_core::client::NyanpasuClient;
 use crate::{error::Result, registry::RpcState};
 
 #[nyanpasu_rpc::rpc(optional_capabilities(presentation), query, access = write)]
-#[specta::specta]
 pub async fn clash_api_get_group_delay(
     client: RpcState<'_, NyanpasuClient>,
     group: String,
@@ -17,7 +16,6 @@ pub async fn clash_api_get_group_delay(
 }
 
 #[nyanpasu_rpc::rpc(optional_capabilities(presentation), query, access = write)]
-#[specta::specta]
 pub async fn clash_api_get_proxy_delay(
     client: RpcState<'_, NyanpasuClient>,
     name: String,
@@ -32,7 +30,6 @@ pub async fn clash_api_get_proxy_delay(
 }
 
 #[nyanpasu_rpc::rpc(query, access = write, expose = [])]
-#[specta::specta]
 pub async fn url_delay_test(
     client: RpcState<'_, NyanpasuClient>,
     url: String,

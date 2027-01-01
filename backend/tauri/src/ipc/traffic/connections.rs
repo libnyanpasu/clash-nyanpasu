@@ -8,7 +8,6 @@ use nyanpasu_rpc::error::Result;
 // HTTP consumers use the dedicated SSE adapter instead of a webview channel.
 #[nyanpasu_rpc::rpc(owner, capabilities(caller_webview), access = read, expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub async fn subscribe_clash_connection_details(
     window: tauri::Window,
     client: tauri::State<'_, NyanpasuClient>,
@@ -30,7 +29,6 @@ pub async fn subscribe_clash_connection_details(
 
 #[nyanpasu_rpc::rpc(owner, capabilities(caller_webview), access = read, expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub fn unsubscribe_clash_connection_details(
     window: tauri::Window,
     subscriptions: tauri::State<

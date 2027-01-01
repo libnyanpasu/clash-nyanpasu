@@ -10,7 +10,6 @@ use crate::{error::Result, ports::HostIconFiles, registry::RpcState};
 nyanpasu_rpc::resource!(route "icon_fetch", targets = [http]);
 
 #[nyanpasu_rpc::rpc(query, expose = [http], no_ubus = "a router has no tray")]
-#[specta::specta]
 pub async fn is_tray_icon_set(
     icons: RpcState<'_, dyn HostIconFiles>,
     paths: RpcState<'_, PathResolver>,
@@ -20,7 +19,6 @@ pub async fn is_tray_icon_set(
 }
 
 #[nyanpasu_rpc::rpc(query, expose = [http], no_ubus = "a router has no desktop widget")]
-#[specta::specta]
 pub async fn is_widget_icon_set(
     icons: RpcState<'_, dyn HostIconFiles>,
     paths: RpcState<'_, PathResolver>,
@@ -30,7 +28,6 @@ pub async fn is_widget_icon_set(
 }
 
 #[nyanpasu_rpc::rpc(capabilities(presentation), expose = [http])]
-#[specta::specta]
 pub async fn set_tray_icon_from_bytes(
     client: RpcState<'_, NyanpasuClient>,
     icons: RpcState<'_, dyn HostIconFiles>,
@@ -45,7 +42,6 @@ pub async fn set_tray_icon_from_bytes(
 }
 
 #[nyanpasu_rpc::rpc(capabilities(presentation), expose = [http])]
-#[specta::specta]
 pub async fn set_widget_icon_from_bytes(
     client: RpcState<'_, NyanpasuClient>,
     icons: RpcState<'_, dyn HostIconFiles>,

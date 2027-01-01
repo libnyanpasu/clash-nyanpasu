@@ -11,7 +11,6 @@ use crate::{error::Result, registry::RpcState};
 nyanpasu_rpc::resource!(event "state-changed-event", targets = [desktop, http]);
 
 #[nyanpasu_rpc::rpc(query, sensitive)]
-#[specta::specta]
 pub async fn get_app_config(client: RpcState<'_, NyanpasuClient>) -> Result<NyanpasuAppConfig> {
     Ok(client.get_app_config().await?)
 }
@@ -19,7 +18,6 @@ pub async fn get_app_config(client: RpcState<'_, NyanpasuClient>) -> Result<Nyan
 /// The application settings without the URLs that can carry credentials. The full config is
 /// [`get_app_config`].
 #[nyanpasu_rpc::rpc(query)]
-#[specta::specta]
 pub async fn get_app_settings(client: RpcState<'_, NyanpasuClient>) -> Result<ApplicationSettings> {
     Ok(client.get_app_settings().await?)
 }
@@ -29,7 +27,6 @@ pub async fn get_app_settings(client: RpcState<'_, NyanpasuClient>) -> Result<Ap
     privacy,
     optional_capabilities(os_integration, presentation, elevation)
 )]
-#[specta::specta]
 pub async fn patch_app_config(
     client: RpcState<'_, NyanpasuClient>,
     patch: ApplicationPreferencesPatch,

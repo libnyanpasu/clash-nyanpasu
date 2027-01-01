@@ -46,7 +46,6 @@ impl From<StorageLocations> for StorageLocationsInfo {
 
 #[nyanpasu_rpc::rpc(query, sensitive)]
 #[tauri::command]
-#[specta::specta]
 pub fn get_storage_locations(client: State<'_, NyanpasuClient>) -> Result<StorageLocationsInfo> {
     Ok(client.storage_locations().into())
 }
@@ -56,7 +55,6 @@ pub fn get_storage_locations(client: State<'_, NyanpasuClient>) -> Result<Storag
 /// is sent before the reply, which carries the final figures.
 #[nyanpasu_rpc::rpc(query, sensitive, capabilities(caller_webview))]
 #[tauri::command]
-#[specta::specta]
 pub async fn measure_storage_usage(
     client: State<'_, NyanpasuClient>,
     on_progress: tauri::ipc::Channel<StorageUsage>,
@@ -163,7 +161,6 @@ impl From<StorageNoticeKind> for StorageNotice {
 /// Where both directories are, how they were chosen, and what past relocations left.
 #[nyanpasu_rpc::rpc(query, sensitive)]
 #[tauri::command]
-#[specta::specta]
 pub async fn get_storage_relocation(
     client: State<'_, NyanpasuClient>,
 ) -> Result<StorageRelocationInfo> {
@@ -173,7 +170,6 @@ pub async fn get_storage_relocation(
 /// Checks a request: each target, the space on each volume, and the system service.
 #[nyanpasu_rpc::rpc(query, sensitive)]
 #[tauri::command]
-#[specta::specta]
 pub async fn check_storage_relocation(
     client: State<'_, NyanpasuClient>,
     request: RelocationRequest,
@@ -184,7 +180,6 @@ pub async fn check_storage_relocation(
 /// Schedules the request for the next launch, then restarts the application to run it.
 #[nyanpasu_rpc::rpc(capabilities(lifecycle))]
 #[tauri::command]
-#[specta::specta]
 pub async fn schedule_storage_relocation(
     app_handle: tauri::AppHandle,
     client: State<'_, NyanpasuClient>,
@@ -198,7 +193,6 @@ pub async fn schedule_storage_relocation(
 /// Tries again to delete the originals a relocation left.
 #[nyanpasu_rpc::rpc]
 #[tauri::command]
-#[specta::specta]
 pub async fn retry_storage_cleanup(client: State<'_, NyanpasuClient>) -> Result<CleanupOutcome> {
     Ok(client.retry_storage_cleanup().await?)
 }
@@ -206,7 +200,6 @@ pub async fn retry_storage_cleanup(client: State<'_, NyanpasuClient>) -> Result<
 /// Hides a notice; dismissing leftovers keeps the files on disk.
 #[nyanpasu_rpc::rpc]
 #[tauri::command]
-#[specta::specta]
 pub async fn dismiss_storage_notice(
     client: State<'_, NyanpasuClient>,
     notice: StorageNoticeKind,

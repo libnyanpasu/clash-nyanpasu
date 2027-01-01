@@ -53,7 +53,6 @@ impl From<ListedBackup> for ConfigBackupEntry {
 }
 
 #[nyanpasu_rpc::rpc]
-#[specta::specta]
 pub async fn create_config_backup(
     client: RpcState<'_, NyanpasuClient>,
 ) -> Result<ConfigBackupInfo> {
@@ -65,7 +64,6 @@ pub async fn create_config_backup(
 }
 
 #[nyanpasu_rpc::rpc(query, sensitive)]
-#[specta::specta]
 pub async fn list_config_backups(
     client: RpcState<'_, NyanpasuClient>,
 ) -> Result<Vec<ConfigBackupEntry>> {
@@ -74,7 +72,6 @@ pub async fn list_config_backups(
 }
 
 #[nyanpasu_rpc::rpc]
-#[specta::specta]
 pub async fn delete_config_backup(client: RpcState<'_, NyanpasuClient>, name: String) -> Result {
     let name = BackupName::parse(&name)?;
     client.delete_config_backup(name).await?;

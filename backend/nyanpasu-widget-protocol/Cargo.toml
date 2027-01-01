@@ -21,7 +21,7 @@ ipc-host = ['ipc', 'nyanpasu-local-channel/tokio']
 
 [dependencies]
 serde = { version = '1', features = ['derive'] }
-specta = { version = '^2.0.0-rc.28', features = ['derive'] }
+specta = { version = '2.0.0', features = ['derive'] }
 nyanpasu-log-preview = { workspace = true, optional = true }
 nyanpasu-theme = { workspace = true, optional = true }
 nyanpasu-local-channel = { path = '../nyanpasu-local-channel', optional = true }

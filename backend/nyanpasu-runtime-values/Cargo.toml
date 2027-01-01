@@ -15,7 +15,7 @@ nyanpasu-contracts = { path = '../nyanpasu-contracts', default-features = false 
 nyanpasu-profile-transform = { path = '../nyanpasu-profile-transform', default-features = false }
 nyanpasu-core-metadata = { path = '../nyanpasu-runtime/crates/nyanpasu-core-metadata' }
 serde = { version = '1.0', features = ['derive', 'rc'] }
-specta = { version = '^2.0.0-rc.28', features = ['url'] }
+specta = { version = '2.0.0', features = ['url2'] }
 snafu = { workspace = true }
 strum = { workspace = true }
 url = '2'

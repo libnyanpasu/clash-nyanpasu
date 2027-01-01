@@ -11,7 +11,6 @@ use tauri::State;
 
 #[nyanpasu_rpc::rpc(capabilities(presentation), expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub async fn set_tray_icon(
     app_handle: tauri::AppHandle,
     client: State<'_, NyanpasuClient>,
@@ -34,7 +33,6 @@ pub async fn set_tray_icon(
 /// to the bundled one when `path` is `None`.
 #[nyanpasu_rpc::rpc(capabilities(presentation), expose = [])]
 #[tauri::command]
-#[specta::specta]
 pub async fn set_widget_icon(
     client: State<'_, NyanpasuClient>,
     paths: State<'_, PathResolver>,

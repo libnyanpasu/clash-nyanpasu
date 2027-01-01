@@ -15,7 +15,6 @@ pub struct IssuedHttpLaunchCode {
 }
 
 #[nyanpasu_rpc::rpc(query)]
-#[specta::specta]
 pub async fn list_remote_browser_sessions(
     client: RpcState<'_, NyanpasuClient>,
 ) -> Result<Vec<BrowserSessionSummary>> {
@@ -23,7 +22,6 @@ pub async fn list_remote_browser_sessions(
 }
 
 #[nyanpasu_rpc::rpc]
-#[specta::specta]
 pub async fn revoke_remote_browser_session(
     client: RpcState<'_, NyanpasuClient>,
     id: SessionId,
@@ -35,7 +33,6 @@ pub async fn revoke_remote_browser_session(
 /// desktop-only mutation: a query would keep it in a client cache, and no remote transport may
 /// return it.
 #[nyanpasu_rpc::rpc(capabilities(http_server), expose = [], no_ubus = "LuCI opens the application itself")]
-#[specta::specta]
 pub async fn create_http_launch_url(
     client: RpcState<'_, NyanpasuClient>,
 ) -> Result<Option<String>> {
@@ -47,7 +44,6 @@ pub async fn create_http_launch_url(
 /// Exposed on the desktop and local socket only; never over HTTP. Rejects `owner`, `anonymous`,
 /// `meta`, and `remote` grants. Returns `None` while the HTTP server is off.
 #[nyanpasu_rpc::rpc(capabilities(http_server), expose = [local])]
-#[specta::specta]
 pub async fn issue_http_launch_code(
     client: RpcState<'_, NyanpasuClient>,
     grant: Grant,

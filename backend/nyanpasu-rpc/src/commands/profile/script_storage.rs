@@ -10,7 +10,6 @@ use nyanpasu_core::client::NyanpasuClient;
 use crate::{error::Result, registry::RpcState};
 
 #[nyanpasu_rpc::rpc(query, expose = [http], sensitive)]
-#[specta::specta]
 pub async fn list_script_storage_items(
     client: RpcState<'_, NyanpasuClient>,
     transform_id: ProfileId,
@@ -20,7 +19,6 @@ pub async fn list_script_storage_items(
 }
 
 #[nyanpasu_rpc::rpc(expose = [http])]
-#[specta::specta]
 pub async fn set_script_storage_item(
     client: RpcState<'_, NyanpasuClient>,
     transform_id: ProfileId,
@@ -34,7 +32,6 @@ pub async fn set_script_storage_item(
 }
 
 #[nyanpasu_rpc::rpc(expose = [http])]
-#[specta::specta]
 pub async fn delete_script_storage_item(
     client: RpcState<'_, NyanpasuClient>,
     transform_id: ProfileId,
@@ -47,7 +44,6 @@ pub async fn delete_script_storage_item(
 }
 
 #[nyanpasu_rpc::rpc(expose = [http])]
-#[specta::specta]
 pub async fn clear_script_storage(
     client: RpcState<'_, NyanpasuClient>,
     transform_id: ProfileId,

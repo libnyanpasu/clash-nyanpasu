@@ -9,7 +9,6 @@ nyanpasu_rpc::resource!(stream "connection_details", targets = [http, local]);
 nyanpasu_rpc::resource!(event "clash-ws-event", targets = [desktop, http, local]);
 
 #[nyanpasu_rpc::rpc]
-#[specta::specta]
 pub async fn clear_clash_ws_history(
     client: RpcState<'_, NyanpasuClient>,
     kind: nyanpasu_core::clash::ws::ClashWsKind,
@@ -22,7 +21,6 @@ pub async fn clear_clash_ws_history(
 /// caller polls it: each query keeps the frames coming for ten seconds. `None` before the first
 /// sample.
 #[nyanpasu_rpc::rpc(query, expose = [])]
-#[specta::specta]
 pub async fn get_clash_connection_details(
     client: RpcState<'_, NyanpasuClient>,
 ) -> Result<Option<std::sync::Arc<nyanpasu_core::clash::ws::ClashConnectionDetails>>> {
@@ -30,7 +28,6 @@ pub async fn get_clash_connection_details(
 }
 
 #[nyanpasu_rpc::rpc(query)]
-#[specta::specta]
 pub async fn get_clash_ws_snapshot(
     client: RpcState<'_, NyanpasuClient>,
 ) -> Result<nyanpasu_core::clash::ws::ClashWsSnapshot> {
@@ -38,7 +35,6 @@ pub async fn get_clash_ws_snapshot(
 }
 
 #[nyanpasu_rpc::rpc(query)]
-#[specta::specta]
 pub async fn query_traffic_active_connection_ids(
     client: RpcState<'_, NyanpasuClient>,
     filters: Vec<nyanpasu_traffic::TrafficFilter>,
@@ -47,7 +43,6 @@ pub async fn query_traffic_active_connection_ids(
 }
 
 #[nyanpasu_rpc::rpc(query)]
-#[specta::specta]
 pub async fn query_traffic_closed_connections(
     client: RpcState<'_, NyanpasuClient>,
     range: nyanpasu_traffic::TrafficRange,
@@ -61,7 +56,6 @@ pub async fn query_traffic_closed_connections(
 }
 
 #[nyanpasu_rpc::rpc]
-#[specta::specta]
 pub async fn set_clash_ws_recording(
     client: RpcState<'_, NyanpasuClient>,
     kind: nyanpasu_core::clash::ws::ClashWsKind,

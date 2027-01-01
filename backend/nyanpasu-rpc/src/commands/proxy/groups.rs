@@ -6,7 +6,6 @@ use nyanpasu_core::client::NyanpasuClient;
 use crate::{error::Result, registry::RpcState};
 
 #[nyanpasu_rpc::rpc(optional_capabilities(presentation), privacy)]
-#[specta::specta]
 pub async fn clear_proxy_fixed(
     client: RpcState<'_, NyanpasuClient>,
     group: String,
@@ -15,7 +14,6 @@ pub async fn clear_proxy_fixed(
 }
 
 #[nyanpasu_rpc::rpc(optional_capabilities(presentation), query)]
-#[specta::specta]
 pub async fn get_proxies(
     client: RpcState<'_, NyanpasuClient>,
 ) -> Result<nyanpasu_core::clash::proxies::Proxies> {
@@ -25,7 +23,6 @@ pub async fn get_proxies(
 /// Each proxy group's icon, by group name. The icons are profile-provided URLs that may carry a
 /// credential, so `get_proxies` only reports whether a group has one.
 #[nyanpasu_rpc::rpc(optional_capabilities(presentation), query, sensitive)]
-#[specta::specta]
 pub async fn get_proxy_group_icons(
     client: RpcState<'_, NyanpasuClient>,
 ) -> Result<IndexMap<clash_api::ProxyName, String>> {
@@ -33,7 +30,6 @@ pub async fn get_proxy_group_icons(
 }
 
 #[nyanpasu_rpc::rpc(optional_capabilities(presentation))]
-#[specta::specta]
 pub async fn mutate_proxies(
     client: RpcState<'_, NyanpasuClient>,
 ) -> Result<nyanpasu_core::clash::proxies::Proxies> {
@@ -41,7 +37,6 @@ pub async fn mutate_proxies(
 }
 
 #[nyanpasu_rpc::rpc(optional_capabilities(presentation), privacy)]
-#[specta::specta]
 pub async fn select_proxy(
     client: RpcState<'_, NyanpasuClient>,
     group: String,

@@ -11,7 +11,7 @@ nyanpasu-config = { path = '../nyanpasu-config', default-features = false, featu
   'nesting'
 ] }
 serde = { version = '1', features = ['derive'] }
-specta = { version = '^2.0.0-rc.28' }
+specta = { version = '2.0.0' }
 sysinfo = '0.40'
 jiff = '1'
 zip = '9.0.0'

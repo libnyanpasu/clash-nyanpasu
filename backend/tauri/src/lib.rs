@@ -489,7 +489,9 @@ pub fn run() -> std::process::ExitCode {
             setup::run_setup(
                 setup::StartupOwners::default(),
                 |owners| {
-                    transport_builder.mount_events(app);
+                    transport_builder
+                        .mount_events(app)
+                        .expect("desktop event names are valid and registered exactly once");
                     setup::setup(
                         app,
                         metadata,

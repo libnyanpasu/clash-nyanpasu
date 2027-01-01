@@ -63,7 +63,7 @@ export function CoreDownloads({ children }: PropsWithChildren) {
     async (ticket: Ticket, task: Task_Serialize, live: boolean) => {
       if (tickets.current.get(ticket.core) !== ticket) return
       tickets.current.delete(ticket.core)
-      if (task.status === 'succeeded') ticket.api.refetchVersions()
+      ticket.api.refetchVersions()
       if ((!live && !polled) || document.hidden) return
       const name = ticket.item?.name ?? ticket.core
       const success = task.status === 'succeeded'
@@ -72,10 +72,7 @@ export function CoreDownloads({ children }: PropsWithChildren) {
         : m.activity_core_download_failed({ name })
       if (viewers.size && success) {
         toast.show({
-          message: m.activity_core_updated({
-            name,
-            version: ticket.item?.latestVersion ?? '',
-          }),
+          message: title,
           duration: 'short',
         })
         return
@@ -162,7 +159,7 @@ export function useCoreUpdateTask(
       viewers.delete(token)
     }
   }, [viewers])
-  const api = useClashCores()
+  const api = useClashCores({ enabled: false })
   const snapshot = useActivityControls()?.report?.snapshot
   const tasks = snapshot && 'tasks' in snapshot ? snapshot.tasks : []
   const active = tasks.find(
@@ -173,12 +170,16 @@ export function useCoreUpdateTask(
     if (core && !active) await downloads.run({ core, item, api })
   })
   let progress = 0
+  let hasDeterminateProgress = false
   let stateLabel: string | null = null
   const bytes = active?.progress
   if (active?.step === 'downloading' && bytes?.kind === 'bytes') {
     const done = Number(bytes.done)
     const total = Number(bytes.total)
-    if (total > 0) progress = Math.min(100, (done / total) * 100)
+    if (total > 0) {
+      progress = Math.min(100, (done / total) * 100)
+      hasDeterminateProgress = true
+    }
     stateLabel = `${formatBytes(done)} / ${formatBytes(total)} · ${formatBytes(Number(bytes.per_second ?? 0))}/s`
   }
   if (active?.step === 'decompressing')
@@ -190,6 +191,7 @@ export function useCoreUpdateTask(
   return {
     task: { ...task, isPending: task.isPending || Boolean(active) },
     progress,
+    indeterminate: !hasDeterminateProgress,
     stateLabel,
   }
 }

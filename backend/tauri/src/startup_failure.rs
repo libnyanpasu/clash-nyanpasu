@@ -86,6 +86,15 @@ impl StartupFailure {
                 FailureKind::JobsDatabase,
                 Some(paths.jobs_path().into_std_path_buf()),
             ),
+            Error::MachineIdentity { .. } => (
+                FailureKind::Internal,
+                Some(
+                    paths
+                        .app_config_dir()
+                        .join("local/machine.yaml")
+                        .into_std_path_buf(),
+                ),
+            ),
             Error::OpenStorage { .. } => (
                 FailureKind::Internal,
                 Some(paths.storage_path().into_std_path_buf()),

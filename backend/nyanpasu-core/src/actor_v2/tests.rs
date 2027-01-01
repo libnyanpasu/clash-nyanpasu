@@ -296,6 +296,7 @@ async fn an_alpha_core_reaches_the_service_wire_intact() {
         operation_id: OperationId::generate(),
         command: CoreCommand::Reconcile(Box::new(ReconcileRequest {
             core: CoreSpec {
+                execution_guard: None,
                 kind: CoreKind::Mihomo,
                 binary_path: Utf8PathBuf::from("mihomo-alpha"),
                 version: None,
@@ -320,15 +321,24 @@ async fn an_alpha_core_reaches_the_service_wire_intact() {
         .unwrap();
     assert_eq!(*service.last_core_type.lock().unwrap(), Some(Some(alpha)));
 
-    let request = super::endpoint::wire_submit_request(&CoreSubmission {
-        expected_owner: None,
-        envelope,
-        core_type: None,
-    })
+    let request = super::endpoint::wire_submit_request(
+        &CoreSubmission {
+            expected_owner: None,
+            envelope,
+            core_type: None,
+        },
+        Some(nyanpasu_core_metadata::Sha256Hex([7; 32])),
+    )
     .unwrap();
-    let CoreCommandInfo::Reconcile { core_type, .. } = request.command else {
+    let CoreCommandInfo::Reconcile {
+        core_type,
+        binary_sha256,
+        ..
+    } = request.command
+    else {
         panic!("expected reconcile wire command");
     };
+    assert_eq!(binary_sha256, nyanpasu_core_metadata::Sha256Hex([7; 32]));
     assert_eq!(
         core_type.into_owned(),
         CoreType::Clash(ClashCoreType::Mihomo)

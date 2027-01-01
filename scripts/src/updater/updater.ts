@@ -2,7 +2,9 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import * as path from 'node:path'
 import { parseArgs } from 'node:util'
 import { Octokit } from 'octokit'
+import { listReleaseAssets } from '../release/release-assets.ts'
 import { colorize, consola } from '../shared/logger.ts'
+import { publishUpdater } from './publish-updater.ts'
 import { selectChannelRelease, type ReleaseChannel } from './release-channel.ts'
 import {
   attachSourceforgeMirrors,
@@ -16,11 +18,10 @@ import {
 import { resolveUpdateLog } from './updatelog.ts'
 import {
   collectUpdaterPlatforms,
-  UPDATER_TARGETS,
+  requireCompletePlatforms,
 } from './updater-platforms.ts'
 
 const GITHUB_PROXY = 'https://nyanpasu-script.majokeiko.com/'
-const UPDATE_TAG_NAME = 'updater'
 const UPDATE_RELEASE_BODY = process.env['RELEASE_BODY'] ?? ''
 
 const { values: argv } = parseArgs({
@@ -101,11 +102,7 @@ async function persistSourceforgeMirrors(
       'SourceForge metadata tag does not match the GitHub release',
     )
   }
-  const { data: assets } = await github.rest.repos.listReleaseAssets({
-    ...options,
-    release_id: release.id,
-    per_page: 100,
-  })
+  const assets = await listReleaseAssets(github, options, release.id)
   const platforms = await collectUpdaterPlatforms(
     assets,
     getSignature,
@@ -181,6 +178,17 @@ async function resolveUpdater(channel: ReleaseChannel) {
   const latestRelease = selectChannelRelease(releases, channel)
   if (!latestRelease) throw new Error(`No release found for ${channel}`)
   const tag = latestRelease.tag_name
+  const assets = await listReleaseAssets(github, options, latestRelease.id)
+  // A new beta may precede the first stable release with these Windows
+  // packages. Leave that historical stable feed untouched.
+  if (
+    channel === 'stable' &&
+    process.env['RELEASE_TAG'] !== tag &&
+    !assets.some((item) => item.name.endsWith('-updater.zip'))
+  ) {
+    consola.info(`Leaving the historical stable feed for ${tag} unchanged`)
+    return
+  }
   consola.debug(`${channel} release: ${tag}`)
 
   let updateLog: string | null = null
@@ -191,14 +199,15 @@ async function resolveUpdater(channel: ReleaseChannel) {
   }
 
   const collectedPlatforms = await collectUpdaterPlatforms(
-    latestRelease.assets,
+    assets,
     getSignature,
     tag,
+    channel,
   )
   const releaseMirrors =
     persistedIncomingMirrors?.buildId === tag
       ? persistedIncomingMirrors
-      : await loadSourceforgeMirrors(latestRelease.assets)
+      : await loadSourceforgeMirrors(assets)
   const updateData = {
     name: tag,
     notes:
@@ -208,65 +217,28 @@ async function resolveUpdater(channel: ReleaseChannel) {
     pub_date: releaseMirrors?.publishedAt ?? new Date().toISOString(),
     platforms: attachSourceforgeMirrors(
       collectedPlatforms,
-      latestRelease.assets,
+      assets,
       releaseMirrors,
       tag,
     ),
   }
 
   consola.info(updateData)
-  for (const target of UPDATER_TARGETS) {
-    if (!updateData.platforms[target]) {
-      consola.error(`failed to parse release for "${target}"`)
-    }
-  }
+  requireCompletePlatforms(updateData.platforms)
 
   const updateDataNew = {
     ...updateData,
     platforms: mapUpdaterPlatformUrls(updateData.platforms, getGithubUrl),
   }
 
-  const { data: updateRelease } = await github.rest.repos.getReleaseByTag({
-    ...options,
-    tag: UPDATE_TAG_NAME,
-  })
-
-  for (const asset of updateRelease.assets as Array<{
-    name: string
-    id: number
-  }>) {
-    if (asset.name === UPDATE_JSON_FILE) {
-      await github.rest.repos.deleteReleaseAsset({
-        ...options,
-        asset_id: asset.id,
-      })
-    }
-    if (asset.name === UPDATE_JSON_PROXY) {
-      await github.rest.repos
-        .deleteReleaseAsset({ ...options, asset_id: asset.id })
-        .catch((err: unknown) => {
-          consola.error(err)
-        })
-    }
-  }
-
   const mainContent = JSON.stringify(updateData, null, 2)
   const proxyContent = JSON.stringify(updateDataNew, null, 2)
 
-  await github.rest.repos.uploadReleaseAsset({
-    ...options,
-    release_id: updateRelease.id,
-    name: UPDATE_JSON_FILE,
-    data: mainContent,
+  await publishUpdater(github, options, token, {
+    [UPDATE_JSON_FILE]: mainContent,
+    [UPDATE_JSON_PROXY]: proxyContent,
   })
   await saveToCache(UPDATE_JSON_FILE, mainContent)
-
-  await github.rest.repos.uploadReleaseAsset({
-    ...options,
-    release_id: updateRelease.id,
-    name: UPDATE_JSON_PROXY,
-    data: proxyContent,
-  })
   await saveToCache(UPDATE_JSON_PROXY, proxyContent)
 }
 

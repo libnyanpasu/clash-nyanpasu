@@ -7,8 +7,8 @@ import { informationUnitSymbols } from '@/utils/information-unit'
  */
 export const formatBytes = (
   value: number | string | bigint,
-  options: FilesizeOptions = {},
-) =>
+  options: Omit<FilesizeOptions, 'output'> = {},
+): string =>
   filesize(value, {
     standard: 'iec',
     ...options,

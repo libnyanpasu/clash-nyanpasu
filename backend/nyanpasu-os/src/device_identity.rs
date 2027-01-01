@@ -97,7 +97,7 @@ fn hash_machine_id(raw_id: &str) -> String {
 // ---------------------------------------------------------------------------
 
 #[cfg(target_os = "windows")]
-fn get_platform_machine_id() -> Result<String> {
+pub(crate) fn get_platform_machine_id() -> Result<String> {
     use winreg::{RegKey, enums::HKEY_LOCAL_MACHINE};
 
     let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
@@ -114,7 +114,7 @@ fn get_platform_machine_id() -> Result<String> {
 }
 
 #[cfg(target_os = "macos")]
-fn get_platform_machine_id() -> Result<String> {
+pub(crate) fn get_platform_machine_id() -> Result<String> {
     let output = std::process::Command::new("ioreg")
         .args(["-rd1", "-c", "IOPlatformExpertDevice"])
         .output()
@@ -134,7 +134,7 @@ fn get_platform_machine_id() -> Result<String> {
 }
 
 #[cfg(target_os = "linux")]
-fn get_platform_machine_id() -> Result<String> {
+pub(crate) fn get_platform_machine_id() -> Result<String> {
     for path in &["/etc/machine-id", "/var/lib/dbus/machine-id"] {
         if let Ok(id) = std::fs::read_to_string(path) {
             let id = id.trim().to_string();
@@ -149,7 +149,7 @@ fn get_platform_machine_id() -> Result<String> {
 }
 
 #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
-fn get_platform_machine_id() -> Result<String> {
+pub(crate) fn get_platform_machine_id() -> Result<String> {
     Err(anyhow!("Unsupported platform for HWID generation"))
 }
 
@@ -189,7 +189,7 @@ fn get_device_os() -> &'static str {
 // ---------------------------------------------------------------------------
 
 fn get_os_version() -> String {
-    sysinfo::System::os_version().unwrap_or_else(|| "unknown".to_string())
+    sysinfo::System::os_version().unwrap_or_else(|_| "unknown".to_string())
 }
 
 // ---------------------------------------------------------------------------

@@ -320,6 +320,63 @@ async fn inspect_distinguishes_declarative_legacy_lua_broken_and_non_script_prof
 }
 
 #[tokio::test]
+async fn script_options_cannot_be_saved_or_reset_after_sync_revokes_the_read_binding() {
+    let dir = TempDir::new().unwrap();
+    let (client, _) = setup_client(&dir).await;
+    let uid = create_script_transform(
+        &client,
+        "DNS",
+        ScriptRuntime::JavaScript,
+        "// @declarative-v1\nexport default {};",
+    )
+    .await;
+    let (read_version, ..) = client.read_script_transform_entry(&uid).await.unwrap();
+    let owner = &client.inner.profiles;
+    let mut next = (*owner.snapshot()).clone();
+    let ProfileDefinition::Transform {
+        transform: TransformDefinition::Script(script),
+    } = &mut next.items[&uid].definition
+    else {
+        panic!()
+    };
+    let saved = BTreeMap::from([("retries".to_owned(), json!(3))]);
+    script.options = saved.clone();
+    script.source = serde_json::from_value(json!({
+        "type":"local","binding":{"type":"external","file":script.source.reserved_file(),
+        "mode":"mirror","machine_id":"m_anotherinstallation"}
+    }))
+    .unwrap();
+    owner.replace(next).await.unwrap();
+    let inactive = owner.version();
+    for options in [
+        BTreeMap::new(),
+        BTreeMap::from([("retries".into(), json!(5))]),
+    ] {
+        assert!(matches!(
+            owner
+                .set_script_options(uid.clone(), read_version, options.clone())
+                .await,
+            Err(ProfilesError::VersionConflict { .. })
+        ));
+        assert!(matches!(
+            owner
+                .set_script_options(uid.clone(), inactive, options)
+                .await,
+            Err(ProfilesError::ProfileHasNoFile { .. })
+        ));
+    }
+    assert_eq!(owner.version(), inactive);
+    let snapshot = owner.snapshot();
+    let ProfileDefinition::Transform {
+        transform: TransformDefinition::Script(script),
+    } = &snapshot.items[&uid].definition
+    else {
+        panic!()
+    };
+    assert_eq!(script.options, saved);
+}
+
+#[tokio::test]
 async fn set_and_reset_script_options_validate_persist_and_reconcile_runtime_product() {
     let dir = TempDir::new().expect("tempdir");
     let (client, runtime_paths) = setup_client(&dir).await;

@@ -97,7 +97,20 @@ struct Request {
     command: Command,
     response: Response,
 }
+mod upgrade;
+pub(super) use upgrade::CoreUpgradeGate;
+
 enum Message {
+    CheckUpgrade {
+        reader: Arc<dyn nyanpasu_contracts::core_version::CoreVersionReader>,
+        target: nyanpasu_contracts::core_compat::CorePolicy,
+        reply: RpcReplyPort<
+            Result<
+                tokio::sync::OwnedRwLockWriteGuard<()>,
+                nyanpasu_contracts::core_compat::BlockReason,
+            >,
+        >,
+    },
     Request(Request),
     Checked(super::core_lifecycle::ports::PreparedRuntime),
     SourceCommitted {
@@ -121,6 +134,7 @@ enum Message {
 }
 struct RuntimeReconcilerActor;
 struct RuntimeReconcilerState {
+    handoff: Arc<tokio::sync::RwLock<()>>,
     core_change_pending: Arc<AtomicBool>,
     workflow: RuntimeReconciler,
     recovery_timer: Option<tokio::task::JoinHandle<()>>,
@@ -149,6 +163,7 @@ pub(super) struct RuntimeReconcilerArgs {
     /// The session port resolver: the preparation resolves candidates from it
     /// and the core lifecycle confirms or invalidates the binding.
     pub ports: Arc<super::SessionPortResolver>,
+    pub versions: Arc<dyn nyanpasu_contracts::core_version::CoreVersionReader>,
     pub installer: Arc<dyn BinaryInstaller>,
     /// Who owns the runtime when the workflow starts. Production starts
     /// `Unproven` and lets startup prove it.
@@ -165,6 +180,7 @@ pub(super) struct RuntimeReconcilerArgs {
 }
 
 struct ActorArgs {
+    handoff: Arc<tokio::sync::RwLock<()>>,
     core_change_pending: Arc<AtomicBool>,
     workflow: RuntimeReconciler,
     status: watch::Sender<CoreLifecycleStatus>,
@@ -239,6 +255,36 @@ impl RuntimeReconcilerState {
                 .send(Ok(Output::Startup(Box::new(report.clone()))));
             return;
         }
+        let lease = if matches!(
+            command,
+            Command::ReplaceCoreBinary(_)
+                | Command::PrepareService
+                | Command::InstallService
+                | Command::StartService
+                | Command::StopService
+                | Command::RestartService
+                | Command::UpdateService
+                | Command::UninstallService
+        ) {
+            let Ok(lease) = self.handoff.clone().try_read_owned() else {
+                let error = RuntimeError::ApplyRuntime {
+                    failure: crate::client::runtime_error::core_failure(
+                        nyanpasu_core_manager::CoreError::new(
+                            nyanpasu_core_manager::CoreErrorKind::OperationConflict,
+                            "application update handoff in progress",
+                            true,
+                        ),
+                    ),
+                    candidate_snapshot_id: None,
+                };
+                refuse(command, &error);
+                let _ = response.reply.send(Err(error));
+                return;
+            };
+            Some(lease)
+        } else {
+            None
+        };
         let progress = match &command {
             Command::ReplaceCoreBinary(artifact) => Some(artifact.progress.clone()),
             _ => None,
@@ -246,6 +292,7 @@ impl RuntimeReconcilerState {
         self.start(response.id);
         let (round, trigger, result) = self.workflow.execute(response.id, command).await;
         self.publish_round(response.id, trigger, round);
+        drop(lease);
         if let Some(progress) = progress {
             progress.finished(result.as_ref().err().map(ToString::to_string).as_deref());
         }
@@ -279,6 +326,7 @@ impl Actor for RuntimeReconcilerActor {
         args: ActorArgs,
     ) -> Result<RuntimeReconcilerState, ActorProcessingErr> {
         Ok(RuntimeReconcilerState {
+            handoff: args.handoff,
             core_change_pending: args.core_change_pending,
             closing_token: args.workflow.lifecycle.closing.clone(),
             workflow: args.workflow,
@@ -301,6 +349,13 @@ impl Actor for RuntimeReconcilerActor {
     ) -> Result<(), ActorProcessingErr> {
         state.sync_health_check();
         match message {
+            Message::CheckUpgrade {
+                reader,
+                target,
+                reply,
+            } => {
+                let _ = reply.send(state.check_upgrade(reader.as_ref(), &target).await);
+            }
             Message::Request(request) => state.request(request).await,
             // Only a cache for the round that the commit notification starts:
             // nothing is committed yet, so there is nothing to reconcile.
@@ -409,6 +464,8 @@ impl Actor for RuntimeReconcilerActor {
 }
 
 struct ClientInner {
+    handoff: Arc<tokio::sync::RwLock<()>>,
+    service: ServiceClient,
     actor: ActorRef<Message>,
     runtime: runtime::RuntimeSnapshotStore,
     status: watch::Receiver<CoreLifecycleStatus>,
@@ -455,6 +512,7 @@ impl RuntimeReconcilerClient {
         let (status_tx, status) = watch::channel(CoreLifecycleStatus::default());
         let (reconciler_tx, reconciler) = watch::channel(ReconcilerStatus::default());
         let service_status = args.service.subscribe();
+        let service = args.service.clone();
         let core = args.core.observer();
         let preparation =
             RuntimePreparation::new(args.profile_content, args.builder, args.ports.clone())
@@ -485,6 +543,7 @@ impl RuntimeReconcilerClient {
             lifecycle: CoreLifecycleWorkflow {
                 application: args.application,
                 core: CoreFacade::new(args.core, args.service),
+                versions: args.versions,
                 installer: args.installer,
                 runtime: runtime.clone(),
                 ports: args.ports,
@@ -497,11 +556,13 @@ impl RuntimeReconcilerClient {
         };
         // This shared flag bounds queued observation triggers; clearing it at handler
         // entry lets changes during the round request exactly one further round.
+        let handoff = Arc::new(tokio::sync::RwLock::new(()));
         let core_change_pending = Arc::new(AtomicBool::new(false));
         let (actor, _) = Actor::spawn(
             None,
             RuntimeReconcilerActor,
             ActorArgs {
+                handoff: handoff.clone(),
                 core_change_pending: core_change_pending.clone(),
                 workflow,
                 status: status_tx,
@@ -586,6 +647,8 @@ impl RuntimeReconcilerClient {
             actor.get_cell(),
         );
         Ok(Self(Arc::new(ClientInner {
+            handoff,
+            service,
             actor,
             runtime,
             status,

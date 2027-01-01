@@ -40,6 +40,8 @@ use nyanpasu_runtime_values::profiles::{
 
 #[derive(Debug, snafu::Snafu)]
 pub enum Error {
+    #[snafu(display("failed to open the machine bindings ledger"))]
+    BindingLedger { source: std::io::Error },
     #[snafu(display("failed to inspect profiles at {path}"))]
     InspectState {
         path: Utf8PathBuf,
@@ -113,6 +115,7 @@ impl ProfilesClient {
         self.inner.actor_ref.cast(message).unwrap();
     }
 
+    #[cfg(any(test, feature = "test-support"))]
     #[allow(clippy::too_many_arguments)]
     pub async fn new_with_jobs(
         mutations: MutationCoordinator,
@@ -133,6 +136,7 @@ impl ProfilesClient {
             fs,
             fetcher,
             materialization,
+            super::test_support::test_machine(),
             true,
             shutdown,
             tasks,
@@ -150,6 +154,7 @@ impl ProfilesClient {
         fs: Arc<dyn ProfileFsPort>,
         fetcher: Arc<dyn SubscriptionFetcher>,
         materialization: Arc<dyn ProfileMaterializationPort>,
+        machine: Arc<nyanpasu_contracts::sync::MachineIdentity>,
         allow_external_profiles: bool,
         shutdown: CancellationToken,
         tasks: &TaskTracker,
@@ -177,6 +182,16 @@ impl ProfilesClient {
         // proxy group layouts. Both are display state, so they are repaired and
         // the repair is saved rather than refusing to start over them.
         let mut loaded = manager.snapshot().as_ref().clone();
+        let ledger_path = profiles_path
+            .with_file_name("local")
+            .join("machine-bindings.yaml");
+        let mut bindings = crate::state::profiles::bindings::Bindings::load(
+            machine,
+            ledger_path.into_std_path_buf(),
+        )
+        .await
+        .context(BindingLedgerSnafu)?;
+        let normalized = bindings.normalize(&mut loaded);
         let repair = loaded.repair_folders();
         let layout_repair = loaded.repair_proxy_group_layouts();
         let dangling_current = loaded.clear_dangling_current();
@@ -190,10 +205,12 @@ impl ProfilesClient {
         loaded
             .validate()
             .map_err(|errors| Error::ValidateProfiles { errors })?;
-        let needs_repair =
-            !repair.is_empty() || !layout_repair.is_empty() || dangling_current.is_some();
+        let needs_repair = normalized
+            || !repair.is_empty()
+            || !layout_repair.is_empty()
+            || dangling_current.is_some();
 
-        let catalog = manager.snapshot();
+        let catalog = loaded.clone();
         let preparation = materialization.clone();
         let path = profiles_path.clone();
         let mut guard = content_lock.write().await;
@@ -231,6 +248,10 @@ impl ProfilesClient {
                     action = "clear_dangling_current", "cleared missing selected profile");
             }
         }
+        bindings
+            .remember(&manager.snapshot())
+            .await
+            .context(BindingLedgerSnafu)?;
         let snapshot = manager.snapshot_handle();
 
         let (sources, sources_rx) = tokio::sync::watch::channel(SourcesSnapshot::default());
@@ -247,6 +268,7 @@ impl ProfilesClient {
                 sources,
                 source_observer,
                 jobs: jobs.clone(),
+                bindings,
                 allow_external_profiles,
                 shutdown: shutdown.clone(),
             },
@@ -436,6 +458,42 @@ impl ProfilesClient {
             .await
     }
 
+    pub(crate) async fn validate_sync(
+        &self,
+        profiles: Profiles,
+        expected: nyanpasu_state_engine::Version,
+        files: crate::sync::ports::ProfileFiles,
+    ) -> Result<(), ProfilesError> {
+        self.call(
+            |reply| ProfilesActorMessage::ValidateSync {
+                profiles,
+                expected,
+                files,
+                reply,
+            },
+            None,
+        )
+        .await
+    }
+
+    pub(crate) async fn restore_profiles(
+        &self,
+        profiles: Profiles,
+        expected: nyanpasu_state_engine::Version,
+        files: crate::sync::ports::ProfileFiles,
+    ) -> Result<CommitReport, ProfilesError> {
+        self.call(
+            |reply| ProfilesActorMessage::RestoreProfiles {
+                profiles,
+                expected,
+                files,
+                reply,
+            },
+            None,
+        )
+        .await
+    }
+
     pub(crate) async fn replace_for(
         &self,
         profiles: Profiles,
@@ -576,11 +634,13 @@ impl ProfilesClient {
     pub async fn set_script_options(
         &self,
         uid: ProfileId,
+        expected: nyanpasu_state_engine::Version,
         options: std::collections::BTreeMap<String, serde_json::Value>,
     ) -> Result<Option<CommitReport>, ProfilesError> {
         self.call(
             |reply| ProfilesActorMessage::SetScriptOptions {
                 uid,
+                expected,
                 options,
                 reply,
             },
@@ -673,6 +733,22 @@ impl ProfilesClient {
                 option,
                 update_interval_explicit,
                 folder,
+                reply,
+            },
+            None,
+        )
+        .await
+    }
+
+    pub(crate) async fn change_binding(
+        &self,
+        review: nyanpasu_config::profile::BindingReview,
+        takeover: Option<nyanpasu_config::profile::ExternalProfilePath>,
+    ) -> Result<CommitReport, ProfilesError> {
+        self.call(
+            |reply| ProfilesActorMessage::ChangeBinding {
+                review,
+                takeover,
                 reply,
             },
             None,
@@ -862,6 +938,194 @@ mod tests {
         .await
         .expect("profiles client should spawn");
         (client, dir)
+    }
+
+    #[tokio::test]
+    async fn restored_links_rebuild_from_the_present_source_in_the_owner_transaction() {
+        use nyanpasu_contracts::profiles::ports::MaterializationResource;
+        for mode in [ExternalMode::Mirror, ExternalMode::Symlink] {
+            let dir = tempdir().unwrap();
+            let target = external_path(&dir.path().join("outside.yaml"));
+            let mut fs = MockProfileFsPort::new();
+            let read = target.clone();
+            fs.expect_read_external().returning(move |path| {
+                assert_eq!(path, &read);
+                Ok("proxies: []".to_owned())
+            });
+            let mut files = MockProfileMaterializationPort::new();
+            files
+                .expect_reconcile()
+                .returning(|_| Ok(Default::default()));
+            let expected = target.clone();
+            files
+                .expect_prepare_file_first()
+                .times(1)
+                .returning(move |path, resource, _| {
+                    assert_eq!(path.as_str(), "link.yaml");
+                    match (mode, resource) {
+                        (ExternalMode::Mirror, MaterializationResource::File { content }) => {
+                            assert_eq!(content, "proxies: []")
+                        }
+                        (ExternalMode::Symlink, MaterializationResource::Symlink { target }) => {
+                            assert_eq!(target, expected)
+                        }
+                        _ => panic!("wrong materialization kind"),
+                    }
+                    Ok(PreparedMaterialization::new("restore".into()))
+                });
+            files.expect_promote().times(1).returning(|_| Ok(()));
+            files.expect_complete().times(1).returning(|_| Ok(()));
+            let client = ProfilesClient::new(
+                crate::state::mutation::MutationCoordinator::isolated(),
+                temp_profiles_path(&dir),
+                Arc::new(fs),
+                Arc::new(MockSubscriptionFetcher::new()),
+                Arc::new(files),
+                CancellationToken::new(),
+                &TaskTracker::new(),
+            )
+            .await
+            .unwrap();
+            let mut catalog = Profiles::default();
+            let machine = crate::client::test_support::test_machine();
+            let mut item = external_item("link", mode, target);
+            let Some(ProfileSource::Local {
+                binding: LocalBinding::External { bound, .. },
+            }) = item.definition.source_mut()
+            else {
+                panic!("expected an external profile");
+            };
+            bound.machine_id = Some(machine.id.clone());
+            catalog.append_item(item);
+            let local = nyanpasu_config::sync::restore::LocalProfiles::capture(&catalog);
+            let restored = nyanpasu_config::sync::restore::plan_profiles_restore(
+                &Profiles::default(),
+                &nyanpasu_config::sync::project_profiles(&catalog).unwrap(),
+                &machine.id,
+                nyanpasu_config::sync::restore::Origin::Verified(&local),
+            )
+            .unwrap();
+            let report = client
+                .restore_profiles(restored, client.version(), Default::default())
+                .await
+                .unwrap();
+            assert!(report.synced_files.is_empty());
+        }
+    }
+
+    #[tokio::test]
+    async fn a_reconnected_symlink_rechecks_once_and_again_only_after_repair() {
+        use nyanpasu_contracts::profiles::ports::ProfileDegradation;
+
+        let mut fs = MockProfileFsPort::new();
+        fs.expect_ensure_symlink()
+            .times(3)
+            .returning(|_, _| Ok(false));
+        fs.expect_ensure_symlink()
+            .times(1)
+            .returning(|_, _| Ok(true));
+        let mut materialization = MockProfileMaterializationPort::new();
+        materialization
+            .expect_reconcile()
+            .times(1)
+            .returning(|_| Ok(Default::default()));
+        materialization.expect_reconcile().times(1).returning(|_| {
+            Ok(MaterializationReconcileReport {
+                degradations: vec![ProfileDegradation {
+                    phase: ProfileDegradationPhase::Reconcile,
+                    code: ProfileDegradationCode::MaterializationDeferred,
+                    message: "journal still pending".into(),
+                }],
+                ..Default::default()
+            })
+        });
+        materialization
+            .expect_reconcile()
+            .returning(|_| Ok(Default::default()));
+        let dir = tempdir().unwrap();
+        let client = ProfilesClient::new(
+            crate::state::mutation::MutationCoordinator::isolated(),
+            temp_profiles_path(&dir),
+            Arc::new(fs),
+            Arc::new(MockSubscriptionFetcher::new()),
+            Arc::new(materialization),
+            tokio_util::sync::CancellationToken::new(),
+            &tokio_util::task::TaskTracker::new(),
+        )
+        .await
+        .unwrap();
+        let target = dir.path().join("removable.yaml");
+        let mut catalog = Profiles::default();
+        catalog.append_item(external_item(
+            "link",
+            ExternalMode::Symlink,
+            external_path(&target),
+        ));
+        client.replace(catalog).await.unwrap();
+        client.start_producers().unwrap();
+        round_trip(&client).await;
+        let before = client.version();
+        std::fs::write(&target, "proxies: []\n").unwrap();
+        let reconcile = async || {
+            client.cast_for_test(ProfilesActorMessage::ReconcileMaterializations);
+            round_trip(&client).await;
+            round_trip(&client).await;
+        };
+        reconcile().await;
+        assert_eq!(client.version(), before);
+        assert!(
+            client
+                .content_reader()
+                .committed(|_| async {})
+                .await
+                .is_err()
+        );
+        reconcile().await;
+        let attached = client.version();
+        assert_ne!(before, attached);
+        reconcile().await;
+        assert_eq!(client.version(), attached);
+        reconcile().await;
+        assert_ne!(client.version(), attached);
+    }
+
+    #[tokio::test]
+    async fn restoring_a_missing_external_keeps_the_grant_until_the_volume_returns() {
+        let mut fs = MockProfileFsPort::new();
+        fs.expect_read_external()
+            .times(1)
+            .returning(|_| Err(ProfileFileError::mock("disconnected")));
+        let (client, dir) = test_client_with(fs).await;
+        let uid = ProfileId("link".into());
+        let target = external_path(&dir.path().join("local.yaml"));
+        let mut catalog = Profiles::default();
+        assert!(catalog.append_item(external_item("link", ExternalMode::Mirror, target.clone())));
+        let machine = crate::client::test_support::test_machine();
+        let path = dir.path().join("local/machine-bindings.yaml");
+        let bindings =
+            crate::state::profiles::bindings::Bindings::load(machine.clone(), path.clone())
+                .await
+                .unwrap();
+        assert!(bindings.normalize(&mut catalog));
+        client
+            .restore_profiles(catalog, client.version(), Default::default())
+            .await
+            .unwrap();
+        let snapshot = client.snapshot();
+        assert!(snapshot.items[&uid].definition.source().unwrap().inactive());
+        let bindings = crate::state::profiles::bindings::Bindings::load(machine, path)
+            .await
+            .unwrap();
+        let mut reappeared = (*snapshot).clone();
+        assert!(bindings.reconnect(&mut reappeared));
+        assert_eq!(
+            reappeared.items[&uid]
+                .definition
+                .source()
+                .unwrap()
+                .external(),
+            Some((&target, ExternalMode::Mirror))
+        );
     }
 
     #[tokio::test]
@@ -1833,6 +2097,57 @@ mod tests {
             }
         ));
         assert!(client.snapshot().items.is_empty());
+    }
+
+    #[tokio::test]
+    async fn reader_waits_between_file_promotion_and_catalog_publication() {
+        let root = tempdir().unwrap();
+        let (promoted, paused) = tokio::sync::oneshot::channel();
+        let (resume, wait) = std::sync::mpsc::channel();
+        let mut promoted = Some(promoted);
+        let mut files = MockProfileMaterializationPort::new();
+        files
+            .expect_reconcile()
+            .returning(|_| Ok(Default::default()));
+        files
+            .expect_prepare_file_first()
+            .returning(|_, _, _| Ok(PreparedMaterialization::new("new".into())));
+        files.expect_promote().returning(move |_| {
+            promoted.take().unwrap().send(()).unwrap();
+            wait.recv().unwrap();
+            Ok(())
+        });
+        files.expect_complete().returning(|_| Ok(()));
+        let client = ProfilesClient::new(
+            crate::state::mutation::MutationCoordinator::isolated(),
+            temp_profiles_path(&root),
+            Arc::new(MockProfileFsPort::new()),
+            Arc::new(MockSubscriptionFetcher::new()),
+            Arc::new(files),
+            CancellationToken::new(),
+            &TaskTracker::new(),
+        )
+        .await
+        .unwrap();
+        let writer = client.clone();
+        let task = tokio::spawn(async move {
+            writer
+                .add(add_placeholder_request(), Some("proxies: []".into()))
+                .await
+        });
+        paused.await.unwrap();
+        assert!(client.snapshot().items.is_empty());
+        let reader = client.content_reader();
+        let mut read =
+            std::pin::pin!(reader.committed(|snapshot| async move { snapshot.state.items.len() }));
+        std::future::poll_fn(|cx| {
+            assert!(read.as_mut().poll(cx).is_pending());
+            std::task::Poll::Ready(())
+        })
+        .await;
+        resume.send(()).unwrap();
+        task.await.unwrap().unwrap();
+        assert_eq!(read.await.unwrap(), 1);
     }
 
     /// Promotion is before the source CAS: losing the config directory while

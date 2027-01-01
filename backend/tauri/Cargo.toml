@@ -167,6 +167,7 @@ semver = '1.0'
 # Compression & Encoding
 zip-extensions = '0.14.0'
 base64 = '0.23'
+minisign-verify = '0.3.2'
 percent-encoding = '2.3.1'
 
 # Algorithms
@@ -179,7 +180,7 @@ nanoid = '0.5.0'
 dunce = '1.0.4'  # for cross platform path normalization
 runas = { workspace = true }
 open = '5.0.1'
-sysinfo = '0.39'
+sysinfo = '0.40'
 os_pipe = '1.2.1'
 whoami = '2.0.0'
 camino = { version = '1.1.9', features = ['serde1'] }
@@ -187,7 +188,7 @@ camino = { version = '1.1.9', features = ['serde1'] }
 # IO Utilities
 dirs = '7'
 tempfile = '3.9.0'
-notify-debouncer-full = '0.7.0'
+notify-debouncer-full = '0.8.0'
 notify = '9.0.0'
 
 # Logging & Tracing
@@ -281,8 +282,8 @@ nix = { version = '0.32.0', features = ['user', 'fs', 'process'] }
 
 [target.'cfg(windows)'.dependencies]
 winreg = { version = '0.56', features = ['transactions'] }
-windows-registry = '0.6.0'
-windows-sys = { version = '0.61', features = [
+windows-registry = '0.101.0'
+windows-sys = { version = '0.101', features = [
   'Win32_Foundation',
   'Win32_Security',
   'Win32_Security_Cryptography_UI',
@@ -317,7 +318,7 @@ nyanpasu-state-engine = { path = '../nyanpasu-state-engine', default-features = 
 nyanpasu-contracts = { path = '../nyanpasu-contracts', default-features = false, features = [
   'test-support'
 ] }
-windows-sys = { version = '0.61', features = [
+windows-sys = { version = '0.101', features = [
   'Win32_System_Console',
   'Win32_UI_WindowsAndMessaging',
 ] }

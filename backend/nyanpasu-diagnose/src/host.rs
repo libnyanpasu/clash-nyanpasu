@@ -65,18 +65,18 @@ impl From<gpu_info::GPU> for GpuInfo {
     }
 }
 
-pub fn collect_host_info() -> HostInfo {
+pub fn collect_host_info() -> Result<HostInfo, sysinfo::Error> {
     let system = System::new_with_specifics(
         RefreshKind::nothing()
             .with_cpu(CpuRefreshKind::nothing().with_frequency())
             .with_memory(MemoryRefreshKind::nothing().with_ram()),
-    );
+    )?;
     let (gpus, gpu_error) = match gpu_info::retrieve_gpu_info() {
         Ok(gpus) => (gpus.into_iter().map(GpuInfo::from).collect(), None),
         Err(error) => (Vec::new(), Some(error.to_string())),
     };
 
-    HostInfo {
+    Ok(HostInfo {
         os: format!(
             "{} {}",
             System::long_os_version().unwrap_or_default(),
@@ -96,7 +96,7 @@ pub fn collect_host_info() -> HostInfo {
         memory_bytes: system.total_memory(),
         gpus,
         gpu_error,
-    }
+    })
 }
 
 fn group_cpus<'a>(cpus: impl IntoIterator<Item = (&'a str, u64)>) -> Vec<CpuInfo> {
@@ -145,7 +145,7 @@ mod tests {
 
     #[test]
     fn collects_host_os_and_cpus() {
-        let host = collect_host_info();
+        let host = collect_host_info().unwrap();
         assert!(!host.os.is_empty());
         assert!(!host.cpus.is_empty());
     }

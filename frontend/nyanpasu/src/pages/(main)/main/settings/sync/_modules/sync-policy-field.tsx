@@ -6,7 +6,7 @@ import {
   SelectValue,
 } from '@nyanpasu/ui/select'
 import { m } from '@/paraglide/messages'
-import type { ConflictPolicy } from '@nyanpasu/rpc/types'
+import type { ConflictPolicy, JoinStrategy } from '@nyanpasu/rpc/types'
 import {
   ItemContainer,
   ItemLabel,
@@ -23,26 +23,78 @@ const POLICY_DESCRIPTIONS = {
   remote_wins: m.settings_sync_policy_remote_wins_description,
 } satisfies Record<ConflictPolicy, () => string>
 
-/** What a cycle does with an item both sides changed. */
-export default function SyncPolicyField({
+const JOIN_LABELS = {
+  prefer_remote: m.settings_sync_join_remote,
+  prefer_local: m.settings_sync_join_local,
+  review: m.settings_sync_join_review,
+} satisfies Record<JoinStrategy, () => string>
+
+const JOIN_DESCRIPTIONS = {
+  prefer_remote: m.settings_sync_join_remote_description,
+  prefer_local: m.settings_sync_join_local_description,
+  review: m.settings_sync_join_review_description,
+} satisfies Record<JoinStrategy, () => string>
+
+type PolicyProps<T extends string> = {
+  value: T
+  className?: string
+  disabled?: boolean
+  onChange: (value: T) => void
+}
+
+export function SyncJoinField(
+  props: PolicyProps<JoinStrategy> & { title?: string },
+) {
+  return (
+    <PolicyField
+      {...props}
+      slot="sync-join-field"
+      title={props.title ?? m.settings_sync_join_title()}
+      description={JOIN_DESCRIPTIONS[props.value]()}
+      options={Object.keys(JOIN_LABELS) as JoinStrategy[]}
+      labels={JOIN_LABELS}
+    />
+  )
+}
+
+export default function SyncPolicyField(props: PolicyProps<ConflictPolicy>) {
+  return (
+    <PolicyField
+      {...props}
+      slot="sync-policy-field"
+      title={m.settings_sync_policy_title()}
+      description={POLICY_DESCRIPTIONS[props.value]()}
+      options={SYNC_POLICIES}
+      labels={SYNC_POLICY_LABELS}
+    />
+  )
+}
+
+function PolicyField<T extends string>({
   value,
+  className,
   disabled,
   onChange,
-}: {
-  value: ConflictPolicy
-  disabled?: boolean
-  onChange: (policy: ConflictPolicy) => void
+  slot,
+  title,
+  description,
+  options,
+  labels,
+}: PolicyProps<T> & {
+  slot: string
+  title: string
+  description: string
+  options: readonly T[]
+  labels: Record<T, () => string>
 }) {
   return (
-    <SettingsCard>
+    <SettingsCard className={className}>
       <SettingsCardContent>
-        <ItemContainer data-slot="sync-policy-field">
+        <ItemContainer data-slot={slot}>
           <ItemLabel>
-            <ItemLabelText>{m.settings_sync_policy_title()}</ItemLabelText>
+            <ItemLabelText>{title}</ItemLabelText>
 
-            <ItemLabelDescription>
-              {POLICY_DESCRIPTIONS[value]()}
-            </ItemLabelDescription>
+            <ItemLabelDescription>{description}</ItemLabelDescription>
           </ItemLabel>
 
           <Select
@@ -51,18 +103,18 @@ export default function SyncPolicyField({
             disabled={disabled}
             onValueChange={(next) => {
               if (next !== value) {
-                onChange(next as ConflictPolicy)
+                onChange(next as T)
               }
             }}
           >
-            <SelectTrigger aria-label={m.settings_sync_policy_title()}>
+            <SelectTrigger aria-label={title}>
               <SelectValue />
             </SelectTrigger>
 
             <SelectContent>
-              {SYNC_POLICIES.map((policy) => (
+              {options.map((policy) => (
                 <SelectItem key={policy} value={policy}>
-                  {SYNC_POLICY_LABELS[policy]()}
+                  {labels[policy]()}
                 </SelectItem>
               ))}
             </SelectContent>

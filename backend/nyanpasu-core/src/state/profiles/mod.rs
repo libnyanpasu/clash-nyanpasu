@@ -1,6 +1,7 @@
 //! Profiles domain state (PR-3). Tauri-free.
 
 pub mod actor;
+pub(crate) mod bindings;
 pub(crate) mod jobs;
 mod scheduler;
 pub mod sources;

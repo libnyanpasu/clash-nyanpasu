@@ -770,32 +770,27 @@ fn project_install_core_binary_error(
     error: &InstallCoreBinaryError,
 ) -> PublicInstallCoreBinaryKind {
     match error {
-        InstallCoreBinaryError::AuthorizeCoreCopy { core, .. } => {
-            PublicInstallCoreBinaryKind::AuthorizeCoreCopy { core: *core }
-        }
-        InstallCoreBinaryError::StartElevatedCopy { core, .. } => {
-            PublicInstallCoreBinaryKind::StartElevatedCopy { core: *core }
-        }
-        InstallCoreBinaryError::ElevatedCopyFailed {
-            core, exit_code, ..
-        } => PublicInstallCoreBinaryKind::ElevatedCopyFailed {
-            core: *core,
-            exit_code: *exit_code,
-        },
-        InstallCoreBinaryError::WriteCoreBinary { core, .. } => {
-            PublicInstallCoreBinaryKind::WriteCoreBinary { core: *core }
-        }
         InstallCoreBinaryError::InsufficientSpace {
             core,
             required,
             available,
-            ..
         } => PublicInstallCoreBinaryKind::InsufficientSpace {
             core: *core,
             required: *required,
             available: *available,
         },
-        InstallCoreBinaryError::PathNotUtf8 { .. } => PublicInstallCoreBinaryKind::PathNotUtf8,
+        InstallCoreBinaryError::InvalidRecord { core } => {
+            PublicInstallCoreBinaryKind::InvalidRecord { core: *core }
+        }
+        InstallCoreBinaryError::Service {
+            core, committed, ..
+        } => PublicInstallCoreBinaryKind::Service {
+            core: *core,
+            committed: *committed,
+        },
+        InstallCoreBinaryError::Storage { core, .. } => {
+            PublicInstallCoreBinaryKind::Storage { core: *core }
+        }
     }
 }
 
@@ -863,7 +858,8 @@ fn project_runtime_error(error: &RuntimeError) -> PublicRuntimeError {
         },
         RuntimeError::ResolveCoreBinary { source, .. } => {
             let core = match source {
-                nyanpasu_runtime_values::core_spec::CoreSpecError::FindCoreBinary {
+                nyanpasu_runtime_values::core_spec::CoreSpecError::CoreBlock { core, .. }
+                | nyanpasu_runtime_values::core_spec::CoreSpecError::FindCoreBinary {
                     core, ..
                 } => *core,
             };
@@ -874,21 +870,6 @@ fn project_runtime_error(error: &RuntimeError) -> PublicRuntimeError {
         },
         RuntimeError::PrepareServiceInstallPrompt { .. } => {
             PublicRuntimeError::PrepareServiceInstallPrompt
-        }
-        RuntimeError::ReadCoreVersion { source } => {
-            let core = match source {
-                nyanpasu_contracts::core_version::CoreVersionError::RunCoreVersion {
-                    core, ..
-                }
-                | nyanpasu_contracts::core_version::CoreVersionError::CoreVersionExit {
-                    core,
-                    ..
-                }
-                | nyanpasu_contracts::core_version::CoreVersionError::CoreVersionNotReported {
-                    core,
-                } => *core,
-            };
-            PublicRuntimeError::ReadCoreVersion { core }
         }
         RuntimeError::CoreRejectedConfig { core_kind, .. } => {
             PublicRuntimeError::CoreRejectedConfig {

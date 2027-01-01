@@ -96,6 +96,8 @@ const CONFIGURATION_MUTATIONS = new Set<unknown>([
   'patchProfileMetadata',
   'patchRemoteProfileOptions',
   'replaceProfileDefinition',
+  'takeOverProfile',
+  'detachProfile',
   'activateProfile',
   'setProfileValidFields',
   'reorderProfilesByList',

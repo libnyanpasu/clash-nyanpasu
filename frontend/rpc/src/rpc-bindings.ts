@@ -160,8 +160,18 @@ export function createRpcClient(
         undefined,
         options,
       ),
+    getCoreProcessLogInfo: (options?: InvokeOptions) =>
+      __RPC_INVOKE<ProcessLogInfo_Serialize>(
+        'get_core_process_log_info',
+        undefined,
+        options,
+      ),
     listLogFiles: (source: LogSource, options?: InvokeOptions) =>
-      __RPC_INVOKE<LogFileInfo[]>('list_log_files', { source }, options),
+      __RPC_INVOKE<LogFileInfo_Serialize[]>(
+        'list_log_files',
+        { source },
+        options,
+      ),
     /**
      *  get the system proxy
      *  server field is the combination of host and port
@@ -307,9 +317,23 @@ export function createRpcClient(
         { name, recordType },
         options,
       ),
-    fetchLatestCoreVersions: (options?: InvokeOptions) =>
-      __RPC_INVOKE<ManifestVersionLatest_Serialize>(
-        'fetch_latest_core_versions',
+    inspectCoreCatalog: (options?: InvokeOptions) =>
+      __RPC_INVOKE<CatalogSlot_Serialize[]>(
+        'inspect_core_catalog',
+        undefined,
+        options,
+      ),
+    inspectCoreCatalogSummary: (options?: InvokeOptions) =>
+      __RPC_INVOKE<CatalogSlotSummary_Serialize[]>(
+        'inspect_core_catalog_summary',
+        undefined,
+        options,
+      ),
+    listCoreSlots: (options?: InvokeOptions) =>
+      __RPC_INVOKE<CoreSlot_Serialize[]>('list_core_slots', undefined, options),
+    listCoreSlotsSummary: (options?: InvokeOptions) =>
+      __RPC_INVOKE<CoreSlotSummary_Serialize[]>(
+        'list_core_slots_summary',
         undefined,
         options,
       ),
@@ -325,10 +349,6 @@ export function createRpcClient(
         { updaterId },
         options,
       ),
-    getCoreVersion: (
-      coreType: ClashCore_Deserialize,
-      options?: InvokeOptions,
-    ) => __RPC_INVOKE<string>('get_core_version', { coreType }, options),
     getStorageLocations: (options?: InvokeOptions) =>
       __RPC_INVOKE<StorageLocationsInfo_Serialize>(
         'get_storage_locations',
@@ -877,7 +897,11 @@ export function createRpcClient(
       ),
     /**  Devices that committed to the vault, newest first; names are user-chosen. */
     listSyncDevices: (options?: InvokeOptions) =>
-      __RPC_INVOKE<SyncDevice[]>('list_sync_devices', undefined, options),
+      __RPC_INVOKE<SyncDevice_Serialize[]>(
+        'list_sync_devices',
+        undefined,
+        options,
+      ),
     writeClipboardText: (text: string, options?: InvokeOptions) =>
       __RPC_INVOKE<null>('write_clipboard_text', { text }, options),
     showNativeNotification: (
@@ -1118,6 +1142,8 @@ export function createRpcClient(
       notice: StorageNoticeKind,
       options?: InvokeOptions,
     ) => __RPC_INVOKE<null>('dismiss_storage_notice', { notice }, options),
+    openCoreLogsDir: (options?: InvokeOptions) =>
+      __RPC_INVOKE<null>('open_core_logs_dir', undefined, options),
     openLogsDir: (options?: InvokeOptions) =>
       __RPC_INVOKE<null>('open_logs_dir', undefined, options),
     openWebUrl: (url: string, options?: InvokeOptions) =>
@@ -1287,12 +1313,16 @@ export function createRpcClient(
       __RPC_INVOKE<null>('clash_api_update_providers_rules', { name }, options),
     invokeUwpTool: (options?: InvokeOptions) =>
       __RPC_INVOKE<null>('invoke_uwp_tool', undefined, options),
-    /**
-     *  Downloads and installs a core, and returns the updater task to follow. The latest versions
-     *  have to be fetched first.
-     */
+    refreshCoreCatalog: (options?: InvokeOptions) =>
+      __RPC_INVOKE<null>('refresh_core_catalog', undefined, options),
+    /**  Download a verified core and return the task to follow. */
     updateCore: (coreType: ClashCore_Deserialize, options?: InvokeOptions) =>
       __RPC_INVOKE<number>('update_core', { coreType }, options),
+    setCoreVariant: (
+      coreType: ClashCore_Deserialize,
+      tags: string[],
+      options?: InvokeOptions,
+    ) => __RPC_INVOKE<null>('set_core_variant', { coreType, tags }, options),
     collectLogs: (options?: InvokeOptions) =>
       __RPC_INVOKE<null>('collect_logs', undefined, options),
     reportIssue: (
@@ -1461,6 +1491,25 @@ export function createRpcClient(
       __RPC_INVOKE<RpcUnitMutationOutcome_Serialize>(
         'patch_remote_profile_options',
         { uid, patch },
+        options,
+      ),
+    takeOverProfile: (
+      review: BindingReview_Deserialize,
+      target: ExternalProfilePath,
+      options?: InvokeOptions,
+    ) =>
+      __RPC_INVOKE<RpcUnitMutationOutcome_Serialize>(
+        'take_over_profile',
+        { review, target },
+        options,
+      ),
+    detachProfile: (
+      review: BindingReview_Deserialize,
+      options?: InvokeOptions,
+    ) =>
+      __RPC_INVOKE<RpcUnitMutationOutcome_Serialize>(
+        'detach_profile',
+        { review },
         options,
       ),
     replaceProfileDefinition: (
@@ -1781,14 +1830,22 @@ export function createRpcClient(
         options,
       ),
     /**  Runs the first cycle and keeps syncing. */
-    enableSync: (options?: InvokeOptions) =>
-      __RPC_INVOKE<SyncRunView_Serialize>('enable_sync', undefined, options),
+    enableSync: (strategy: JoinStrategy, options?: InvokeOptions) =>
+      __RPC_INVOKE<SyncRunView_Serialize>('enable_sync', { strategy }, options),
     /**  Stops syncing; local data and the remote vault stay. */
     disableSync: (options?: InvokeOptions) =>
       __RPC_INVOKE<null>('disable_sync', undefined, options),
     /**  Runs one cycle now. */
-    syncNow: (options?: InvokeOptions) =>
-      __RPC_INVOKE<SyncRunView_Serialize>('sync_now', undefined, options),
+    syncNow: (
+      confirmRevision: number | null,
+      strategy: JoinStrategy | null,
+      options?: InvokeOptions,
+    ) =>
+      __RPC_INVOKE<SyncRunView_Serialize>(
+        'sync_now',
+        { confirmRevision, strategy },
+        options,
+      ),
     /**
      *  Records several conflict resolutions and runs one cycle; an unknown
      *  conflict id records none of them.
@@ -1804,7 +1861,11 @@ export function createRpcClient(
       ),
     /**  Re-applies a snapshot's pre-images; the next cycle pushes them. */
     restoreSyncSnapshot: (snapshotId: string, options?: InvokeOptions) =>
-      __RPC_INVOKE<null>('restore_sync_snapshot', { snapshotId }, options),
+      __RPC_INVOKE<RestoreReport>(
+        'restore_sync_snapshot',
+        { snapshotId },
+        options,
+      ),
   }
 
   const events = {
@@ -1923,6 +1984,13 @@ export const GRANTABLE_RESOURCES = [
 ] as const
 
 export const HTTP_COMMANDS = [
+  {
+    name: 'get_core_process_log_info',
+    namespace: 'logs.app',
+    permission: { resource: 'logs', access: 'read' },
+    effect: 'query',
+    sensitive: true,
+  },
   {
     name: 'close_log_session',
     namespace: 'logs.app',
@@ -2617,7 +2685,28 @@ export const HTTP_COMMANDS = [
     sensitive: false,
   },
   {
-    name: 'fetch_latest_core_versions',
+    name: 'list_core_slots',
+    namespace: 'system.core',
+    permission: { resource: 'system', access: 'read' },
+    effect: 'query',
+    sensitive: true,
+  },
+  {
+    name: 'list_core_slots_summary',
+    namespace: 'system.core',
+    permission: { resource: 'system', access: 'read' },
+    effect: 'query',
+    sensitive: false,
+  },
+  {
+    name: 'inspect_core_catalog',
+    namespace: 'system.core',
+    permission: { resource: 'system', access: 'read' },
+    effect: 'query',
+    sensitive: true,
+  },
+  {
+    name: 'inspect_core_catalog_summary',
     namespace: 'system.core',
     permission: { resource: 'system', access: 'read' },
     effect: 'query',
@@ -2950,6 +3039,7 @@ export const ROLE_PERMISSIONS = {
 } as const
 
 export const UBUS_COMMANDS = [
+  { name: 'get_core_process_log_info', effect: 'query' },
   { name: 'close_log_session', effect: 'mutation' },
   { name: 'list_log_files', effect: 'query' },
   { name: 'open_log_session', effect: 'mutation' },
@@ -3077,9 +3167,12 @@ export const UBUS_COMMANDS = [
   { name: 'set_activity_notifications', effect: 'mutation' },
   { name: 'change_clash_core', effect: 'mutation' },
   { name: 'clash_api_get_version', effect: 'query' },
-  { name: 'get_core_version', effect: 'query' },
+  { name: 'refresh_core_catalog', effect: 'mutation' },
   { name: 'update_core', effect: 'mutation' },
-  { name: 'fetch_latest_core_versions', effect: 'query' },
+  { name: 'list_core_slots', effect: 'query' },
+  { name: 'list_core_slots_summary', effect: 'query' },
+  { name: 'inspect_core_catalog', effect: 'query' },
+  { name: 'inspect_core_catalog_summary', effect: 'query' },
   { name: 'get_config_features', effect: 'query' },
   { name: 'get_core_agent_skills', effect: 'query' },
   { name: 'get_core_agent_skills_summary', effect: 'query' },
@@ -3227,6 +3320,7 @@ export type ActivityAction =
   | { kind: 'settings' }
   | { kind: 'sync' }
   | { kind: 'update' }
+  | { kind: 'repair_core' }
   | { kind: 'install' }
   | { kind: 'details' }
   | { kind: 'profile'; profile: ProfileId }
@@ -3332,6 +3426,7 @@ export type ActivityMessage =
   | { kind: 'up_to_date' }
   | { kind: 'update_ready' }
   | { kind: 'update_failed' }
+  | { kind: 'update_blocked'; reason: BlockReason }
   | { kind: 'install_failed' }
   | { kind: 'core_downloading' }
   | { kind: 'core_updated' }
@@ -3549,6 +3644,8 @@ export type AppUpdateSnapshot =
 export type AppUpdateSnapshot_Deserialize = {
   revision: number
   phase: AppUpdatePhase
+  /**  A safe reason only. Declarations and binary hashes stay in the update owner. */
+  core_compatibility?: BlockReason | null
   release?: AppUpdateRelease_Deserialize | null
   downloaded: number
   total?: number | null
@@ -3563,6 +3660,8 @@ export type AppUpdateSnapshot_Deserialize = {
 export type AppUpdateSnapshot_Serialize = {
   revision: number
   phase: AppUpdatePhase
+  /**  A safe reason only. Declarations and binary hashes stay in the update owner. */
+  core_compatibility: BlockReason | null
   release: AppUpdateRelease_Serialize | null
   downloaded: number
   total: number | null
@@ -3596,6 +3695,8 @@ export type AppUpdateSummaryChanged_Serialize = AppUpdateSummary_Serialize
 export type AppUpdateSummary_Deserialize = {
   revision: number
   phase: AppUpdatePhase
+  /**  A safe reason only. Declarations and binary hashes stay in the update owner. */
+  core_compatibility?: BlockReason | null
   release?: AppUpdateReleaseSummary_Deserialize | null
   downloaded: number
   total?: number | null
@@ -3610,6 +3711,8 @@ export type AppUpdateSummary_Deserialize = {
 export type AppUpdateSummary_Serialize = {
   revision: number
   phase: AppUpdatePhase
+  /**  A safe reason only. Declarations and binary hashes stay in the update owner. */
+  core_compatibility: BlockReason | null
   release: AppUpdateReleaseSummary_Serialize | null
   downloaded: number
   total: number | null
@@ -3926,6 +4029,46 @@ export type BackgroundChangeOrigin =
   /**  A tray item or a global shortcut changing the transparent proxy. */
   | 'action_transparent_proxy'
 
+/**  The external binding visible when the user confirmed the action. */
+export type BindingReview = BindingReview_Serialize | BindingReview_Deserialize
+
+/**  The external binding visible when the user confirmed the action. */
+export type BindingReview_Deserialize = {
+  uid: ProfileId
+  revision: number
+  binding: LocalBinding_Deserialize
+}
+
+/**  The external binding visible when the user confirmed the action. */
+export type BindingReview_Serialize = {
+  uid: ProfileId
+  revision: number
+  binding: LocalBinding_Serialize
+}
+
+/**  A failed comparison with a syntactically valid policy. */
+export type BlockReason =
+  /**  A conflicting core change or application handoff is in progress. */
+  | 'busy'
+  /**  No installed or bundled program. */
+  | 'missing'
+  /**  Stable version falls below the inclusive minimum. */
+  | 'too_old'
+  /**  Stable version meets or exceeds the exclusive ceiling. */
+  | 'too_new'
+  /**  Alpha build has not been verified. */
+  | 'unknown_build'
+  /**  Local identity or executable cannot be confirmed. */
+  | 'invalid_record'
+  /**  The policy explicitly disables this slot. */
+  | 'unsupported_slot'
+  /**  Target declaration is unavailable or invalid. */
+  | 'invalid_policy'
+  /**  No verifiable version is currently available for both applications. */
+  | 'no_common_release'
+  /**  Service version, policy or stored binary is not ready. */
+  | 'service_not_ready'
+
 export type BlockedItem = {
   /**  The logical key, or the physical path when it has no valid key. */
   item: string
@@ -4119,12 +4262,45 @@ export type CandidateStage =
   /**  It took effect, but the files derived from it were not published. */
   | 'applied_unpublished'
 
+export type CatalogSlot = CatalogSlot_Serialize | CatalogSlot_Deserialize
+
+export type CatalogSlotSummary =
+  CatalogSlotSummary_Serialize | CatalogSlotSummary_Deserialize
+
+export type CatalogSlotSummary_Deserialize = {
+  core: ClashCore_Deserialize
+  version?: string | null
+  blocked?: BlockReason | null
+}
+
+export type CatalogSlotSummary_Serialize = {
+  core: ClashCore_Serialize
+  version: string | null
+  blocked: BlockReason | null
+}
+
+export type CatalogSlot_Deserialize = {
+  updated_at: string
+  summary: CatalogSlotSummary_Deserialize
+  selected_tags: string[]
+  variants: CoreVariantInfo_Deserialize[]
+}
+
+export type CatalogSlot_Serialize = {
+  updated_at: string
+  summary: CatalogSlotSummary_Serialize
+  selected_tags: string[]
+  variants: CoreVariantInfo_Serialize[]
+}
+
 /**  The files of one category. */
 export type CategoryUsage = {
   category: UsageCategory
   bytes: number
   files: number
 }
+
+export type ChecksumKind = 'authoritative' | 'parsed' | 'snapshot' | 'none'
 
 /**
  *  A patch of the controller exposure: whether the core accepts connections from the LAN, and the
@@ -5244,6 +5420,8 @@ export type ConfigBackupOrigin =
 /**  What made a backup. */
 export type ConfigBackupOrigin_Deserialize =
   | { type: 'manual' }
+  /**  Taken before joining a configuration sync vault. */
+  | { type: 'sync' }
   /**
    *  Taken before an upgrade from `from` to `target`, as far as the manifest or the
    *  name records them.
@@ -5255,6 +5433,8 @@ export type ConfigBackupOrigin_Deserialize =
 /**  What made a backup. */
 export type ConfigBackupOrigin_Serialize =
   | { type: 'manual' }
+  /**  Taken before joining a configuration sync vault. */
+  | { type: 'sync' }
   /**
    *  Taken before an upgrade from `from` to `target`, as far as the manifest or the
    *  name records them.
@@ -5778,6 +5958,14 @@ export type CoreErrorKind =
   | 'config_check_failed'
   | 'config_not_found'
   | 'binary_not_found'
+  | 'core_not_ingested'
+  | 'busy'
+  | 'unsupported_slot'
+  | 'binary_hash_mismatch'
+  | 'ingest_rejected'
+  | 'unknown_build'
+  | 'too_old'
+  | 'too_new'
   /**  The config could not be parsed or canonicalized. */
   | 'invalid_config'
   /**
@@ -6204,8 +6392,45 @@ export type CoreLogsSummaryChanged_Serialize = {
 
 export type CoreRunIntent = 'running' | 'stopped'
 
+export type CoreSlot = CoreSlot_Serialize | CoreSlot_Deserialize
+
+export type CoreSlotSummary =
+  CoreSlotSummary_Serialize | CoreSlotSummary_Deserialize
+
+export type CoreSlotSummary_Deserialize = {
+  core: ClashCore_Deserialize
+  selected: boolean
+  version?: string | null
+  source: CoreSource
+  blocked?: BlockReason | null
+  unanchored: boolean
+}
+
+export type CoreSlotSummary_Serialize = {
+  core: ClashCore_Serialize
+  selected: boolean
+  version: string | null
+  source: CoreSource
+  blocked: BlockReason | null
+  unanchored: boolean
+}
+
+export type CoreSlot_Deserialize = {
+  summary: CoreSlotSummary_Deserialize
+  installed_tags: string[]
+}
+
+export type CoreSlot_Serialize = {
+  summary: CoreSlotSummary_Serialize
+  installed_tags: string[]
+}
+
+export type CoreSource = 'bundled' | 'managed' | 'missing' | 'invalid'
+
 /**  A failure of locating the binary a core is started from. */
-export type CoreSpecError = { kind: 'find_core_binary'; core: string }
+export type CoreSpecError =
+  | { kind: 'core_block'; core: string; reason: BlockReason }
+  | { kind: 'find_core_binary'; core: string }
 
 export type CoreState = CoreState_Serialize | CoreState_Deserialize
 
@@ -6613,10 +6838,22 @@ export type CoreStatusSummary_Serialize = {
 
 export type CoreType = { clash: ClashCoreType } | 'singbox'
 
-export type CoreVersionError =
-  | { kind: 'run_core_version'; core: string }
-  | { kind: 'core_version_exit'; core: string }
-  | { kind: 'core_version_not_reported'; core: string }
+export type CoreVariantInfo =
+  CoreVariantInfo_Serialize | CoreVariantInfo_Deserialize
+
+export type CoreVariantInfo_Deserialize = {
+  tags: ResourceTag_Deserialize[]
+  checksum: ChecksumKind
+  version?: string | null
+  blocked?: BlockReason | null
+}
+
+export type CoreVariantInfo_Serialize = {
+  tags: ResourceTag_Serialize[]
+  checksum: ChecksumKind
+  version: string | null
+  blocked: BlockReason | null
+}
 
 /**  Request payload for minting a named remote-access bearer token. */
 export type CreateRemoteAccessTokenRequest =
@@ -7366,9 +7603,7 @@ export type ElevationConsentError = {
 
 /**  The action requesting authorization, never an executable or command string. */
 export type ElevationOperation =
-  | { kind: 'service'; command: ServiceCommand }
-  | { kind: 'dns_flush' }
-  | { kind: 'core_binary_copy' }
+  { kind: 'service'; command: ServiceCommand } | { kind: 'dns_flush' }
 
 export type EndpointConnectivity =
   | { kind: 'connected' }
@@ -8061,59 +8296,17 @@ export type ImportSignal =
   /**  Lines that read as the script language. */
   | 'script_syntax'
 
-/**  A failure of installing a downloaded core binary over the installed one. */
+/**  Failures before the record commit. No local path is sent over RPC. */
 export type InstallCoreBinaryError =
-  InstallCoreBinaryError_Serialize | InstallCoreBinaryError_Deserialize
-
-/**  A failure of installing a downloaded core binary over the installed one. */
-export type InstallCoreBinaryError_Deserialize =
-  | {
-      kind: 'authorize_core_copy'
-      core: string
-      destination: ErrorPath
-      source: ElevationConsentError
-    }
-  | { kind: 'start_elevated_copy'; core: string; destination: ErrorPath }
-  | {
-      kind: 'elevated_copy_failed'
-      core: string
-      destination: ErrorPath
-      exit_code?: number | null
-    }
-  | { kind: 'write_core_binary'; core: string; destination: ErrorPath }
   | {
       kind: 'insufficient_space'
       core: string
-      destination: ErrorPath
       required: number
       available: number
     }
-  | { kind: 'path_not_utf8'; path: ErrorPath }
-
-/**  A failure of installing a downloaded core binary over the installed one. */
-export type InstallCoreBinaryError_Serialize =
-  | {
-      kind: 'authorize_core_copy'
-      core: string
-      destination: ErrorPath
-      source: ElevationConsentError
-    }
-  | { kind: 'start_elevated_copy'; core: string; destination: ErrorPath }
-  | {
-      kind: 'elevated_copy_failed'
-      core: string
-      destination: ErrorPath
-      exit_code: number | null
-    }
-  | { kind: 'write_core_binary'; core: string; destination: ErrorPath }
-  | {
-      kind: 'insufficient_space'
-      core: string
-      destination: ErrorPath
-      required: number
-      available: number
-    }
-  | { kind: 'path_not_utf8'; path: ErrorPath }
+  | { kind: 'service'; core: string; committed: boolean }
+  | { kind: 'invalid_record'; core: string }
+  | { kind: 'storage'; core: string }
 
 /**  The link type of the primary network interface. */
 export type InterfaceKind = 'wifi' | 'ethernet' | 'other'
@@ -8213,6 +8406,9 @@ export type IssuedHttpLaunchCode = {
   expires_at_ms: number
 }
 
+/**  What a device without a baseline does on its first cycle. */
+export type JoinStrategy = 'prefer_remote' | 'prefer_local' | 'review'
+
 export type JournalDto =
   { kind: 'durable' } | { kind: 'degraded'; code: string }
 
@@ -8259,7 +8455,8 @@ export type LocalBinding_Deserialize =
       type: 'external'
       file: ManagedProfilePath
       updated_at?: number | null
-      target: ExternalProfilePath
+      machine_id?: MachineId_Deserialize | null
+      target?: ExternalProfilePath | null
       mode: ExternalMode
     }
 
@@ -8269,7 +8466,8 @@ export type LocalBinding_Serialize =
       type: 'external'
       file: ManagedProfilePath
       updated_at?: number
-      target: ExternalProfilePath
+      machine_id?: MachineId_Serialize | null
+      target?: ExternalProfilePath | null
       mode: ExternalMode
     }
 
@@ -8353,10 +8551,20 @@ export type LogError =
   | 'limit'
   | 'invalid_request'
 
-export type LogFileInfo = {
+export type LogFileInfo = LogFileInfo_Serialize | LogFileInfo_Deserialize
+
+export type LogFileInfo_Deserialize = {
   id: string
   name: string
   bytes: string
+  modified_ms?: string | null
+}
+
+export type LogFileInfo_Serialize = {
+  id: string
+  name: string
+  bytes: string
+  modified_ms: string | null
 }
 
 /**  Public filter for app/service log summaries without text or target substring search. */
@@ -8583,7 +8791,7 @@ export type LogSession = {
   lease_ms: number
 }
 
-export type LogSource = 'app' | 'service'
+export type LogSource = 'app' | 'service' | 'core_process'
 
 export type LogSpan = 'log' | 'info' | 'warn' | 'error'
 
@@ -8633,6 +8841,15 @@ export type LogoEasterEgg =
   /**  October 17. */
   | 'witch_hat'
 
+/**  A random installation id, independent of sync targets and subscription headers. */
+export type MachineId = MachineId_Serialize | MachineId_Deserialize
+
+/**  A random installation id, independent of sync targets and subscription headers. */
+export type MachineId_Deserialize = string
+
+/**  A random installation id, independent of sync targets and subscription headers. */
+export type MachineId_Serialize = string
+
 /**  A runtime config field that Nyanpasu may take over from the profiles. */
 export type ManageableField<T> =
   /**
@@ -8645,27 +8862,6 @@ export type ManageableField<T> =
 
 /**  A path relative to the application-managed profile directory. */
 export type ManagedProfilePath = string
-
-export type ManifestVersionLatest =
-  ManifestVersionLatest_Serialize | ManifestVersionLatest_Deserialize
-
-export type ManifestVersionLatest_Deserialize = {
-  mihomo: string
-  mihomo_alpha: string
-  clash_rs: string
-  clash_rs_alpha: string
-  meow: string
-  meow_alpha?: string
-}
-
-export type ManifestVersionLatest_Serialize = {
-  mihomo: string
-  mihomo_alpha: string
-  clash_rs: string
-  clash_rs_alpha: string
-  meow: string
-  meow_alpha: string
-}
 
 /**  What the materialization port was doing when it failed. */
 export type MaterializationOperation =
@@ -10353,6 +10549,26 @@ export type Principal =
   /**  Unauthenticated remote caller allowed under an explicit anonymous policy. */
   | { kind: 'anonymous' }
 
+/**  Catalog for the active host, including the service path when available. */
+export type ProcessLogInfo =
+  ProcessLogInfo_Serialize | ProcessLogInfo_Deserialize
+
+/**  Catalog for the active host, including the service path when available. */
+export type ProcessLogInfo_Deserialize = {
+  service: boolean
+  directory?: string | null
+  supported: boolean
+  files: LogFileInfo_Deserialize[]
+}
+
+/**  Catalog for the active host, including the service path when available. */
+export type ProcessLogInfo_Serialize = {
+  service: boolean
+  directory: string | null
+  supported: boolean
+  files: LogFileInfo_Serialize[]
+}
+
 /**  Downloaded or read content that is not a valid profile document. */
 export type ProfileContentError =
   | { kind: 'not_yaml_mapping' }
@@ -10377,6 +10593,7 @@ export type ProfileDocument =
   ProfileDocument_Serialize | ProfileDocument_Deserialize
 
 export type ProfileDocument_Deserialize = {
+  revision?: number
   current?: ProfileId | null
   global_transforms?: ProfileId[]
   valid: string[]
@@ -10386,6 +10603,7 @@ export type ProfileDocument_Deserialize = {
 }
 
 export type ProfileDocument_Serialize = {
+  revision?: number
   current?: ProfileId | null
   global_transforms?: ProfileId[]
   valid: string[]
@@ -10509,12 +10727,24 @@ export type ProfileListingBinding =
 export type ProfileListingBinding_Deserialize =
   | { type: 'managed'; updated_at?: number | null }
   /**  The target path is the user's file system layout: only its mode is listed. */
-  | { type: 'external'; updated_at?: number | null; mode: ExternalMode }
+  | {
+      type: 'external'
+      updated_at?: number | null
+      mode: ExternalMode
+      machine_id?: MachineId_Deserialize | null
+      inactive?: boolean
+    }
 
 export type ProfileListingBinding_Serialize =
   | { type: 'managed'; updated_at?: number }
   /**  The target path is the user's file system layout: only its mode is listed. */
-  | { type: 'external'; updated_at?: number; mode: ExternalMode }
+  | {
+      type: 'external'
+      updated_at?: number
+      mode: ExternalMode
+      machine_id?: MachineId_Serialize
+      inactive: boolean
+    }
 
 export type ProfileListingConfig =
   ProfileListingConfig_Serialize | ProfileListingConfig_Deserialize
@@ -10880,6 +11110,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -10909,6 +11140,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -10939,6 +11171,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -10975,6 +11208,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11010,6 +11244,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11043,6 +11278,7 @@ export type ProfileValidationError =
       CurrentNotFound?: never
       DuplicateMaterializedFile?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11078,6 +11314,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11114,6 +11351,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11150,6 +11388,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11185,6 +11424,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11220,6 +11460,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11255,6 +11496,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11291,6 +11533,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11327,6 +11570,7 @@ export type ProfileValidationError =
       CurrentNotFound?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11361,6 +11605,42 @@ export type ProfileValidationError =
       CurrentNotFound?: never
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
+      ExternalProfileInactive?: never
+      FolderDuplicateId?: never
+      FolderMemberDuplicate?: never
+      FolderMemberNotConfig?: never
+      FolderMemberNotFound?: never
+      FolderNameEmpty?: never
+      FolderNotFound?: never
+      ItemKeyMismatch?: never
+      LayoutMissingProfile?: never
+      LayoutUnknownProfile?: never
+      ProxyGroupDuplicate?: never
+      ProxyGroupFolderDuplicateId?: never
+      ProxyGroupFolderNameEmpty?: never
+      ProxyGroupLayoutProfileNotConfig?: never
+      ProxyGroupNameEmpty?: never
+      TransformTargetNotFound?: never
+      TransformTargetNotTransform?: never
+      UnsupportedRemoteUrlScheme?: never
+    })
+  | ({
+      ExternalProfileInactive: {
+        profile: ProfileId
+      }
+    } & {
+      CompositionBaseAlsoContributor?: never
+      CompositionDuplicateContributor?: never
+      CompositionMemberNotDirectFileConfig?: never
+      CompositionMemberNotFound?: never
+      CompositionPrefixControlCharacter?: never
+      CompositionPrefixTooLong?: never
+      CompositionSelfReference?: never
+      CurrentNotConfig?: never
+      CurrentNotFound?: never
+      DuplicateMaterializedFile?: never
+      EmptyCompositionConfig?: never
+      ExternalProfileDisabled?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11397,6 +11677,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11431,6 +11712,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
       FolderMemberNotFound?: never
@@ -11465,6 +11747,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11500,6 +11783,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11535,6 +11819,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotFound?: never
@@ -11569,6 +11854,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberNotConfig?: never
       FolderMemberNotFound?: never
@@ -11603,6 +11889,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11637,6 +11924,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11671,6 +11959,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11705,6 +11994,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11740,6 +12030,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11775,6 +12066,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11809,6 +12101,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -11844,6 +12137,7 @@ export type ProfileValidationError =
       DuplicateMaterializedFile?: never
       EmptyCompositionConfig?: never
       ExternalProfileDisabled?: never
+      ExternalProfileInactive?: never
       FolderDuplicateId?: never
       FolderMemberDuplicate?: never
       FolderMemberNotConfig?: never
@@ -12823,39 +13117,27 @@ export type PublicInstallCoreBinaryKind =
 
 /**  Safe public core binary installation discriminant without filesystem paths. */
 export type PublicInstallCoreBinaryKind_Deserialize =
-  | { kind: 'authorize_core_copy'; core: ClashCore_Deserialize }
-  | { kind: 'start_elevated_copy'; core: ClashCore_Deserialize }
-  | {
-      kind: 'elevated_copy_failed'
-      core: ClashCore_Deserialize
-      exit_code?: number | null
-    }
-  | { kind: 'write_core_binary'; core: ClashCore_Deserialize }
   | {
       kind: 'insufficient_space'
       core: ClashCore_Deserialize
       required: number
       available: number
     }
-  | { kind: 'path_not_utf8' }
+  | { kind: 'service'; core: ClashCore_Deserialize; committed: boolean }
+  | { kind: 'invalid_record'; core: ClashCore_Deserialize }
+  | { kind: 'storage'; core: ClashCore_Deserialize }
 
 /**  Safe public core binary installation discriminant without filesystem paths. */
 export type PublicInstallCoreBinaryKind_Serialize =
-  | { kind: 'authorize_core_copy'; core: ClashCore_Serialize }
-  | { kind: 'start_elevated_copy'; core: ClashCore_Serialize }
-  | {
-      kind: 'elevated_copy_failed'
-      core: ClashCore_Serialize
-      exit_code: number | null
-    }
-  | { kind: 'write_core_binary'; core: ClashCore_Serialize }
   | {
       kind: 'insufficient_space'
       core: ClashCore_Serialize
       required: number
       available: number
     }
-  | { kind: 'path_not_utf8' }
+  | { kind: 'service'; core: ClashCore_Serialize; committed: boolean }
+  | { kind: 'invalid_record'; core: ClashCore_Serialize }
+  | { kind: 'storage'; core: ClashCore_Serialize }
 
 /**  Safe public local-socket control error discriminant. */
 export type PublicLocalSocketError =
@@ -13060,7 +13342,6 @@ export type PublicRuntimeError_Deserialize =
       source: PublicInstallCoreBinaryKind_Deserialize
     }
   | { kind: 'prepare_service_install_prompt' }
-  | { kind: 'read_core_version'; core: ClashCore_Deserialize }
   | { kind: 'core_rejected_config'; core_kind?: CoreErrorKind | null }
   | {
       kind: 'check_unavailable'
@@ -13101,7 +13382,6 @@ export type PublicRuntimeError_Serialize =
       source: PublicInstallCoreBinaryKind_Serialize
     }
   | { kind: 'prepare_service_install_prompt' }
-  | { kind: 'read_core_version'; core: ClashCore_Serialize }
   | { kind: 'core_rejected_config'; core_kind: CoreErrorKind | null }
   | {
       kind: 'check_unavailable'
@@ -13559,6 +13839,25 @@ export type Resource =
   /**  Traffic, connection lists and their history. */
   | 'traffic'
 
+/**  A tag with its identifier, as embedded in compiled variants. */
+export type ResourceTag = ResourceTag_Serialize | ResourceTag_Deserialize
+
+/**  A tag with its identifier, as embedded in compiled variants. */
+export type ResourceTag_Deserialize = {
+  id: string
+  name: string
+  group?: string | null
+  description?: string | null
+}
+
+/**  A tag with its identifier, as embedded in compiled variants. */
+export type ResourceTag_Serialize = {
+  id: string
+  name: string
+  group?: string
+  description?: string
+}
+
 /**  Actual restoration result after merging with newer history. */
 export type RestoreReceipt = {
   epoch: Epoch
@@ -13566,6 +13865,11 @@ export type RestoreReceipt = {
   restored_ids: HistoryId[]
   skipped: number
   evicted_ids: HistoryId[]
+}
+
+/**  Number of items restored through their owners. */
+export type RestoreReport = {
+  restored: number
 }
 
 /**  History payloads stay on the server. */
@@ -14299,12 +14603,11 @@ export type RuntimeError_Deserialize =
        */
       candidate_snapshot_id?: string | null
     }
-  | { kind: 'install_core_binary'; source: InstallCoreBinaryError_Deserialize }
+  | { kind: 'install_core_binary'; source: InstallCoreBinaryError }
   | {
       kind: 'prepare_service_install_prompt'
       source: ServiceCommandError_Deserialize
     }
-  | { kind: 'read_core_version'; source: CoreVersionError }
   | {
       kind: 'core_rejected_config'
       core_kind?: CoreErrorKind | null
@@ -14418,12 +14721,11 @@ export type RuntimeError_Serialize =
        */
       candidate_snapshot_id?: string
     }
-  | { kind: 'install_core_binary'; source: InstallCoreBinaryError_Serialize }
+  | { kind: 'install_core_binary'; source: InstallCoreBinaryError }
   | {
       kind: 'prepare_service_install_prompt'
       source: ServiceCommandError_Serialize
     }
-  | { kind: 'read_core_version'; source: CoreVersionError }
   | {
       kind: 'core_rejected_config'
       core_kind: CoreErrorKind | null
@@ -15237,6 +15539,9 @@ export type ServiceStatusSummaryChangedEvent = ServiceStatusSummary
 /**  Ordered from least to most urgent for escalation. */
 export type Severity = 'info' | 'success' | 'warning' | 'error'
 
+/**  The digest of the executable, independent of its packaging. */
+export type Sha256Hex = string
+
 /**  A lower-priority source that also names a directory, elsewhere. */
 export type ShadowedSource = {
   source: DirSource
@@ -15468,6 +15773,7 @@ export type StatisticWidgetVariant = 'large' | 'small'
 export type StatusResBody = StatusResBody_Serialize | StatusResBody_Deserialize
 
 export type StatusResBody_Deserialize = {
+  core_compat_sha256?: Sha256Hex | null
   version: string
   core_infos: CoreInfos_Deserialize
   runtime_infos: RuntimeInfos
@@ -15483,6 +15789,7 @@ export type StatusResBody_Deserialize = {
 }
 
 export type StatusResBody_Serialize = {
+  core_compat_sha256?: Sha256Hex
   version: string
   core_infos: CoreInfos_Serialize
   runtime_infos: RuntimeInfos
@@ -15921,7 +16228,22 @@ export type SyncConnectionReport_Serialize = {
 }
 
 /**  A device that has committed to the vault, from its newest commit. */
-export type SyncDevice = {
+export type SyncDevice = SyncDevice_Serialize | SyncDevice_Deserialize
+
+/**  A device that has committed to the vault, from its newest commit. */
+export type SyncDevice_Deserialize = {
+  machine_id?: string | null
+  id: string
+  name: string
+  last_commit_at: string
+  generation: number
+  /**  Whether this is the device answering. */
+  this_device: boolean
+}
+
+/**  A device that has committed to the vault, from its newest commit. */
+export type SyncDevice_Serialize = {
+  machine_id?: string
   id: string
   name: string
   last_commit_at: string
@@ -15931,12 +16253,41 @@ export type SyncDevice = {
 }
 
 /**  A classified sync failure. The UI localizes by variant. */
-export type SyncError =
+export type SyncError = SyncError_Serialize | SyncError_Deserialize
+
+/**  A classified sync failure. The UI localizes by variant. */
+export type SyncError_Deserialize =
   | { kind: 'unauthorized' }
   | { kind: 'unreachable' }
   | { kind: 'quota_exceeded' }
   | { kind: 'vault_too_new'; found: number; supported: number }
-  | { kind: 'vault_mismatch' }
+  | { kind: 'vault_cleared'; head?: string | null; shared: boolean }
+  | { kind: 'plan_changed' }
+  | { kind: 'vault_mismatch'; found: string }
+  | {
+      kind: 'mass_deletion'
+      items: string[]
+      total_files: number
+      plan_id: string
+    }
+  | { kind: 'provider_lacks_conditional_create' }
+  | { kind: 'storage'; reason: string }
+
+/**  A classified sync failure. The UI localizes by variant. */
+export type SyncError_Serialize =
+  | { kind: 'unauthorized' }
+  | { kind: 'unreachable' }
+  | { kind: 'quota_exceeded' }
+  | { kind: 'vault_too_new'; found: number; supported: number }
+  | { kind: 'vault_cleared'; head: string | null; shared: boolean }
+  | { kind: 'plan_changed' }
+  | { kind: 'vault_mismatch'; found: string }
+  | {
+      kind: 'mass_deletion'
+      items: string[]
+      total_files: number
+      plan_id: string
+    }
   | { kind: 'provider_lacks_conditional_create' }
   | { kind: 'storage'; reason: string }
 
@@ -15967,6 +16318,7 @@ export type SyncPhase =
   | 'fetching'
   | 'planning'
   | 'downloading'
+  | 'validating'
   | 'snapshotting'
   | 'applying'
   | 'uploading'
@@ -16100,6 +16452,7 @@ export type SyncSettings_Deserialize = {
   interval_minutes: number
   sync_on_change: boolean
   network: SyncNetwork
+  join_strategy?: JoinStrategy
 }
 
 /**  The sync settings of one device, stored without secrets. */
@@ -16112,6 +16465,7 @@ export type SyncSettings_Serialize = {
   interval_minutes: number
   sync_on_change: boolean
   network: SyncNetwork
+  join_strategy: JoinStrategy
 }
 
 /**  The full sync status, published as `SyncStatusChanged`. */
@@ -16136,7 +16490,7 @@ export type SyncStatus_Deserialize = {
   progress?: SyncProgress | null
   last_success_at?: number | null
   last_result?: SyncOutcome | null
-  last_error?: SyncError | null
+  last_error?: SyncError_Deserialize | null
   open_conflicts: number
   blocked_items: BlockedItem[]
   head?: SyncHead | null
@@ -16158,7 +16512,7 @@ export type SyncStatus_Serialize = {
   progress: SyncProgress | null
   last_success_at: number | null
   last_result: SyncOutcome | null
-  last_error: SyncError | null
+  last_error: SyncError_Serialize | null
   open_conflicts: number
   blocked_items: BlockedItem[]
   head: SyncHead | null
@@ -16668,8 +17022,6 @@ export type TransparentProxyDiagnostics_Deserialize =
       kind: 'available'
       diagnostics: NetworkTransparentProxyDiagnostics_Deserialize
     }
-  /**  An installed service predates the diagnostics endpoint. */
-  | { kind: 'update_required' }
   /**  The host is not Linux or does not run the privileged service. */
   | { kind: 'unsupported' }
 
@@ -16680,8 +17032,6 @@ export type TransparentProxyDiagnostics_Serialize =
       kind: 'available'
       diagnostics: NetworkTransparentProxyDiagnostics_Serialize
     }
-  /**  An installed service predates the diagnostics endpoint. */
-  | { kind: 'update_required' }
   /**  The host is not Linux or does not run the privileged service. */
   | { kind: 'unsupported' }
 

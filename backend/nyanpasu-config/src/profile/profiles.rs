@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use indexmap::{IndexMap, IndexSet, map::Entry};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -12,8 +12,8 @@ use super::*;
 pub struct Profiles {
     /// Server-owned durable state generation for materialization recovery.
     ///
-    /// This is intentionally absent from the public Specta document. Writers
-    /// must advance it once for every forward or compensating persisted state
+    /// Read-only precondition for binding changes. Writers must advance
+    /// it once for every forward or compensating persisted state
     /// commit; it must never be sourced from a process-local MVCC counter.
     #[serde(default, skip_serializing_if = "is_zero")]
     revision: u64,
@@ -51,6 +51,8 @@ pub struct Profiles {
 #[derive(Type)]
 #[specta(remote = Profiles)]
 struct ProfileDocument {
+    #[specta(optional)]
+    revision: u64,
     #[specta(optional)]
     current: Option<ProfileId>,
     #[specta(optional)]
@@ -208,12 +210,24 @@ impl Profiles {
         )
     }
 
+    /// Keep the portable list intact. A global transform without local authorization
+    /// is dormant here, but a scoped reference to it still blocks selection.
+    pub fn effective_global_transforms(&self) -> impl Iterator<Item = &ProfileId> {
+        self.global_transforms.iter().filter(|uid| {
+            !self
+                .items
+                .get(*uid)
+                .and_then(|item| item.definition.source())
+                .is_some_and(ProfileSource::inactive)
+        })
+    }
+
     /// Recursively walks the dependency graph rooted at `root` (or `self.current` when `None`)
     /// plus `self.global_transforms` inside this snapshot, returning every reachable external
     /// profile id in deterministic order.
     #[must_use]
     pub fn external_profiles_in_graph(&self, root: Option<&ProfileId>) -> Vec<ProfileId> {
-        let mut stack: Vec<ProfileId> = self.global_transforms.clone();
+        let mut stack: Vec<ProfileId> = self.effective_global_transforms().cloned().collect();
         if let Some(target) = root.or(self.current.as_ref()) {
             stack.push(target.clone());
         }
@@ -246,6 +260,34 @@ impl Profiles {
         external
     }
 
+    /// Active slots protect their on-disk file from old cleanup jobs and tombstones.
+    #[must_use]
+    pub fn active_materialized_slots(&self) -> HashSet<String> {
+        self.items
+            .values()
+            .filter_map(|item| item.definition.source())
+            .filter(|source| !source.inactive())
+            .map(|source| source.reserved_file().slot_key())
+            .collect()
+    }
+
+    /// Check reservations before reading any materialization, including dormant ones.
+    pub(crate) fn validate_slots(&self, errors: &mut Vec<ProfileValidationError>) {
+        let mut owners = HashMap::new();
+        for (uid, item) in &self.items {
+            if let Some(source) = item.definition.source() {
+                let file = source.reserved_file();
+                if let Some(first) = owners.insert(file.slot_key(), uid.clone()) {
+                    errors.push(ProfileValidationError::DuplicateMaterializedFile {
+                        file: file.clone(),
+                        first,
+                        second: uid.clone(),
+                    });
+                }
+            }
+        }
+    }
+
     /// Referential and semantic validation for an already deserialized document.
     pub fn validate(&self) -> Result<(), Vec<ProfileValidationError>> {
         self.validate_with_external_policy(true)
@@ -257,7 +299,7 @@ impl Profiles {
         allow_external: bool,
     ) -> Result<(), Vec<ProfileValidationError>> {
         let mut errors = Vec::new();
-        let mut materialized_owners: HashMap<ManagedProfilePath, ProfileId> = HashMap::new();
+        self.validate_slots(&mut errors);
 
         if let Some(current) = &self.current {
             match self.items.get(current) {
@@ -284,7 +326,13 @@ impl Profiles {
                 });
             }
 
-            if !allow_external && Self::is_external_item(item) {
+            if !allow_external
+                && item
+                    .definition
+                    .source()
+                    .and_then(ProfileSource::external)
+                    .is_some()
+            {
                 errors.push(ProfileValidationError::ExternalProfileDisabled {
                     profile: uid.clone(),
                 });
@@ -314,14 +362,6 @@ impl Profiles {
             }
 
             if let Some(source) = item.definition.source() {
-                let file = source.materialized().file.clone();
-                if let Some(first) = materialized_owners.insert(file.clone(), uid.clone()) {
-                    errors.push(ProfileValidationError::DuplicateMaterializedFile {
-                        file,
-                        first,
-                        second: uid.clone(),
-                    });
-                }
                 validate_source(uid, source, &mut errors);
             }
         }
@@ -439,6 +479,9 @@ pub enum ProfileValidationError {
 
     #[error("external local profile is disabled by host policy: {profile}")]
     ExternalProfileDisabled { profile: ProfileId },
+
+    #[error("external profile is not bound on this device: {profile}")]
+    ExternalProfileInactive { profile: ProfileId },
 
     #[error("remote URL scheme is not supported for {profile}: {scheme}")]
     UnsupportedRemoteUrlScheme { profile: ProfileId, scheme: String },

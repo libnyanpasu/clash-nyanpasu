@@ -746,23 +746,26 @@ test('dns_elevation_refusal_uses_the_elevation_message', () => {
   ).toBe(m.error_elevation_authorize())
 })
 
-test('core_copy_elevation_refusal_uses_the_elevation_message', () => {
+test('a local core commit with a pending service confirmation is reported separately', () => {
   expect(
     ipcErrorMessage(
       runtime({
         kind: 'install_core_binary',
-        source: {
-          kind: 'authorize_core_copy',
-          core: 'mihomo',
-          destination: 'installed-core',
-          source: {
-            kind: 'authorize_elevation',
-            operation: { kind: 'core_binary_copy' },
-          },
-        },
+        source: { kind: 'service', core: 'mihomo', committed: true },
       }),
     ),
-  ).toBe(m.error_elevation_authorize())
+  ).toBe(m.error_runtime_core_service_pending())
+})
+
+test('a failed core verification prompts a fresh download', () => {
+  expect(
+    ipcErrorMessage(
+      runtime({
+        kind: 'install_core_binary',
+        source: { kind: 'invalid_record', core: 'mihomo' },
+      }),
+    ),
+  ).toBe(m.error_runtime_core_invalid_record())
 })
 
 test('a full disk names the space a core needs', () => {
@@ -773,7 +776,6 @@ test('a full disk names the space a core needs', () => {
         source: {
           kind: 'insufficient_space',
           core: 'mihomo',
-          destination: 'installed-core',
           required: 48 * 1024 * 1024,
           available: 1024 * 1024,
         },

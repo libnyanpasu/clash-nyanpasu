@@ -79,6 +79,28 @@ export function ProfileCardUpdate({
   )
 }
 
+export function ProfileCardUsage({
+  profile,
+  inactive,
+  featured,
+  profiles,
+}: {
+  profile: ProfileItem_Serialize
+  inactive: boolean
+  featured: boolean
+  profiles?: ProfileItem_Serialize[]
+}) {
+  if (getRemoteSource(profile))
+    return <ProfileCardSubscription profile={profile} featured={featured} />
+  if (profiles) {
+    const quotas = compositionMemberQuotasOf(profile, profiles)
+    if (quotas.length)
+      return <ProfileCardMemberQuotas quotas={quotas} featured={featured} />
+  }
+  if (inactive || !isConfigItem(profile)) return null
+  return <ProfileCardTraffic profile={profile} featured={featured} />
+}
+
 export default function ProfileCardSubscription({
   profile,
   featured,

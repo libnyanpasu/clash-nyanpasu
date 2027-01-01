@@ -6,53 +6,13 @@ export type SupportedArch =
   | 'darwin-arm64'
   | 'darwin-x64'
 
-export type ArchMapping = Record<SupportedArch, string>
-
 export interface BinInfo {
   name: string
-  version?: string
+  version: string
   targetFile: string
   exeFile: string
   tmpFile: string
   downloadURL: string
-  /**
-   * Re-resolves the binary from the live release when the pinned download is
-   * gone, such as after a rolling alpha tag moved past the manifest version.
-   */
-  refresh?: () => Promise<BinInfo>
-  /**
-   * Falls back to a pinned stable release when a rolling prerelease tag is
-   * unavailable across retries (e.g. deleted mid-upload or broken upstream).
-   */
-  fallback?: () => BinInfo | Promise<BinInfo>
-}
-
-export interface VersionManifest {
-  manifest_version: number
-  latest: {
-    mihomo: string
-    mihomo_alpha: string
-    clash_rs: string
-    clash_rs_alpha: string
-    meow: string
-    meow_alpha: string
-  }
-  arch_template: {
-    mihomo: ArchMapping
-    mihomo_alpha: ArchMapping
-    clash_rs: ArchMapping
-    clash_rs_alpha: ArchMapping
-    meow: ArchMapping
-    meow_alpha: ArchMapping
-  }
-  updated_at: string
-}
-
-export interface ClashManifest {
-  URL_PREFIX: string
-  VERSION?: string
-  VERSION_URL?: string
-  ARCH_MAPPING: ArchMapping
 }
 
 export interface ResolveInfo {
@@ -87,9 +47,4 @@ export interface DownloadResult {
 export interface ResolveOptions {
   force?: boolean
   onProgress?: (progress: DownloadProgress) => void
-  /**
-   * When true, allows falling back to `BinInfo.fallback` if both the primary
-   * download and `refresh()` fail.
-   */
-  allowFallback?: boolean
 }

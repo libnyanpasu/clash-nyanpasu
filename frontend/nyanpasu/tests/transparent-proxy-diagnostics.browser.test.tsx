@@ -46,22 +46,6 @@ vi.mock('@tanstack/react-router', () => ({
   ),
 }))
 
-test('old services report that an update is required', async ({
-  onTestFinished,
-}) => {
-  backend.diagnostics = { kind: 'update_required' }
-  const view = await render(<TransparentProxyDiagnosticsView />)
-  onTestFinished(() => view.unmount())
-
-  await expect
-    .element(
-      view.getByText(
-        m.settings_system_proxy_transparent_diagnostics_update_required(),
-      ),
-    )
-    .toBeInTheDocument()
-})
-
 test('available diagnostics show neutral empty connections and kernel states', async ({
   onTestFinished,
 }) => {

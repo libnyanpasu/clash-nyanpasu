@@ -437,7 +437,8 @@
         {
           "id": "file-1",
           "name": "app.log",
-          "bytes": "123"
+          "bytes": "123",
+          "modified_ms": null
         }
       ]
     ],

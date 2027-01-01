@@ -262,6 +262,7 @@ mod tests {
         );
         let payload = serde_json::json!({
             "revision": 3, "phase": "downloading", "release": null,
+            "core_compatibility": null,
             "downloaded": 1024, "total": 4096, "speed": 512.0,
             "source": null, "error": null, "last_checked_at": null,
             "supported": true, "endpoints": []

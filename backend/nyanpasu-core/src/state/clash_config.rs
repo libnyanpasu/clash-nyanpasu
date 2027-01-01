@@ -66,6 +66,11 @@ pub enum ClashConfigActorMessage {
         attribution: Attribution,
         reply: RpcReplyPort<Result<ClashConfigSnapshot, ConfigError>>,
     },
+    Validate {
+        state: ClashConfig,
+        expected: nyanpasu_state_engine::Version,
+        reply: RpcReplyPort<Result<(), ConfigError>>,
+    },
     Replace {
         state: ClashConfig,
         expected: Option<nyanpasu_state_engine::Version>,
@@ -96,7 +101,7 @@ impl ClashConfigActor {
         attribution: Attribution,
     ) -> Result<ClashConfigSnapshot, ConfigError> {
         let before = state.manager.snapshot_handle().load().state.clone();
-        let result = Self::decide(state, next).await;
+        let result = Self::decide(state, next, attribution).await;
         if state.mutations.ensure_ready().is_ok() {
             let record = state.mutations.outcomes();
             match &result {
@@ -122,15 +127,13 @@ impl ClashConfigActor {
         ClashConfigSnapshot::from_versioned(&state.manager.snapshot_handle().load())
     }
 
-    async fn decide(
-        state: &mut ClashConfigActorState,
-        next: ClashConfig,
-    ) -> Result<ClashConfigSnapshot, ConfigError> {
+    async fn validate(
+        state: &ClashConfigActorState,
+        next: &ClashConfig,
+    ) -> Result<(bool, CheckPass), ConfigError> {
         state.mutations.ensure_ready()?;
         let current = state.manager.snapshot_handle().load();
-        let version = current.version;
-        let reaches_runtime = impact::reaches_runtime(&current.state, &next, &[]);
-        let operation_id = reaches_runtime.then(OperationId::generate);
+        let reaches_runtime = impact::reaches_runtime(&current.state, next, &[]);
         let gate = state.mutations.runtime();
         let pass = if reaches_runtime {
             gate.check(RuntimeCandidate {
@@ -145,6 +148,18 @@ impl ClashConfigActor {
         } else {
             CheckPass::default()
         };
+        Ok((reaches_runtime, pass))
+    }
+
+    async fn decide(
+        state: &mut ClashConfigActorState,
+        next: ClashConfig,
+        attribution: crate::state::mutation::ports::Attribution,
+    ) -> Result<ClashConfigSnapshot, ConfigError> {
+        let version = state.manager.snapshot_handle().load().version;
+        let (reaches_runtime, pass) = Self::validate(state, &next).await?;
+        let operation_id = reaches_runtime.then(OperationId::generate);
+        let gate = state.mutations.runtime();
         let result = state.manager.replace_if_version(version, next).await;
         match result {
             Ok(ReplaceIfVersionResult::Replaced) => {
@@ -152,7 +167,7 @@ impl ClashConfigActor {
                 state
                     .mutations
                     .effects()
-                    .clash_committed((&snapshot.state).into());
+                    .clash_committed(attribution, (&snapshot.state).into());
                 snapshot.reaches_runtime = reaches_runtime;
                 snapshot.operation_id = operation_id;
                 if reaches_runtime {
@@ -200,6 +215,29 @@ impl Actor for ClashConfigActor {
         state: &mut Self::State,
     ) -> Result<(), ActorProcessingErr> {
         match message {
+            ClashConfigActorMessage::Validate {
+                state: next,
+                expected,
+                reply,
+            } => {
+                let actual = state.manager.snapshot_handle().load().version;
+                let result = if state.shutdown.is_cancelled() {
+                    ShuttingDownSnafu {
+                        domain: ConfigDomain::Clash,
+                    }
+                    .fail()
+                } else if actual != expected {
+                    Err(ConfigError::VersionConflict {
+                        domain: ConfigDomain::Clash,
+                        expected: *expected.as_ref(),
+                        actual: *actual.as_ref(),
+                        candidate_snapshot_id: None,
+                    })
+                } else {
+                    Self::validate(state, &next).await.map(|_| ())
+                };
+                let _ = reply.send(result);
+            }
             ClashConfigActorMessage::Patch { reply, .. }
             | ClashConfigActorMessage::PatchOverrides { reply, .. }
             | ClashConfigActorMessage::Replace { reply, .. }

@@ -67,6 +67,7 @@ import {
 } from '@/components/auth/capabilities'
 import { ReadOnlyScope } from '@/components/auth/read-only-scope'
 import { RestrictedContent } from '@/components/auth/restricted-content'
+import LeaveDialog from '@/components/leave-dialog'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
 import { byteUnitLabel } from '@/utils/information-unit'
@@ -83,7 +84,6 @@ import {
   DetailRow,
   DetailSection,
 } from '../$type/detail/_modules/detail-section'
-import LeaveDialog from './leave-dialog'
 import {
   formatJsonPreview,
   parseScriptStorageJson,

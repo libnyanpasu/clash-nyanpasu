@@ -203,6 +203,10 @@ test('workflow matrix builds the canonical apk targets without duplicated URLs',
     assert.equal(entry.muslArch, target.muslArch)
   }
   assert.match(workflow, /pnpm run ops openwrt package-sdk --resolve-sdk/)
+  assert.match(
+    workflow,
+    /curl --http1\.1 .*--retry 5 .*--retry-all-errors .*"\$SDK_URL"/,
+  )
   assert.match(workflow, /sha256sum -c -/)
 })
 

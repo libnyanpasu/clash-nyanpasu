@@ -9,6 +9,7 @@ const state = vi.hoisted(() => ({
   snapshot: {
     revision: 1,
     phase: 'available',
+    core_compatibility: null,
     release: { version: '2.1.0', date: null, body: null },
     downloaded: 0,
     total: null,

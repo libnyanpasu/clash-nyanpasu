@@ -28,13 +28,22 @@ import {
   SettingsCardContent,
 } from '../../../_modules/settings-card'
 import { describeSyncError } from './sync-labels'
+import SyncReview, { requiresReview } from './sync-review'
 
 type SyncState =
-  'off' | 'running' | 'failed' | 'conflicts' | 'degraded' | 'pending' | 'synced'
+  | 'review'
+  | 'off'
+  | 'running'
+  | 'failed'
+  | 'conflicts'
+  | 'degraded'
+  | 'pending'
+  | 'synced'
 
 const syncShapeVariants = cva(['size-14 shrink-0 [&>svg]:size-7'], {
   variants: {
     state: {
+      review: 'bg-tertiary-container text-on-tertiary-container',
       off: 'bg-surface-container-highest text-on-surface-variant',
       running: 'bg-primary-container text-on-primary-container',
       failed: 'bg-error-container text-on-error-container',
@@ -47,6 +56,7 @@ const syncShapeVariants = cva(['size-14 shrink-0 [&>svg]:size-7'], {
 })
 
 const STATE_TITLES = {
+  review: m.settings_sync_status_review,
   off: m.settings_sync_status_off,
   running: m.settings_sync_status_running,
   failed: m.settings_sync_status_failed,
@@ -57,6 +67,7 @@ const STATE_TITLES = {
 } satisfies Record<SyncState, () => string>
 
 const STATE_ICONS = {
+  review: SyncProblemRounded,
   off: CloudOffRounded,
   running: CloudSyncRounded,
   failed: SyncProblemRounded,
@@ -74,6 +85,8 @@ const syncState = (status: SyncStatus, enabled: boolean): SyncState => {
   if (status.phase !== 'idle') {
     return 'running'
   }
+
+  if (requiresReview(status.last_error)) return 'review'
 
   if (status.last_result === 'failed') {
     return 'failed'
@@ -104,7 +117,7 @@ const describeStatus = (status: SyncStatus, state: SyncState, now: number) => {
       : undefined
   }
 
-  if (state === 'failed' && status.last_error) {
+  if ((state === 'failed' || state === 'review') && status.last_error) {
     return describeSyncError(status.last_error)
   }
 
@@ -140,7 +153,7 @@ export default function SyncStatusSection() {
 
   const handleSyncNow = useLockFn(async () => {
     try {
-      await sync.syncNow.mutateAsync()
+      await sync.syncNow.mutateAsync(null)
     } catch (error) {
       message(formatError(error), { kind: 'error', error })
     }
@@ -159,8 +172,8 @@ export default function SyncStatusSection() {
     <ItemGroup data-slot="sync-status-section">
       <SettingsCard data-state={state}>
         <SettingsCardContent className="gap-4">
-          <ItemContainer>
-            <div className="flex min-w-0 items-center gap-4">
+          <ItemContainer className="flex-wrap">
+            <div className="flex min-w-0 grow basis-64 items-center gap-4">
               <div className="relative grid shrink-0 place-items-center">
                 <MaterialShape
                   spinning={state === 'running'}
@@ -199,7 +212,17 @@ export default function SyncStatusSection() {
               </ItemLabel>
             </div>
 
-            {enabled && (
+            {enabled && requiresReview(status.last_error) && (
+              <SyncReview
+                strategy={
+                  sync.settings.data?.settings.join_strategy ?? 'prefer_remote'
+                }
+                error={status.last_error}
+                revision={status.revision}
+              />
+            )}
+
+            {enabled && !requiresReview(status.last_error) && (
               <Button
                 variant="flat"
                 className="shrink-0"
@@ -214,10 +237,25 @@ export default function SyncStatusSection() {
           </ItemContainer>
 
           {enabled && status.blocked_items.length > 0 && (
-            <Alert tone="warning" data-slot="sync-blocked-items">
+            <Alert
+              tone="warning"
+              data-slot="sync-blocked-items"
+              className="flex-col gap-1 [overflow-wrap:anywhere]"
+            >
               {m.settings_sync_blocked({
                 items: status.blocked_items.map(({ item }) => item).join(', '),
               })}
+              {status.blocked_items.some(
+                ({ reason }) => reason.kind === 'schema_too_new',
+              ) && <p>{m.settings_sync_schema_too_new()}</p>}
+              {status.blocked_items.some(
+                ({ item, reason }) =>
+                  item === 'app/profiles' &&
+                  reason.kind === 'runtime_refused' &&
+                  reason.reason.includes(
+                    'switch profiles before changing the active external binding',
+                  ),
+              ) && <p>{m.settings_sync_switch_profile()}</p>}
             </Alert>
           )}
 

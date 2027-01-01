@@ -20,7 +20,7 @@ tracing = { workspace = true }
 tempfile = '3'
 
 [target.'cfg(unix)'.dependencies]
-rustix = { version = '0.38', features = ['fs'] }
+rustix = { version = '1', features = ['fs'] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 nix = '0.32.0'

@@ -14,7 +14,7 @@ import {
 const project = 'nyanpasu'
 const tag = 'v2.4.0-beta.1'
 const sha = 'a'.repeat(40)
-const binaryName = 'Clash.Nyanpasu_x64.nsis.zip'
+const binaryName = 'Clash.Nyanpasu_x64-updater.zip'
 const signatureName = `${binaryName}.sig`
 
 function manifest(
@@ -90,6 +90,7 @@ test('release mirrors require the selected tag, matching assets, sizes, and sign
     win64: {
       url: `https://github.com/owner/repo/releases/download/${tag}/${binaryName}`,
       signature: 'signed',
+      core_compat: { payload: 'original bytes', signature: 'detached' },
     },
   }
   const releaseAssets = [
@@ -120,6 +121,7 @@ test('release mirrors require the selected tag, matching assets, sizes, and sign
     `https://proxy.example/${platforms.win64.url}`,
   )
   assert.deepStrictEqual(proxy.win64.mirrors, mapped.win64.mirrors)
+  assert.deepStrictEqual(proxy.win64.core_compat, platforms.win64.core_compat)
   assert.throws(
     () => attachSourceforgeMirrors(platforms, releaseAssets, mirror, 'v2.3.0'),
     { message: /does not match selected release/ },
@@ -142,8 +144,8 @@ test('release mirrors require the selected tag, matching assets, sizes, and sign
 
 test('release mirrors match product-name variants across storage feeds', () => {
   const names = [
-    'Clash Nyanpasu_x64-setup.nsis.zip',
-    'Clash Nyanpasu_x64-setup.nsis.zip.sig',
+    'Clash Nyanpasu_x64-updater.zip',
+    'Clash Nyanpasu_x64-updater.zip.sig',
     'Clash Nyanpasu_amd64.AppImage.tar.gz',
     'Clash Nyanpasu_amd64.AppImage.tar.gz.sig',
     'Clash Nyanpasu.aarch64.app.tar.gz',

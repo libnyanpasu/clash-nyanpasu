@@ -213,15 +213,29 @@ impl ApplicationClient {
         .await
     }
 
-    async fn call<F>(
+    pub(crate) async fn validate_sync(
+        &self,
+        state: NyanpasuAppConfig,
+        expected: Version,
+    ) -> Result<(), ConfigError> {
+        self.call(
+            |reply| ApplicationActorMessage::Validate {
+                state,
+                expected,
+                reply,
+            },
+            None,
+        )
+        .await
+    }
+
+    async fn call<F, T: Send + 'static>(
         &self,
         make: F,
         timeout: Option<std::time::Duration>,
-    ) -> Result<ApplicationSnapshot, ConfigError>
+    ) -> Result<T, ConfigError>
     where
-        F: FnOnce(
-            RpcReplyPort<Result<ApplicationSnapshot, ConfigError>>,
-        ) -> ApplicationActorMessage,
+        F: FnOnce(RpcReplyPort<Result<T, ConfigError>>) -> ApplicationActorMessage,
     {
         match self.inner.actor_ref.call(make, timeout).await {
             Ok(CallResult::Success(result)) => result,

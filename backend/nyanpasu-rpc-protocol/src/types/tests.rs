@@ -286,6 +286,7 @@ fn public_and_received_mutation_outcomes_decode_full_and_public_payloads() {
     ));
 
     let snapshot = AppUpdateSnapshot {
+        core_compatibility: None,
         revision: 9,
         phase: AppUpdatePhase::Failed,
         release: Some(AppUpdateRelease {

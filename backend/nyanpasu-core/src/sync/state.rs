@@ -95,6 +95,8 @@ pub struct BlockedRecord {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SyncMeta {
     pub device_id: Option<DeviceId>,
+    #[serde(default)]
+    pub machine_id: Option<nyanpasu_config::machine::MachineId>,
     pub vault_id: Option<VaultId>,
     pub baseline_generation: u64,
     pub baseline_commit: Option<CommitId>,

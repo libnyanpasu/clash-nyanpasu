@@ -33,6 +33,7 @@ mod clash_api;
 pub(crate) mod clash_config;
 mod clash_streams;
 pub mod configuration_status;
+pub mod core_catalog;
 pub mod core_lifecycle;
 mod core_run_intent;
 pub mod effects;
@@ -365,6 +366,7 @@ struct NyanpasuClientInner {
     remote_auth: RemoteAccessAuthClient,
     bundle_metadata: BundleMetadata,
     core_logs: CoreLogsClient,
+    process_logs: nyanpasu_logging::LogsClient,
     app_logs: nyanpasu_logging::LogsClient,
     jobs: nyanpasu_jobs::JobsClient,
     service_logs: Arc<dyn logs::ServiceLogsPort>,
@@ -393,6 +395,7 @@ struct NyanpasuClientInner {
     streams: crate::clash::ws::StreamsClient,
     traffic: Option<TrafficClient>,
     updater: nyanpasu_updater::UpdaterClient,
+    variant_write: tokio::sync::Mutex<()>,
     core_versions: Arc<dyn nyanpasu_contracts::core_version::CoreVersionReader>,
     app_updater: app_update::AppUpdateClient,
     changelog_http: Arc<dyn ChangelogHttp>,
@@ -401,6 +404,7 @@ struct NyanpasuClientInner {
     icons: crate::service::icon::IconService,
     network_diagnostics: Arc<dyn NetworkDiagnostics>,
     outbound_policy: nyanpasu_contracts::net::OutboundPolicy,
+    machine: Arc<nyanpasu_contracts::sync::MachineIdentity>,
     allow_external_profiles: bool,
     local_networks: Arc<dyn nyanpasu_contracts::local_networks::LocalNetworkSource>,
     local_source: Arc<traffic::LocalSourceCache>,
@@ -487,6 +491,7 @@ impl NyanpasuClient {
             file_ports.fs.clone(),
             file_ports.fetcher,
             file_ports.materialization,
+            host_adapters.machine.clone(),
             host_adapters.allow_external_profiles,
             shutdown.child_token(),
             &tasks,
@@ -624,14 +629,29 @@ impl NyanpasuClient {
         )
         .await
         .context(StartStreamsSnafu)?;
+        let process_logs = nyanpasu_logging::LogsClient::start(
+            Arc::new(nyanpasu_logging::FsLogFiles::core_process(
+                logs::process_log_dir(&paths),
+            )),
+            logging.clock.clone(),
+        )
+        .await
+        .context(StartAppLogsSnafu)?;
         let app_logs = nyanpasu_logging::LogsClient::start(logging.files, logging.clock)
             .await
             .context(StartAppLogsSnafu)?;
         // The log client exposes no actor cell, so a tracked task stops it.
         tasks.spawn({
-            let (logs, token) = (app_logs.clone(), shutdown.child_token());
+            let (logs, process, token) = (
+                app_logs.clone(),
+                process_logs.clone(),
+                shutdown.child_token(),
+            );
             async move {
                 token.cancelled().await;
+                if let Err(error) = process.shutdown().await {
+                    tracing::warn!("process log shutdown failed: {error}");
+                }
                 if let Err(error) = logs.shutdown().await {
                     tracing::warn!("the application log did not shut down cleanly: {error}");
                 }
@@ -691,6 +711,7 @@ impl NyanpasuClient {
                 service,
                 builder: builder.clone(),
                 ports: ports.clone(),
+                versions: core_versions.clone(),
                 installer: binary_installer,
                 ownership: core_lifecycle::Ownership::Unproven,
                 instance_config_dir,
@@ -705,6 +726,7 @@ impl NyanpasuClient {
         if let Some(mutations) = mutations {
             let gate: Arc<dyn crate::state::mutation::ports::RuntimeGate> = Arc::new(
                 reconciler::check::CandidateCheck::new(reconciler::check::Args {
+                    reader: core_versions.clone(),
                     application: application.snapshot_handle(),
                     clash: clash_config.snapshot_handle(),
                     profile_content: profiles.content_reader(),
@@ -727,22 +749,6 @@ impl NyanpasuClient {
                 .connect(notifications.clone(), gate.clone(), outcomes.clone());
             mutations.profiles.connect(notifications, gate, outcomes);
         }
-        let updater = nyanpasu_updater::UpdaterClient::spawn(
-            Some(Arc::new(
-                activity.reporter(activity::Producer::CoreDownload),
-            )),
-            updater_backend_factory(ports.clone()).map_err(|error| match error {
-                BackendFactoryError::LocateExecutable { source } => {
-                    SetupError::LocateExecutable { source }
-                }
-                BackendFactoryError::LocateExecutableParent => SetupError::LocateExecutableParent,
-            })?,
-            Arc::new(reconciler.clone()),
-            shutdown.child_token(),
-            &tasks,
-        )
-        .await
-        .context(StartUpdaterSnafu)?;
         let app_config = application.snapshot().state;
         let update_channel = app_config.update_channel(bundle_metadata.release_channel);
         let app_update_settings = app_update::AppUpdateSettings {
@@ -762,6 +768,10 @@ impl NyanpasuClient {
             app_update_event_sink.unwrap_or_else(|| Arc::new(app_update::NoopAppUpdateEventSink));
         let app_updater = app_update::AppUpdateClient::spawn(
             app_update::AppUpdateArgs {
+                gate: Arc::new(reconciler::CoreUpgradeGate {
+                    runtime: reconciler.clone(),
+                    reader: core_versions.clone(),
+                }),
                 clock: Arc::new(jiff::Timestamp::now),
                 jitter: || uuid::Uuid::new_v4().as_fields().0,
                 check_store: Arc::new(session_state.clone()),
@@ -782,6 +792,25 @@ impl NyanpasuClient {
         )
         .await
         .context(StartAppUpdaterSnafu)?;
+        let updater = nyanpasu_updater::UpdaterClient::spawn(
+            Some(Arc::new(
+                activity.reporter(activity::Producer::CoreDownload),
+            )),
+            updater_backend_factory(ports.clone()).map_err(|error| match error {
+                BackendFactoryError::LocateExecutable { source } => {
+                    SetupError::LocateExecutable { source }
+                }
+                BackendFactoryError::LocateExecutableParent => SetupError::LocateExecutableParent,
+            })?,
+            Arc::new(CoreInstaller {
+                runtime: reconciler.clone(),
+                updates: app_updater.clone(),
+            }),
+            shutdown.child_token(),
+            &tasks,
+        )
+        .await
+        .context(StartUpdaterSnafu)?;
         let changelog_http = (host_adapters.changelog_http)(ports.clone());
         let mut application_settings = application.subscribe_settings_changes();
         let mode = activity.reporter(activity::Producer::Mode);
@@ -878,6 +907,9 @@ impl NyanpasuClient {
             activity.reporter(activity::Producer::Sync),
         ));
         let sync = crate::client::sync::SyncSetup {
+            machine: host_adapters.machine.clone(),
+            storage: storage.clone(),
+            bundle_metadata,
             paths: &paths,
             jobs: jobs.clone(),
             dirty: sync_dirty,
@@ -914,6 +946,7 @@ impl NyanpasuClient {
                 bundle_metadata,
                 core_logs,
                 app_logs,
+                process_logs,
                 jobs,
                 service_logs,
                 frontend_log,
@@ -941,6 +974,7 @@ impl NyanpasuClient {
                 streams,
                 traffic,
                 updater,
+                variant_write: Default::default(),
                 core_versions,
                 app_updater,
                 changelog_http,
@@ -949,6 +983,7 @@ impl NyanpasuClient {
                 icons,
                 network_diagnostics: host_adapters.network_diagnostics,
                 outbound_policy: host_adapters.outbound_policy,
+                machine: host_adapters.machine,
                 allow_external_profiles: host_adapters.allow_external_profiles,
                 local_networks: host_adapters.local_networks,
                 local_source,
@@ -1551,27 +1586,37 @@ impl NyanpasuClient {
         self.inner.reconciler.uninstall_service().await
     }
 
-    pub async fn get_core_version(
-        &self,
-        core: nyanpasu_config::application::ClashCore,
-    ) -> std::result::Result<String, RuntimeError> {
-        snafu::ResultExt::context(
-            self.inner.core_versions.read(core).await,
-            nyanpasu_runtime_values::runtime_error::ReadCoreVersionSnafu,
-        )
-    }
-
-    pub async fn fetch_latest_core_versions(
-        &self,
-    ) -> Result<nyanpasu_updater::ManifestVersionLatest> {
-        Ok(self.inner.updater.fetch_latest().await?)
-    }
-
     pub async fn download_core_update(
         &self,
         core: nyanpasu_config::application::ClashCore,
     ) -> Result<usize> {
-        Ok(self.inner.updater.update(core).await?)
+        let target = self.inner.app_updater.target_policy().await?;
+        let tags = self
+            .inner
+            .application
+            .snapshot()
+            .state
+            .core_variants
+            .get(&core)
+            .cloned();
+        Ok(self
+            .inner
+            .updater
+            .update(
+                core,
+                nyanpasu_updater::CoreSelection {
+                    tags,
+                    target,
+                    installed: self
+                        .inner
+                        .core_versions
+                        .resolve(core)
+                        .await
+                        .ok()
+                        .map(|program| program.identity),
+                },
+            )
+            .await?)
     }
 
     pub async fn inspect_updater(&self, id: usize) -> Result<nyanpasu_updater::UpdaterSummary> {
@@ -1714,6 +1759,26 @@ impl NyanpasuClient {
         {
             return Err(ConfigError::TransparentProxyRequiresServiceMode.into());
         }
+        if patch.core.is_some() || patch.enable_service_mode == Some(true) {
+            use nyanpasu_contracts::core_compat::{BlockReason, CorePolicy, POLICY_BYTES};
+            let core = candidate.core;
+            let blocked = |reason| RuntimeError::ResolveCoreBinary {
+                source: nyanpasu_runtime_values::core_spec::CoreSpecError::CoreBlock {
+                    core,
+                    reason,
+                },
+                candidate_snapshot_id: None,
+            };
+            let resolved = self
+                .inner
+                .core_versions
+                .resolve(core)
+                .await
+                .map_err(blocked)?;
+            let policy: CorePolicy = serde_json::from_slice(POLICY_BYTES)
+                .map_err(|_| blocked(BlockReason::InvalidPolicy))?;
+            policy.check(&resolved.identity).map_err(blocked)?;
+        }
         self.persist_app_config_patch_for(patch, attribution).await
     }
 
@@ -1722,6 +1787,21 @@ impl NyanpasuClient {
         patch: NyanpasuAppConfigPatch,
         attribution: crate::state::mutation::ports::Attribution,
     ) -> Result<nyanpasu_runtime_values::runtime::MutationOutcome<()>> {
+        let lease = if patch.core.is_some()
+            || patch.enable_service_mode.is_some()
+            || patch.core_variants.is_some()
+            || patch.release_channel.is_some()
+        {
+            Some(
+                self.inner
+                    .reconciler
+                    .reserve_change()
+                    .map_err(anyhow::Error::from)?,
+            )
+        } else {
+            None
+        };
+        let recheck = patch.core.is_some() || patch.enable_service_mode.is_some();
         let committed = self.inner.application.patch_for(patch, attribution).await?;
         let settled = if committed.reaches_runtime {
             Some(
@@ -1736,6 +1816,10 @@ impl NyanpasuClient {
         } else {
             None
         };
+        drop(lease);
+        if recheck {
+            self.inner.app_updater.recheck_core();
+        }
         Ok(reconciler::status::outcome(
             nyanpasu_runtime_values::runtime::CommitReceipt {
                 operation_id: committed.operation_id.map(|id| id.to_string()),
@@ -2459,40 +2543,61 @@ impl NyanpasuClient {
         Ok(usage)
     }
 
-    fn read_script_transform_entry(
+    async fn read_script_transform_entry(
         &self,
         transform_id: &ProfileId,
     ) -> Result<(
+        nyanpasu_state_engine::Version,
         nyanpasu_config::profile::ScriptRuntime,
         std::collections::BTreeMap<String, serde_json::Value>,
         String,
     )> {
         use nyanpasu_config::profile::TransformDefinition;
 
-        let snapshot = self.inner.profiles.snapshot();
-        let Some(item) = snapshot.items.get(transform_id) else {
-            return Err(ProfileNotFoundSnafu {
-                uid: transform_id.clone(),
-            }
-            .build()
-            .into());
-        };
-        let ProfileDefinition::Transform {
-            transform: TransformDefinition::Script(script),
-        } = &item.definition
-        else {
-            return Err(ScriptOptionsError::NotScriptTransform {
-                profile_id: transform_id.0.clone(),
-            }
-            .into());
-        };
-        let source_code = snafu::ResultExt::context(
-            self.inner.fs.read(&script.source.materialized().file),
-            ReadProfileFileSnafu {
-                uid: transform_id.clone(),
-            },
-        )?;
-        Ok((script.runtime, script.options.clone(), source_code))
+        self.inner
+            .profiles
+            .content_reader()
+            .committed(|versioned| async move {
+                let snapshot = &versioned.state;
+                let Some(item) = snapshot.items.get(transform_id) else {
+                    return Err(ProfileNotFoundSnafu {
+                        uid: transform_id.clone(),
+                    }
+                    .build()
+                    .into());
+                };
+                let ProfileDefinition::Transform {
+                    transform: TransformDefinition::Script(script),
+                } = &item.definition
+                else {
+                    return Err(ScriptOptionsError::NotScriptTransform {
+                        profile_id: transform_id.0.clone(),
+                    }
+                    .into());
+                };
+                if script.source.inactive()
+                    || (!self.inner.allow_external_profiles && Profiles::is_external_item(item))
+                {
+                    return Err(ProfilesError::ProfileHasNoFile {
+                        uid: transform_id.clone(),
+                    }
+                    .into());
+                }
+                let source_code = snafu::ResultExt::context(
+                    self.inner.fs.read(&script.source.materialized().file),
+                    ReadProfileFileSnafu {
+                        uid: transform_id.clone(),
+                    },
+                )?;
+                Ok((
+                    versioned.version,
+                    script.runtime,
+                    script.options.clone(),
+                    source_code,
+                ))
+            })
+            .await
+            .map_err(crate::state::profiles::actor::ProfilesActor::recovery_required)?
     }
 
     pub async fn get_script_transform_options(
@@ -2503,8 +2608,8 @@ impl NyanpasuClient {
             ScriptTransformOptionsSnapshot, resolve_script_options,
         };
 
-        let (runtime, saved_values, source_code) =
-            self.read_script_transform_entry(transform_id)?;
+        let (_, runtime, saved_values, source_code) =
+            self.read_script_transform_entry(transform_id).await?;
         match self
             .inner
             .runtime_build
@@ -2552,7 +2657,8 @@ impl NyanpasuClient {
             validate_script_options,
         };
 
-        let (runtime, _saved, source_code) = self.read_script_transform_entry(transform_id)?;
+        let (expected, runtime, _, source_code) =
+            self.read_script_transform_entry(transform_id).await?;
         let manifest = match self
             .inner
             .runtime_build
@@ -2580,7 +2686,7 @@ impl NyanpasuClient {
         let Some(report) = self
             .inner
             .profiles
-            .set_script_options(transform_id.clone(), options.clone())
+            .set_script_options(transform_id.clone(), expected, options.clone())
             .await?
         else {
             return Err(ScriptOptionsError::NotScriptTransform {
@@ -2610,10 +2716,11 @@ impl NyanpasuClient {
         &self,
         transform_id: &ProfileId,
     ) -> Result<nyanpasu_config::script_transform::ScriptTransformOptionsSnapshot> {
+        let (expected, ..) = self.read_script_transform_entry(transform_id).await?;
         let Some(report) = self
             .inner
             .profiles
-            .set_script_options(transform_id.clone(), Default::default())
+            .set_script_options(transform_id.clone(), expected, Default::default())
             .await?
         else {
             return Err(ScriptOptionsError::NotScriptTransform {
@@ -2742,6 +2849,27 @@ impl NyanpasuClient {
         Ok(self.after_commit(&report).await)
     }
 
+    pub async fn take_over_profile(
+        &self,
+        review: nyanpasu_config::profile::BindingReview,
+        target: nyanpasu_config::profile::ExternalProfilePath,
+    ) -> Result<nyanpasu_runtime_values::runtime::MutationOutcome<()>> {
+        let report = self
+            .inner
+            .profiles
+            .change_binding(review, Some(target))
+            .await?;
+        Ok(self.after_commit(&report).await)
+    }
+
+    pub async fn detach_profile(
+        &self,
+        review: nyanpasu_config::profile::BindingReview,
+    ) -> Result<nyanpasu_runtime_values::runtime::MutationOutcome<()>> {
+        let report = self.inner.profiles.change_binding(review, None).await?;
+        Ok(self.after_commit(&report).await)
+    }
+
     pub async fn replace_profile_definition(
         &self,
         uid: ProfileId,
@@ -2780,28 +2908,47 @@ impl NyanpasuClient {
     }
 
     pub async fn get_profile_materialized_path(&self, uid: ProfileId) -> Result<PathBuf> {
-        let snapshot = self.inner.profiles.snapshot();
-        let item = snapshot
-            .items
-            .get(&uid)
-            .ok_or_else(|| ProfileNotFoundSnafu { uid: uid.clone() }.build())?;
-        let source = item
-            .definition
-            .source()
-            .ok_or_else(|| ProfileHasNoFileSnafu { uid }.build())?;
-        Ok(self
-            .inner
-            .profiles_dir
-            .join(source.materialized().file.as_path()))
+        self.inner
+            .profiles
+            .content_reader()
+            .committed(|versioned| async move {
+                let snapshot = &versioned.state;
+                let item = snapshot
+                    .items
+                    .get(&uid)
+                    .ok_or_else(|| ProfileNotFoundSnafu { uid: uid.clone() }.build())?;
+                let source = item
+                    .definition
+                    .source()
+                    .filter(|source| {
+                        !source.inactive()
+                            && (self.inner.allow_external_profiles
+                                || !Profiles::is_external_item(item))
+                    })
+                    .ok_or_else(|| ProfileHasNoFileSnafu { uid }.build())?;
+                Ok(self
+                    .inner
+                    .profiles_dir
+                    .join(source.materialized().file.as_path()))
+            })
+            .await
+            .map_err(crate::state::profiles::actor::ProfilesActor::recovery_required)?
     }
 
     pub async fn read_profile_file(&self, uid: ProfileId) -> Result<String> {
-        let snapshot = self.inner.profiles.snapshot();
+        self.inner.profiles.content_reader().committed(|versioned| async move {
+        let snapshot = &versioned.state;
         let item = snapshot
             .items
             .get(&uid)
             .ok_or_else(|| ProfileNotFoundSnafu { uid: uid.clone() }.build())?;
-        if !self.inner.allow_external_profiles && Profiles::is_external_item(item) {
+        if item.definition.source().is_some_and(|source| source.inactive()) {
+            return Err(ProfilesError::ValidationFailed {
+                errors: vec![nyanpasu_config::profile::ProfileValidationError::ExternalProfileInactive { profile: uid }],
+            }.into());
+        }
+        if !self.inner.allow_external_profiles && Profiles::is_external_item(item)
+        {
             return Err(ProfilesError::ValidationFailed {
                 errors: vec![
                     nyanpasu_config::profile::ProfileValidationError::ExternalProfileDisabled {
@@ -2819,6 +2966,7 @@ impl NyanpasuClient {
             self.inner.fs.read(&source.materialized().file),
             ReadProfileFileSnafu { uid },
         )?)
+        }).await.map_err(crate::state::profiles::actor::ProfilesActor::recovery_required)?
     }
 
     pub async fn save_profile_file(
@@ -2841,10 +2989,18 @@ impl NyanpasuClient {
     }
 }
 
+struct CoreInstaller {
+    runtime: reconciler::RuntimeReconcilerClient,
+    updates: app_update::AppUpdateClient,
+}
+
 #[async_trait::async_trait]
-impl nyanpasu_updater::CoreUpdateInstaller for reconciler::RuntimeReconcilerClient {
+impl nyanpasu_updater::CoreUpdateInstaller for CoreInstaller {
     async fn install(&self, artifact: PreparedCoreBinary) -> anyhow::Result<()> {
-        Ok(self.replace_binary(artifact).await?)
+        let result = self.runtime.replace_binary(artifact).await;
+        // This also covers a committed local write with failed service confirmation.
+        self.updates.recheck_core();
+        Ok(result?)
     }
 }
 
@@ -2881,7 +3037,6 @@ pub(crate) mod tests {
         state::window::WindowState,
     };
     use nyanpasu_contracts::{
-        core_version::CoreVersionError,
         net::MockDirectEgressProbe,
         profiles::{
             error::SubscriptionFetchError,
@@ -3249,11 +3404,11 @@ pub(crate) mod tests {
                 config: ConfigDefinition::File(FileConfig {
                     source: ProfileSource::Local {
                         binding: LocalBinding::External {
-                            target: ExternalProfilePath::new(
-                                ext_file.to_string_lossy().into_owned(),
-                            )
-                            .unwrap(),
-                            mode: ExternalMode::Mirror,
+                            bound: nyanpasu_config::profile::ExternalBinding::new(
+                                ExternalProfilePath::new(ext_file.to_string_lossy().into_owned())
+                                    .unwrap(),
+                                ExternalMode::Mirror,
+                            ),
                             materialized: MaterializedFile {
                                 file: ManagedProfilePath::new("ext.yaml").unwrap(),
                                 updated_at: None,
@@ -3563,48 +3718,6 @@ pub(crate) mod tests {
         probe.release.notify_one();
         assert_eq!(request.await.unwrap().unwrap(), DirectEgress::TunEnabled);
         assert_eq!(client.inner.local_source.addresses().ipv4, None);
-    }
-
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn core_version_reads_use_the_injected_port_and_keep_domain_errors() {
-        let dir = tempdir().unwrap();
-        let mut reader = nyanpasu_contracts::core_version::MockCoreVersionReader::new();
-        reader
-            .expect_read()
-            .withf(|core| *core == nyanpasu_config::application::ClashCore::Meow)
-            .times(1)
-            .returning(|_| Ok("0.22.0".to_owned()));
-        reader
-            .expect_read()
-            .withf(|core| *core == nyanpasu_config::application::ClashCore::ClashRs)
-            .times(1)
-            .returning(|core| Err(CoreVersionError::CoreVersionNotReported { core }));
-        let mut args = test_client_args_with_endpoint(
-            &dir,
-            test_idle_endpoint(),
-            crate::client::test_support::profile_test_adapters(&dir),
-        )
-        .await;
-        args.core_versions = Arc::new(reader);
-        let client = NyanpasuClient::try_new(args).await.unwrap();
-        (async {
-            assert_eq!(
-                client
-                    .get_core_version(nyanpasu_config::application::ClashCore::Meow)
-                    .await
-                    .unwrap(),
-                "0.22.0"
-            );
-            assert!(matches!(
-                client
-                    .get_core_version(nyanpasu_config::application::ClashCore::ClashRs)
-                    .await,
-                Err(RuntimeError::ReadCoreVersion {
-                    source: CoreVersionError::CoreVersionNotReported { .. }
-                })
-            ));
-        })
-        .await;
     }
 
     async fn host_transition_client(
@@ -3977,7 +4090,7 @@ pub(crate) mod tests {
             geo_index: Arc::new(nyanpasu_observers::geo::NoopCountryIndexSource),
             os_proxy: Some(Arc::new(MockOsProxyPort::new())),
             binary_installer: Arc::new(Installer::succeeding()),
-            core_versions: Arc::new(nyanpasu_contracts::core_version::MockCoreVersionReader::new()),
+            core_versions: crate::client::test_support::test_core_versions(),
             effects: Arc::new(effects::ports::NoopApplicationEffects),
             // A mock rather than a no-op: a test that dispatches a window
             // action without saying so should fail, not pass silently.

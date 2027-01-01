@@ -38,6 +38,97 @@ impl Drop for RestoreDirMode {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn process_logs_are_bounded_and_independent_of_the_controller() {
+    use nyanpasu_contracts::logs::LogSource;
+    use nyanpasu_logging::{Direction, Filter, Level, LogError, OpenLogs, QueryLogs};
+    let dir = tempdir().unwrap();
+    let client = test_client(&dir).await;
+    let logs = client.local_process_log_dir().unwrap();
+    std::fs::create_dir_all(&logs).unwrap();
+    std::fs::write(logs.join("other.jsonl"), "ignored").unwrap();
+    std::fs::write(logs.join("core-000001.jsonl"), "{}\n").unwrap();
+    let line = r#"{"t":"log","at":101,"kind":"mihomo","stream":"stderr","epoch":4,"level":"fatal","message":"invalid YAML\nline 8","truncated":true}"#;
+    std::fs::write(
+        logs.join("core-000002.jsonl"),
+        format!("{line}\n{{\"t\":\"gap\",\"at\":102,\"dropped\":2}}\n{{"),
+    )
+    .unwrap();
+    let info = client.process_log_info().await.unwrap();
+    assert!(!info.service && info.supported);
+    assert_eq!(info.files.len(), 2);
+    assert_eq!(info.files[0].name, "core-000002.jsonl");
+    let source = LogSource::CoreProcess;
+    let open = |file| {
+        client.open_log_session(
+            source,
+            "viewer".into(),
+            OpenLogs {
+                request_id: "test".into(),
+                file,
+            },
+        )
+    };
+    assert_eq!(
+        open(Some("../core-000001.jsonl".into())).await.unwrap_err(),
+        LogError::FileGone
+    );
+    let session = open(None).await.unwrap();
+    let request = QueryLogs {
+        session: session.id.clone(),
+        direction: Direction::Latest,
+        filter: Filter {
+            from_ms: Some(100),
+            to_ms: Some(102),
+            text: Some("yaml".into()),
+            ..Filter::default()
+        },
+        cursor: None,
+        limit: 20,
+    };
+    assert_eq!(
+        client
+            .query_logs(source, "other".into(), request.clone())
+            .await
+            .unwrap_err(),
+        LogError::SessionExpired
+    );
+    let page = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            let page = client
+                .query_logs(source, "viewer".into(), request.clone())
+                .await
+                .unwrap();
+            if !page.building {
+                break page;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(page.rows.len(), 1);
+    assert_eq!(page.rows[0].timestamp.as_deref(), Some("101"));
+    assert_eq!(page.rows[0].message, "invalid YAML\nline 8");
+    assert_eq!(page.rows[0].level, Level::Fatal);
+    assert!(page.rows[0].truncated);
+    let mut before = request;
+    before.filter.to_ms = Some(101);
+    let excluded = client
+        .query_logs(source, "viewer".into(), before)
+        .await
+        .unwrap();
+    assert!(excluded.rows.is_empty());
+    client
+        .close_log_session(source, "viewer".into(), session.id)
+        .await
+        .unwrap();
+    let snapshot = client.export_process_logs(1024).await.unwrap().unwrap();
+    assert_eq!(snapshot.name, "core-000002.jsonl");
+    assert_eq!(snapshot.lines.len(), 2);
+    assert!(snapshot.truncated);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn logs_facade_reads_app_files_and_degrades_service_independently() {
     use nyanpasu_contracts::logs::LogSource;
     use nyanpasu_logging::{Direction, Filter, LogError, OpenLogs, QueryLogs};

@@ -90,6 +90,8 @@ const mount = async (
         valid: [],
         folders,
       }
+    if (method === 'list_sync_devices')
+      return [{ name: 'Studio', machine_id: 'm_0123456789abcdef' }]
     if (method === 'read_profile_file') return 'proxies: [{name: Node}]'
     if (method === 'activate_profile') {
       currentUid = wire.params.uid
@@ -327,4 +329,38 @@ test('the overview card deactivates the active profile', async ({
   await expect
     .element(page.getByRole('button', { name: m.profile_active_title() }))
     .toBeVisible()
+})
+
+test('a foreign link shows its owner without offering activation or file access', async ({
+  onTestFinished,
+}) => {
+  const owner = 'm_0123456789abcdef'
+  const profile: ProfileItem_Serialize = {
+    uid: 'linked',
+    name: 'Work',
+    type: 'config',
+    config: {
+      type: 'file',
+      transforms: [],
+      source: {
+        type: 'local',
+        binding: {
+          type: 'external',
+          file: 'linked.yaml',
+          mode: 'mirror',
+          machine_id: owner,
+        },
+      },
+    },
+  }
+  await mount(profile, null, onTestFinished)
+  await expect
+    .element(page.getByText(m.profile_external_inactive({ owner: 'Studio' })))
+    .toBeVisible()
+  await expect
+    .element(page.getByRole('button', { name: m.profile_active_title() }))
+    .toBeDisabled()
+  await expect
+    .element(page.getByRole('button', { name: m.profile_view_content_title() }))
+    .not.toBeInTheDocument()
 })

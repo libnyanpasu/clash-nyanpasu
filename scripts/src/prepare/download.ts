@@ -1,13 +1,20 @@
-import { createReadStream, createWriteStream } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { createReadStream } from 'node:fs'
 import { open } from 'node:fs/promises'
 import * as path from 'node:path'
-import { pipeline } from 'node:stream/promises'
-import { createGunzip } from 'node:zlib'
 import AdmZip from 'adm-zip'
 import { runCommand } from '../shared/command.ts'
 import type { DownloadProgress, DownloadResult } from './types.ts'
 
 export type DebugLog = (message: string) => void
+
+export async function sha256File(filePath: string): Promise<string> {
+  const hash = createHash('sha256')
+  for await (const chunk of createReadStream(filePath)) {
+    hash.update(chunk)
+  }
+  return hash.digest('hex')
+}
 
 export async function downloadFile(
   url: string,
@@ -19,6 +26,7 @@ export async function downloadFile(
 
   const response = await fetch(url, {
     method: 'GET',
+    signal: AbortSignal.timeout(10 * 60 * 1000),
     headers: {
       'Content-Type': 'application/octet-stream',
       'User-Agent':
@@ -75,18 +83,11 @@ export async function extractZip(
   debugLog: DebugLog = () => {},
 ): Promise<string> {
   const zip = new AdmZip(zipPath)
-  const baseName = name
-    .split('-')
-    .filter((o: string) => o !== 'alpha')
-    .join('-')
   let entryName: string | undefined
 
   for (const entry of zip.getEntries()) {
     debugLog(`"${name}" entry name ${entry.entryName}`)
-    if (
-      (entry.entryName.includes(name) && entry.entryName.endsWith('.exe')) ||
-      (entry.entryName.includes(baseName) && entry.entryName.endsWith('.exe'))
-    ) {
+    if (path.basename(entry.entryName) === `${name}.exe`) {
       entryName = entry.entryName
     }
   }
@@ -108,15 +109,4 @@ export async function extractTarGz(
   if (code !== 0) {
     throw new Error(`tar extraction failed: ${stderr.toString('utf8')}`)
   }
-}
-
-export async function gunzipFile(
-  inputPath: string,
-  outputPath: string,
-): Promise<void> {
-  await pipeline(
-    createReadStream(inputPath),
-    createGunzip(),
-    createWriteStream(outputPath),
-  )
 }

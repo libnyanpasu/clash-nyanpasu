@@ -133,7 +133,7 @@ vi.mock('@nyanpasu/query', async (importOriginal) => {
     status: 'not_installed',
     compat: { kind: 'unknown' },
   })
-  const coreVersion = query('v1.19.0')
+  const cores = query({ mihomo: { slot: { version: 'v1.19.0' } } })
   const useHistory = <K extends 'traffic' | 'memory' | 'connections'>(
     kind: K,
   ) => ({
@@ -152,7 +152,7 @@ vi.mock('@nyanpasu/query', async (importOriginal) => {
     useClashConfig: () => clashConfig,
     useCoreStatus: () => coreStatus,
     useServiceStatus: () => serviceStatus,
-    useClashCoreVersion: () => coreVersion,
+    useClashCores: () => ({ query: cores }),
     useClashTraffic: () => useHistory('traffic'),
     useClashMemory: () => useHistory('memory'),
     useClashConnections: () => useHistory('connections'),

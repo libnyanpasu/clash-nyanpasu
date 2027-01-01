@@ -7,6 +7,7 @@ use std::{
 };
 
 use nyanpasu_config::application::ClashCore;
+use nyanpasu_core_metadata::{ClashCoreKind, CoreIdentity as ReleaseIdentity};
 use semver::Version;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
@@ -130,7 +131,9 @@ impl CoreIdentity {
         banner: &str,
         planned: Option<&str>,
     ) -> Result<Self, IdentityError> {
-        let version = banner_version(slot, banner)?;
+        let version = ReleaseIdentity::from_banner(kind(slot), slot.is_alpha(), banner)
+            .ok_or(IdentityError::InvalidVersion { slot })?;
+        let version = version.version().to_owned();
         if let Some(tag) = planned
             && normalize(slot, tag)? != version
         {
@@ -175,9 +178,21 @@ impl CoreIdentity {
     }
 }
 
-fn commit(value: &str) -> Option<String> {
-    ((7..=40).contains(&value.len()) && value.bytes().all(|b| b.is_ascii_hexdigit()))
-        .then(|| value.to_ascii_lowercase())
+fn kind(slot: ClashCore) -> ClashCoreKind {
+    let name = slot.binary_name().trim_end_matches("-alpha");
+    ClashCoreKind::deserialize(
+        serde::de::value::StrDeserializer::<serde::de::value::Error>::new(name),
+    )
+    .expect("each slot names a runtime core family")
+}
+
+/// Command-line flag defined by the runtime for this core family.
+#[must_use]
+pub fn version_flag(slot: ClashCore) -> &'static str {
+    use strum::EnumProperty as _;
+    kind(slot)
+        .get_str("VersionFlag")
+        .expect("each core family declares its version flag")
 }
 
 pub(super) fn stable_version(tag: &str) -> Option<Version> {
@@ -185,59 +200,8 @@ pub(super) fn stable_version(tag: &str) -> Option<Version> {
     version.pre.is_empty().then_some(version)
 }
 
-fn alpha_version(value: &str) -> Option<Version> {
-    let version = Version::parse(value).ok()?;
-    (version.pre.as_str() == "alpha").then_some(version)
-}
-
 pub(super) fn normalize(slot: ClashCore, tag: &str) -> Result<String, IdentityError> {
-    let invalid = IdentityError::InvalidVersion { slot };
-    match slot {
-        ClashCore::Mihomo | ClashCore::ClashRs | ClashCore::Meow => {
-            Ok(stable_version(tag).ok_or(invalid)?.to_string())
-        }
-        ClashCore::ClashRsAlpha => {
-            let version = alpha_version(tag).ok_or(invalid)?;
-            version
-                .build
-                .as_str()
-                .strip_prefix("sha.")
-                .and_then(commit)
-                .ok_or(invalid)?;
-            Ok(version.to_string().to_ascii_lowercase())
-        }
-        ClashCore::MihomoAlpha | ClashCore::MeowAlpha => {
-            let hash = tag.strip_prefix("alpha-").and_then(commit).ok_or(invalid)?;
-            Ok(format!("alpha-{hash}"))
-        }
-    }
-}
-
-pub(super) fn banner_version(slot: ClashCore, banner: &str) -> Result<String, IdentityError> {
-    let invalid = IdentityError::InvalidVersion { slot };
-    let mut words = banner.lines().next().ok_or(invalid)?.split_whitespace();
-    let product = words.next().ok_or(invalid)?;
-    let tag = match slot {
-        ClashCore::ClashRs | ClashCore::ClashRsAlpha if product == "clash-rs" => {
-            words.next().ok_or(invalid)?
-        }
-        ClashCore::Meow | ClashCore::MeowAlpha
-            if product == "Meow" && words.next() == Some("Meta") =>
-        {
-            let field = words.next().ok_or(invalid)?;
-            if slot == ClashCore::MeowAlpha {
-                let version = alpha_version(field).ok_or(invalid)?;
-                let hash = commit(version.build.as_str()).ok_or(invalid)?;
-                return Ok(format!("alpha-{hash}"));
-            }
-            field
-        }
-        ClashCore::Mihomo | ClashCore::MihomoAlpha
-            if product == "Mihomo" && words.next() == Some("Meta") =>
-        {
-            words.next().ok_or(invalid)?
-        }
-        _ => return Err(invalid),
-    };
-    normalize(slot, tag)
+    ReleaseIdentity::from_tag(kind(slot), slot.is_alpha(), tag)
+        .map(|identity| identity.version().to_owned())
+        .ok_or(IdentityError::InvalidVersion { slot })
 }

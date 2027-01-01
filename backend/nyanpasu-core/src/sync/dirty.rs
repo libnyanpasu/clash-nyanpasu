@@ -70,8 +70,21 @@ impl DirtyCommitNotifications {
         Self { inner, dirty }
     }
 
-    fn mark_dirty(&self) -> &dyn CommitNotifications {
-        self.dirty.mark();
+    fn mark_dirty(
+        &self,
+        attribution: crate::state::mutation::ports::Attribution,
+    ) -> &dyn CommitNotifications {
+        use nyanpasu_runtime_values::configuration::BackgroundChangeOrigin;
+        if !matches!(
+            attribution.refused,
+            Some(
+                BackgroundChangeOrigin::SyncApplication
+                    | BackgroundChangeOrigin::SyncClash
+                    | BackgroundChangeOrigin::SyncProfiles
+            )
+        ) {
+            self.dirty.mark();
+        }
         self.inner.as_ref()
     }
 }
@@ -79,18 +92,30 @@ impl DirtyCommitNotifications {
 impl CommitNotifications for DirtyCommitNotifications {
     fn application_committed(
         &self,
+        attribution: crate::state::mutation::ports::Attribution,
         fields: crate::client::effects::plan::ApplicationEffectFields,
         requested: Vec<nyanpasu_runtime_values::configuration::EffectKind>,
     ) {
-        self.mark_dirty().application_committed(fields, requested);
+        self.mark_dirty(attribution)
+            .application_committed(attribution, fields, requested);
     }
 
-    fn clash_committed(&self, fields: crate::client::effects::plan::ClashEffectFields) {
-        self.mark_dirty().clash_committed(fields);
+    fn clash_committed(
+        &self,
+        attribution: crate::state::mutation::ports::Attribution,
+        fields: crate::client::effects::plan::ClashEffectFields,
+    ) {
+        self.mark_dirty(attribution)
+            .clash_committed(attribution, fields);
     }
 
-    fn profiles_committed(&self, files: Vec<nyanpasu_config::profile::ProfileId>) {
-        self.mark_dirty().profiles_committed(files);
+    fn profiles_committed(
+        &self,
+        attribution: crate::state::mutation::ports::Attribution,
+        files: Vec<nyanpasu_config::profile::ProfileId>,
+    ) {
+        self.mark_dirty(attribution)
+            .profiles_committed(attribution, files);
     }
 
     fn runtime_bound(
@@ -106,5 +131,35 @@ impl CommitNotifications for DirtyCommitNotifications {
         ports: Option<nyanpasu_config::runtime::executor::ResolvedPortBindings>,
     ) {
         self.inner.publish_full(ports);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::mutation::ports::Attribution;
+    use futures::FutureExt as _;
+    use nyanpasu_runtime_values::configuration::BackgroundChangeOrigin as Origin;
+
+    #[tokio::test]
+    async fn sync_commits_do_not_queue_another_cycle() {
+        let dirty = SyncDirty::default();
+        let notify = DirtyCommitNotifications::new(
+            Arc::new(crate::client::effects::ports::NoopCommitNotifications),
+            dirty.clone(),
+        );
+        notify.application_committed(
+            Attribution::from(Origin::SyncApplication),
+            (&nyanpasu_config::application::NyanpasuAppConfig::default()).into(),
+            vec![],
+        );
+        notify.clash_committed(
+            Attribution::from(Origin::SyncClash),
+            (&nyanpasu_config::clash::config::ClashConfig::default()).into(),
+        );
+        notify.profiles_committed(Attribution::from(Origin::SyncProfiles), vec![]);
+        assert!(dirty.changed().now_or_never().is_none());
+        notify.profiles_committed(Attribution::default(), vec![]);
+        assert!(dirty.changed().now_or_never().is_some());
     }
 }

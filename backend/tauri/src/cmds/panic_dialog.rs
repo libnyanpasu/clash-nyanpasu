@@ -33,7 +33,7 @@ pub(super) fn show(
         app: format!("{} ({})", BUILD_INFO.pkg_version, BUILD_INFO.commit_hash),
         os: format!(
             "{} {} ({})",
-            System::long_os_version().unwrap_or_else(|| "<unknown>".into()),
+            System::long_os_version().unwrap_or_else(|_| "<unknown>".into()),
             System::kernel_version().unwrap_or_default(),
             System::cpu_arch(),
         ),

@@ -213,6 +213,18 @@ pub const MANIFEST: &[PathEntry] = &[
         "icons",
         tree("icons", ItemCodec::Binary),
     ),
+    PathEntry::device("machine_identity", Root::Config, "local/machine.yaml"),
+    PathEntry::device(
+        "machine_bindings",
+        Root::Config,
+        "local/machine-bindings.yaml",
+    ),
+    PathEntry::other(
+        "snapshot_key",
+        PathClass::Secret,
+        Root::Data,
+        "sync/snapshot.key",
+    ),
     PathEntry::device("sync_settings", Root::Config, "local/sync.yaml"),
     // Relocating this under `local/` is a layout migration of its own; the
     // class does not depend on where the file sits.

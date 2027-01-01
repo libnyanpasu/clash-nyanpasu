@@ -574,3 +574,17 @@ test('a LuCI dialog manages the backups but opens no folder on the router', asyn
     expect(testRpc.invoke).not.toHaveBeenCalledWith(method, expect.anything())
   }
 })
+
+test('labels backups made before joining a sync vault', async ({
+  onTestFinished,
+}) => {
+  const { view } = await mount(onTestFinished, {
+    list_config_backups: () => [
+      backup(3, { name: 'sync-20261203T080000Z', origin: { type: 'sync' } }),
+      ...BACKUPS,
+    ],
+  })
+  await expect
+    .element(view.getByText(m.settings_storage_backup_kind_sync()))
+    .toBeVisible()
+})

@@ -1,4 +1,4 @@
-//! Free space of the file systems an update writes to.
+//! Free space on the file systems used for staging and installing updates.
 
 use std::path::{Path, PathBuf};
 

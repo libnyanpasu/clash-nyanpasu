@@ -104,8 +104,12 @@ function mountWidget(
           enable_tun_mode: false,
           ...(summaries.clashSettings ?? {}),
         }
-      case 'get_core_version':
-        return 'alpha-8800161'
+      case 'list_core_slots_summary':
+        return [
+          { core: 'mihomo-alpha', version: 'alpha-8800161', source: 'managed' },
+        ]
+      case 'inspect_core_catalog_summary':
+        return []
       case 'restart_sidecar':
         await summaries.restartGate
         if (summaries.restartError) {
@@ -262,6 +266,7 @@ test('the dashboard core widget bootstraps from the safe summaries only', async 
   ).not.toBeNull()
   const methods = widget.invoke.mock.calls.map(([method]) => method)
   expect(methods).toContain('get_core_status_summary')
+  expect(methods).toContain('list_core_slots_summary')
   expect(methods).toContain('get_service_status_summary')
   for (const protectedRead of PROTECTED_READS) {
     expect(methods).not.toContain(protectedRead)
@@ -289,7 +294,7 @@ test('a user-stopped core shows not running with start action and logs link when
     m.dashboard_widget_core_action_start(),
   )
   expect(widget.secondaryAction()?.getAttribute('href')).toBe(
-    '/main/logs/list?source=core',
+    '/main/logs/list?source=core&view=process',
   )
   expect(
     widget.invoke.mock.calls.some(([method]) =>
@@ -318,7 +323,7 @@ test('a crashed core shows stopped error pill, restart again button, and logs li
     m.dashboard_widget_core_action_restart_again(),
   )
   expect(widget.secondaryAction()?.getAttribute('href')).toBe(
-    '/main/logs/list?source=core',
+    '/main/logs/list?source=core&view=process',
   )
 })
 
@@ -421,7 +426,7 @@ test('restarting core shows attempt count and links to core logs', async ({
     m.dashboard_widget_core_issue_restarting_detail({ attempt: 2 }),
   )
   expect(widget.primaryAction()?.getAttribute('href')).toBe(
-    '/main/logs/list?source=core',
+    '/main/logs/list?source=core&view=process',
   )
 })
 

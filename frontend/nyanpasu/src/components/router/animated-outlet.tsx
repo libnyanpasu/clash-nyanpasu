@@ -333,10 +333,8 @@ export function AnimatedOutlet({
         }
       }
 
-      // The router keys its match stores by route id: <Outlet> renders the
-      // route after its own in `ids`, and <Match> and useMatch read
-      // `getMatchStore(routeId)`. Each store the leaving page can read is
-      // replaced with its value from when the page started leaving.
+      // Outlet and Match render the published snapshot. Hooks can also read
+      // the stores keyed by route ID. Freeze both views of the leaving page.
       const byRoute = new Map<string, ReturnType<typeof frozenStore>>(
         frozenMatches.map((match) => [match.routeId, frozenStore(match)]),
       )
@@ -344,6 +342,7 @@ export function AnimatedOutlet({
       const fakeStores = Object.create(router.stores, {
         ids: value(frozenStore(frozenMatches.map((match) => match.routeId))),
         matches: value(frozenStore(frozenMatches)),
+        published: value(frozenStore(frozenMatches)),
         byRoute: value(byRoute),
         getMatchStore: value(
           (routeId: string) => byRoute.get(routeId) ?? frozenStore(undefined),

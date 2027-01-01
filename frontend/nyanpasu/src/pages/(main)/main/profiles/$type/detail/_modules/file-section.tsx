@@ -4,20 +4,24 @@ import OpenInNewRounded from '~icons/material-symbols/open-in-new-rounded'
 import { m } from '@/paraglide/messages'
 import { rpc } from '@/services/rpc'
 import { formatError } from '@/utils'
-import { message } from '@/utils/notification'
+import { pickFile } from '@/utils/file-picker'
+import { ask, message } from '@/utils/notification'
 import { openEditorWindow } from '@/utils/open-editor'
 import { useLockFn } from '@nyanpasu/hooks'
 import { useMatchesPlatform } from '@nyanpasu/platform/react'
-import { type ProfileItem_Serialize } from '@nyanpasu/rpc/types'
-import { hasMaterializedFile } from '../../../_modules/utils'
+import { useProfileMutations } from '@nyanpasu/query'
+import type { ProfileItem_Serialize } from '@nyanpasu/rpc/types'
+import { externalBindingOf, hasMaterializedFile } from '../../../_modules/utils'
 import { DetailRow, DetailSection } from './detail-section'
 import { useShowInFileManager } from './use-show-in-file-manager'
 
 /** The file the profile owns on disk. */
 export default function FileSection({
   profile,
+  revision,
 }: {
   profile: ProfileItem_Serialize
+  revision: number
 }) {
   const editContent = useLockFn(async () => {
     await openEditorWindow('profile', profile.uid)
@@ -37,24 +41,61 @@ export default function FileSection({
     }
   })
 
-  if (!hasMaterializedFile(profile)) {
+  const { detach, takeOver } = useProfileMutations()
+  const binding = externalBindingOf(profile)
+  const inactive = !!binding && !binding.target
+  const label = inactive
+    ? m.profile_external_take_over()
+    : m.profile_external_detach()
+  const hint = inactive
+    ? m.profile_external_take_over_hint()
+    : m.profile_external_detach_hint()
+
+  const changeBinding = useLockFn(async () => {
+    if (!binding || !(await ask(hint, { title: label, kind: 'warning' })))
+      return
+    try {
+      const review = { uid: profile.uid, revision, binding }
+      if (inactive) {
+        const selected = await pickFile(label, [])
+        if (selected?.type !== 'path') return
+        await takeOver.mutateAsync({ review, target: selected.path })
+      } else {
+        await detach.mutateAsync({ review })
+      }
+    } catch (error) {
+      message(formatError(error), { title: label, kind: 'error', error })
+    }
+  })
+
+  if (!hasMaterializedFile(profile) && !(binding && isDesktop)) {
     return null
   }
 
   return (
     <DetailSection title={m.profile_detail_section_file()}>
-      <DetailRow
-        label={m.profile_detail_edit_content()}
-        trailing={
-          <EditDocumentOutlineRounded
-            className="text-on-surface-variant size-5 shrink-0"
-            aria-hidden
-          />
-        }
-        onClick={editContent}
-      />
+      {binding && isDesktop && (
+        <DetailRow
+          label={label}
+          description={hint}
+          disabled={takeOver.isPending || detach.isPending}
+          onClick={changeBinding}
+        />
+      )}
+      {!inactive && (
+        <DetailRow
+          label={m.profile_detail_edit_content()}
+          trailing={
+            <EditDocumentOutlineRounded
+              className="text-on-surface-variant size-5 shrink-0"
+              aria-hidden
+            />
+          }
+          onClick={editContent}
+        />
+      )}
 
-      {isDesktop && (
+      {!inactive && isDesktop && (
         <DetailRow
           label={m.profile_detail_open_file()}
           trailing={
@@ -67,7 +108,7 @@ export default function FileSection({
         />
       )}
 
-      {isDesktop && (
+      {!inactive && isDesktop && (
         <DetailRow
           label={m.profile_detail_show_in_file_manager()}
           trailing={

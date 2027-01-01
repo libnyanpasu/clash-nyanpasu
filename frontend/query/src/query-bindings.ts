@@ -134,6 +134,13 @@ export function createQueryBindings(rpc: RpcClient) {
         queryKey: ['getCoreLogStatusSummary', ...args],
         queryFn: () => commands.getCoreLogStatusSummary(...args),
       }),
+    getCoreProcessLogInfo: (
+      ...args: Parameters<typeof commands.getCoreProcessLogInfo>
+    ) =>
+      queryOptions({
+        queryKey: ['getCoreProcessLogInfo', ...args],
+        queryFn: () => commands.getCoreProcessLogInfo(...args),
+      }),
     listLogFiles: (...args: Parameters<typeof commands.listLogFiles>) =>
       queryOptions({
         queryKey: ['listLogFiles', ...args],
@@ -270,12 +277,31 @@ export function createQueryBindings(rpc: RpcClient) {
         queryKey: ['clashApiQueryDns', ...args],
         queryFn: () => commands.clashApiQueryDns(...args),
       }),
-    fetchLatestCoreVersions: (
-      ...args: Parameters<typeof commands.fetchLatestCoreVersions>
+    inspectCoreCatalog: (
+      ...args: Parameters<typeof commands.inspectCoreCatalog>
     ) =>
       queryOptions({
-        queryKey: ['fetchLatestCoreVersions', ...args],
-        queryFn: () => commands.fetchLatestCoreVersions(...args),
+        queryKey: ['inspectCoreCatalog', ...args],
+        queryFn: () => commands.inspectCoreCatalog(...args),
+      }),
+    inspectCoreCatalogSummary: (
+      ...args: Parameters<typeof commands.inspectCoreCatalogSummary>
+    ) =>
+      queryOptions({
+        queryKey: ['inspectCoreCatalogSummary', ...args],
+        queryFn: () => commands.inspectCoreCatalogSummary(...args),
+      }),
+    listCoreSlots: (...args: Parameters<typeof commands.listCoreSlots>) =>
+      queryOptions({
+        queryKey: ['listCoreSlots', ...args],
+        queryFn: () => commands.listCoreSlots(...args),
+      }),
+    listCoreSlotsSummary: (
+      ...args: Parameters<typeof commands.listCoreSlotsSummary>
+    ) =>
+      queryOptions({
+        queryKey: ['listCoreSlotsSummary', ...args],
+        queryFn: () => commands.listCoreSlotsSummary(...args),
       }),
     inspectUpdater: (...args: Parameters<typeof commands.inspectUpdater>) =>
       queryOptions({
@@ -288,11 +314,6 @@ export function createQueryBindings(rpc: RpcClient) {
       queryOptions({
         queryKey: ['inspectUpdaterSummary', ...args],
         queryFn: () => commands.inspectUpdaterSummary(...args),
-      }),
-    getCoreVersion: (...args: Parameters<typeof commands.getCoreVersion>) =>
-      queryOptions({
-        queryKey: ['getCoreVersion', ...args],
-        queryFn: () => commands.getCoreVersion(...args),
       }),
     getStorageLocations: (
       ...args: Parameters<typeof commands.getStorageLocations>
@@ -837,6 +858,9 @@ export function createQueryBindings(rpc: RpcClient) {
     getCoreLogStatusSummary: (
       ...args: Partial<Parameters<typeof commands.getCoreLogStatusSummary>>
     ) => ['getCoreLogStatusSummary', ...args],
+    getCoreProcessLogInfo: (
+      ...args: Partial<Parameters<typeof commands.getCoreProcessLogInfo>>
+    ) => ['getCoreProcessLogInfo', ...args],
     listLogFiles: (
       ...args: Partial<Parameters<typeof commands.listLogFiles>>
     ) => ['listLogFiles', ...args],
@@ -905,18 +929,24 @@ export function createQueryBindings(rpc: RpcClient) {
     clashApiQueryDns: (
       ...args: Partial<Parameters<typeof commands.clashApiQueryDns>>
     ) => ['clashApiQueryDns', ...args],
-    fetchLatestCoreVersions: (
-      ...args: Partial<Parameters<typeof commands.fetchLatestCoreVersions>>
-    ) => ['fetchLatestCoreVersions', ...args],
+    inspectCoreCatalog: (
+      ...args: Partial<Parameters<typeof commands.inspectCoreCatalog>>
+    ) => ['inspectCoreCatalog', ...args],
+    inspectCoreCatalogSummary: (
+      ...args: Partial<Parameters<typeof commands.inspectCoreCatalogSummary>>
+    ) => ['inspectCoreCatalogSummary', ...args],
+    listCoreSlots: (
+      ...args: Partial<Parameters<typeof commands.listCoreSlots>>
+    ) => ['listCoreSlots', ...args],
+    listCoreSlotsSummary: (
+      ...args: Partial<Parameters<typeof commands.listCoreSlotsSummary>>
+    ) => ['listCoreSlotsSummary', ...args],
     inspectUpdater: (
       ...args: Partial<Parameters<typeof commands.inspectUpdater>>
     ) => ['inspectUpdater', ...args],
     inspectUpdaterSummary: (
       ...args: Partial<Parameters<typeof commands.inspectUpdaterSummary>>
     ) => ['inspectUpdaterSummary', ...args],
-    getCoreVersion: (
-      ...args: Partial<Parameters<typeof commands.getCoreVersion>>
-    ) => ['getCoreVersion', ...args],
     getStorageLocations: (
       ...args: Partial<Parameters<typeof commands.getStorageLocations>>
     ) => ['getStorageLocations', ...args],
@@ -1448,6 +1478,11 @@ export function createQueryBindings(rpc: RpcClient) {
           notice: Parameters<typeof commands.dismissStorageNotice>[0]
         }) => commands.dismissStorageNotice(input.notice),
       }),
+    openCoreLogsDir: () =>
+      mutationOptions({
+        mutationKey: ['openCoreLogsDir'],
+        mutationFn: () => commands.openCoreLogsDir(),
+      }),
     openLogsDir: () =>
       mutationOptions({
         mutationKey: ['openLogsDir'],
@@ -1607,12 +1642,25 @@ export function createQueryBindings(rpc: RpcClient) {
         mutationKey: ['invokeUwpTool'],
         mutationFn: () => commands.invokeUwpTool(),
       }),
+    refreshCoreCatalog: () =>
+      mutationOptions({
+        mutationKey: ['refreshCoreCatalog'],
+        mutationFn: () => commands.refreshCoreCatalog(),
+      }),
     updateCore: () =>
       mutationOptions({
         mutationKey: ['updateCore'],
         mutationFn: (input: {
           coreType: Parameters<typeof commands.updateCore>[0]
         }) => commands.updateCore(input.coreType),
+      }),
+    setCoreVariant: () =>
+      mutationOptions({
+        mutationKey: ['setCoreVariant'],
+        mutationFn: (input: {
+          coreType: Parameters<typeof commands.setCoreVariant>[0]
+          tags: Parameters<typeof commands.setCoreVariant>[1]
+        }) => commands.setCoreVariant(input.coreType, input.tags),
       }),
     collectLogs: () =>
       mutationOptions({
@@ -1781,6 +1829,21 @@ export function createQueryBindings(rpc: RpcClient) {
           uid: Parameters<typeof commands.patchRemoteProfileOptions>[0]
           patch: Parameters<typeof commands.patchRemoteProfileOptions>[1]
         }) => commands.patchRemoteProfileOptions(input.uid, input.patch),
+      }),
+    takeOverProfile: () =>
+      mutationOptions({
+        mutationKey: ['takeOverProfile'],
+        mutationFn: (input: {
+          review: Parameters<typeof commands.takeOverProfile>[0]
+          target: Parameters<typeof commands.takeOverProfile>[1]
+        }) => commands.takeOverProfile(input.review, input.target),
+      }),
+    detachProfile: () =>
+      mutationOptions({
+        mutationKey: ['detachProfile'],
+        mutationFn: (input: {
+          review: Parameters<typeof commands.detachProfile>[0]
+        }) => commands.detachProfile(input.review),
       }),
     replaceProfileDefinition: () =>
       mutationOptions({
@@ -2170,7 +2233,9 @@ export function createQueryBindings(rpc: RpcClient) {
     enableSync: () =>
       mutationOptions({
         mutationKey: ['enableSync'],
-        mutationFn: () => commands.enableSync(),
+        mutationFn: (input: {
+          strategy: Parameters<typeof commands.enableSync>[0]
+        }) => commands.enableSync(input.strategy),
       }),
     disableSync: () =>
       mutationOptions({
@@ -2180,7 +2245,10 @@ export function createQueryBindings(rpc: RpcClient) {
     syncNow: () =>
       mutationOptions({
         mutationKey: ['syncNow'],
-        mutationFn: () => commands.syncNow(),
+        mutationFn: (input: {
+          confirmRevision: Parameters<typeof commands.syncNow>[0]
+          strategy: Parameters<typeof commands.syncNow>[1]
+        }) => commands.syncNow(input.confirmRevision, input.strategy),
       }),
     resolveSyncConflicts: () =>
       mutationOptions({
@@ -2242,6 +2310,7 @@ export function createQueryBindings(rpc: RpcClient) {
     scheduleStorageRelocation: () => ['scheduleStorageRelocation'],
     retryStorageCleanup: () => ['retryStorageCleanup'],
     dismissStorageNotice: () => ['dismissStorageNotice'],
+    openCoreLogsDir: () => ['openCoreLogsDir'],
     openLogsDir: () => ['openLogsDir'],
     openWebUrl: () => ['openWebUrl'],
     openRemoteAccessCertificate: () => ['openRemoteAccessCertificate'],
@@ -2268,7 +2337,9 @@ export function createQueryBindings(rpc: RpcClient) {
     runProxyNodeProbe: () => ['runProxyNodeProbe'],
     clashApiUpdateProvidersRules: () => ['clashApiUpdateProvidersRules'],
     invokeUwpTool: () => ['invokeUwpTool'],
+    refreshCoreCatalog: () => ['refreshCoreCatalog'],
     updateCore: () => ['updateCore'],
+    setCoreVariant: () => ['setCoreVariant'],
     collectLogs: () => ['collectLogs'],
     reportIssue: () => ['reportIssue'],
     setTrayIconFromBytes: () => ['setTrayIconFromBytes'],
@@ -2290,6 +2361,8 @@ export function createQueryBindings(rpc: RpcClient) {
     setProfileValidFields: () => ['setProfileValidFields'],
     patchProfileMetadata: () => ['patchProfileMetadata'],
     patchRemoteProfileOptions: () => ['patchRemoteProfileOptions'],
+    takeOverProfile: () => ['takeOverProfile'],
+    detachProfile: () => ['detachProfile'],
     replaceProfileDefinition: () => ['replaceProfileDefinition'],
     viewProfile: () => ['viewProfile'],
     openProfile: () => ['openProfile'],

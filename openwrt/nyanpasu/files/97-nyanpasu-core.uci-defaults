@@ -1,6 +1,5 @@
 #!/bin/sh
-# Cores and geodata live in the data directory now. Carry over what the removed `core_bin` and
-# `geodata_dir` options pointed at.
+# Only geodata can be carried over. Old core paths have no verified identity.
 
 data_dir="$(uci -q get nyanpasu.main.data_dir)"
 data_dir="${data_dir:-/etc/nyanpasu/data}"
@@ -8,10 +7,6 @@ core_bin="$(uci -q get nyanpasu.main.core_bin)"
 geodata_dir="$(uci -q get nyanpasu.main.geodata_dir)"
 
 if [ -d "$data_dir" ]; then
-	# The server finds /usr/bin/mihomo by itself.
-	if [ "$core_bin" != "/usr/bin/mihomo" ] && [ -f "$core_bin" ] && [ ! -e "$data_dir/mihomo" ]; then
-		ln -s "$core_bin" "$data_dir/mihomo"
-	fi
 	if [ -n "$geodata_dir" ]; then
 		for name in Country.mmdb geoip.dat geosite.dat; do
 			[ -f "$geodata_dir/$name" ] && [ ! -e "$data_dir/$name" ] || continue

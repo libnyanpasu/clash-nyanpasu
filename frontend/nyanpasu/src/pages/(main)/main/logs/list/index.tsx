@@ -71,6 +71,7 @@ import {
   LogsPageTitle,
 } from './_modules/logs-layout'
 import MeowLogbook from './_modules/meow-logbook'
+import { CoreLogViews, ProcessGuide } from './_modules/process-output'
 
 export const Route = createFileRoute('/(main)/main/logs/list/')({
   component: RouteComponent,
@@ -153,7 +154,7 @@ function Viewer({
   setFollowing: (value: boolean) => void
 }) {
   const { loadOlder } = logs
-  const { at } = LogsRoute.useSearch()
+  const { at, level } = LogsRoute.useSearch()
   const located = useRef<number | undefined>(undefined)
   const oldestSeen = useRef<number | undefined>(undefined)
   const rows = useDeferredValue(logs.data)
@@ -321,10 +322,19 @@ function Viewer({
     setFollowing,
   ])
 
+  const { canCall } = useCapabilities()
+  const showGuide =
+    canCall('open_log_session') &&
+    !search &&
+    !level &&
+    !logs.isLoading &&
+    ((!logs.more && !logs.data.length) || logs.error || logs.status?.error)
+
   return (
     <div data-slot="core-logs-viewer">
+      {showGuide && <ProcessGuide />}
       {/* The deferred rows lag behind the loaded ones. */}
-      {!logs.data.length && !logs.isLoading && (
+      {!showGuide && !logs.data.length && !logs.isLoading && (
         <NoMatchState
           className="py-16"
           data-slot="logs-no-logs"
@@ -422,6 +432,7 @@ function KernelLogs({
       }
     >
       <div className={logPanelVariants()} data-slot="core-logs">
+        {showFiles && <CoreLogViews />}
         {(slowLoading ||
           logs.loadingOlder ||
           error ||
@@ -495,7 +506,7 @@ function LogsContent({
   /** Whether the core selection finished loading; a pending one may still name a Meow core. */
   coreSettled?: boolean
 }) {
-  const { source = 'core', at } = LogsRoute.useSearch()
+  const { source = 'core', at, view } = LogsRoute.useSearch()
   const navigate = LogsRoute.useNavigate()
   const showLogbook = core !== undefined
   // File logs are viewed through a stateful session; some hosts offer none.
@@ -525,6 +536,10 @@ function LogsContent({
   if (source === 'logbook' && core) {
     shown = source
     viewer = <MeowLogbook key={core} core={core} showFiles={showFiles} />
+  } else if (showFiles && source === 'core' && view === 'process') {
+    viewer = (
+      <FileLogs key={at} source="core_process" showLogbook={showLogbook} />
+    )
   } else if (showFiles && (source === 'app' || source === 'service')) {
     shown = source
     viewer = (

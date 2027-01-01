@@ -183,6 +183,7 @@ describe('RPC generated TypeScript contracts', () => {
     const fullSnapshot: AppUpdateSnapshot = {
       revision: 1,
       phase: 'idle',
+      core_compatibility: null,
       release: null,
       downloaded: 0,
       total: null,
@@ -196,6 +197,7 @@ describe('RPC generated TypeScript contracts', () => {
     const safeSummary: AppUpdateSummary = {
       revision: 1,
       phase: 'idle',
+      core_compatibility: null,
       release: null,
       downloaded: 0,
       total: null,

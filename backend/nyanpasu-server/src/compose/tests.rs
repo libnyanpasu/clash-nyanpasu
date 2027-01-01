@@ -79,8 +79,9 @@ impl CommandRunner for Runner {
         };
         let server =
             (status == ServiceStatus::Running).then(|| nyanpasu_ipc::api::status::StatusResBody {
+                core_compat_sha256: Some(nyanpasu_core::service::compat::policy_digest()),
                 log_query_version: None,
-                version: "2.0.3".into(),
+                version: "3.0.0".into(),
                 core_infos: nyanpasu_ipc::api::status::CoreInfos {
                     instance_id: None,
                     r#type: None,
@@ -106,7 +107,7 @@ impl CommandRunner for Runner {
             status: success(),
             stdout: serde_json::to_vec(&nyanpasu_ipc::types::StatusInfo {
                 name: "test-service".into(),
-                version: "2.0.3".into(),
+                version: "3.0.0".into(),
                 status,
                 server,
             })
@@ -122,6 +123,12 @@ struct ServiceEndpoint {
 
 #[async_trait::async_trait]
 impl ControlEndpoint for ServiceEndpoint {
+    async fn verify_enrollment(
+        &self,
+        identity: &nyanpasu_contracts::core_compat::CoreIdentity,
+    ) -> Result<(), CoreError> {
+        self.delegate.verify_enrollment(identity).await
+    }
     fn host(&self) -> ExecutionHost {
         ExecutionHost::Service
     }
@@ -342,18 +349,17 @@ impl nyanpasu_updater::BinaryInstallProgress for Progress {
 }
 
 #[tokio::test]
-async fn server_refuses_elevation_on_config_retry_compensation_and_copy_paths_copy_fallback() {
+async fn server_rejects_unverified_program_without_elevation() {
     let f = fixture(false).await;
     let staging = Arc::new(tempfile::tempdir().unwrap());
     let source = staging.path().join("core");
-    let destination = staging.path().join("destination");
     std::fs::write(&source, "staged binary").unwrap();
-    std::fs::create_dir(&destination).unwrap();
     let error = test_support::workflow(&f.client)
         .replace_binary(nyanpasu_updater::PreparedCoreBinary {
+            evidence: None,
             target: ClashCore::Mihomo,
             source,
-            destination,
+            record: nyanpasu_updater::test_support::test_record(ClashCore::Mihomo),
             staging: staging.clone(),
             companion: None,
             progress: Arc::new(Progress::default()),
@@ -364,8 +370,7 @@ async fn server_refuses_elevation_on_config_retry_compensation_and_copy_paths_co
         matches!(
             error,
             nyanpasu_runtime_values::runtime_error::RuntimeError::InstallCoreBinary {
-                source:
-                    nyanpasu_contracts::core_install::InstallCoreBinaryError::AuthorizeCoreCopy { .. }
+                source: nyanpasu_contracts::core_install::InstallCoreBinaryError::InvalidRecord { .. }
             }
         ),
         "{error:?}"

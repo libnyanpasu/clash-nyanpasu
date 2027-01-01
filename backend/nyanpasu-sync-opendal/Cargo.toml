@@ -20,6 +20,7 @@ async-trait = '0.1'
 bytes = '1'
 futures = '0.3'
 opendal = { workspace = true }
+opendal-executor-tokio = { workspace = true }
 opendal-http-transport-reqwest = { workspace = true }
 reqwest = { workspace = true }
 axum = { version = '0.8', default-features = false, features = [

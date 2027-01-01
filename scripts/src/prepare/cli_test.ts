@@ -33,6 +33,7 @@ test('planCliCargoBuild selects cargo for native/Darwin/Windows targets and cros
     platform: 'linux',
   })
   assert.strictEqual(nativePlan.command, 'cargo')
+  assert.equal(nativePlan.env, undefined)
   assert.strictEqual(nativePlan.isCross, false)
   assert.strictEqual(
     nativePlan.targetBinaryPath,
@@ -47,6 +48,7 @@ test('planCliCargoBuild selects cargo for native/Darwin/Windows targets and cros
     platform: 'linux',
   })
   assert.strictEqual(linuxCrossPlan.command, 'cross')
+  assert.deepEqual(linuxCrossPlan.env, { NYANPASU_REPO_ROOT: '/repo' })
   assert.strictEqual(linuxCrossPlan.cwd, path.join('/repo', 'backend'))
   assert.strictEqual(linuxCrossPlan.isCross, true)
   assert.deepStrictEqual(linuxCrossPlan.args, [
@@ -72,6 +74,7 @@ test('planCliCargoBuild selects cargo for native/Darwin/Windows targets and cros
     platform: 'win32',
   })
   assert.strictEqual(winArm64Plan.command, 'cargo')
+  assert.equal(winArm64Plan.env, undefined)
   assert.strictEqual(winArm64Plan.isCross, true)
   assert.strictEqual(
     winArm64Plan.targetBinaryPath,
@@ -79,6 +82,28 @@ test('planCliCargoBuild selects cargo for native/Darwin/Windows targets and cros
       '/repo',
       'backend/target/aarch64-pc-windows-msvc/release-cli/nyanpasu-cli.exe',
     ),
+  )
+})
+
+test('prepareCliSidecarAndCompletions passes the repository mount to cross', async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), 'nyanpasu-prepare-cli-'))
+  t.after(() => rm(root, { recursive: true }))
+
+  await assert.rejects(
+    prepareCliSidecarAndCompletions({
+      workspaceRoot: root,
+      sidecarDir: path.join(root, 'sidecar'),
+      completionsDir: path.join(root, 'completions'),
+      sidecarHost: 'aarch64-unknown-linux-gnu',
+      rustHost: 'x86_64-unknown-linux-gnu',
+      platform: 'linux',
+      run: async (command, options) => {
+        assert.equal(command, 'cross')
+        assert.equal(options?.env?.NYANPASU_REPO_ROOT, root)
+        throw new Error('stop before staging')
+      },
+    }),
+    /stop before staging/,
   )
 })
 

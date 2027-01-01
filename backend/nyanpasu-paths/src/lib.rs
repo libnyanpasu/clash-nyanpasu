@@ -97,7 +97,7 @@ pub struct PathOverrides {
     /// Defaults to `data_dir`.
     pub geodata_dir: Option<Utf8PathBuf>,
     /// Explicit per-executable core binary overrides (e.g. `"mihomo" -> "/usr/bin/mihomo"`),
-    /// checked before `data_dir`, `install_dir`, and `development_binaries`.
+    /// checked before `install_dir` and `development_binaries`.
     pub core_binaries: BTreeMap<String, Utf8PathBuf>,
     /// Fallback explicit core binary path override when no per-executable entry matches.
     pub default_core_binary: Option<Utf8PathBuf>,
@@ -416,7 +416,7 @@ impl PathResolver {
         Ok(())
     }
 
-    /// Search for a core binary: explicit override, data dir, install dir, then the
+    /// Search for a core binary: explicit override, install dir, then the
     /// development candidate. Checked on every call, because a binary may be downloaded
     /// after startup.
     pub fn find_binary_path(&self, executable_name: &str) -> io::Result<Utf8PathBuf> {
@@ -428,7 +428,6 @@ impl PathResolver {
                 .get(executable_name)
                 .cloned(),
             context.overrides.default_core_binary.clone(),
-            Some(context.data.path.join(executable_name)),
             context
                 .install_dir
                 .as_ref()
@@ -556,7 +555,7 @@ mod tests {
     }
 
     #[test]
-    fn binaries_are_searched_in_data_then_install_then_development_order() {
+    fn binaries_prefer_install_then_development_and_ignore_loose_data_files() {
         let root = tempfile::tempdir().unwrap();
         let (data, install, development) = (
             utf8(&root.path().join("data")),
@@ -592,7 +591,7 @@ mod tests {
         std::fs::write(data.join("core"), "").unwrap();
         assert_eq!(
             resolver.find_binary_path("core").unwrap(),
-            data.join("core")
+            install.join("core")
         );
     }
 

@@ -30,11 +30,9 @@ import { Link } from '@tanstack/react-router'
 import { ActiveGradient } from './active-gradient'
 import ProfileCardAction from './profile-card-action'
 import ProfileCardFeatures, { ProfileCardChip } from './profile-card-features'
-import ProfileCardSubscription, {
-  compositionMemberQuotasOf,
-  ProfileCardMemberQuotas,
-  ProfileCardTraffic,
+import {
   ProfileCardUpdate,
+  ProfileCardUsage,
 } from './profile-card-subscription'
 import { ProfileMoveContextMenu, useProfileMove } from './profile-move-menu'
 import { PROFILE_DRAG_TYPE } from './resolve-profile-drop'
@@ -49,6 +47,7 @@ import {
 import { useActiveProfile } from './use-active-profile'
 import { useDeleteProfile } from './use-delete-profile'
 import {
+  externalBindingOf,
   hasMaterializedFile,
   isJavaScriptProfile,
   isProxyProfile,
@@ -78,10 +77,12 @@ export const GridViewProfile = memo(function GridViewProfile({
   const [storageOpen, setStorageOpen] = useState(false)
 
   const remote = getRemoteSource(profile)
-  const memberQuotas = compositionMemberQuotasOf(profile, profiles)
+  const binding = externalBindingOf(profile)
+  const inactive = !!binding && !binding.target
   const featured = activeProfile.isActive && isProxyProfile(profile)
   const isScriptTransform = isScriptTransformProfile(profile)
-  const isJavaScriptTransform = isJavaScriptProfile(profile)
+  const isJavaScriptTransform =
+    isJavaScriptProfile(profile) && hasMaterializedFile(profile)
 
   const isPending = activeProfile.isPending || deleteProfile.isPending
 
@@ -188,19 +189,12 @@ export const GridViewProfile = memo(function GridViewProfile({
                     compact={isProxyProfile(profile) && !featured}
                   />
 
-                  {remote ? (
-                    <ProfileCardSubscription
-                      profile={profile}
-                      featured={featured}
-                    />
-                  ) : memberQuotas.length > 0 ? (
-                    <ProfileCardMemberQuotas
-                      quotas={memberQuotas}
-                      featured={featured}
-                    />
-                  ) : isConfigItem(profile) ? (
-                    <ProfileCardTraffic profile={profile} featured={featured} />
-                  ) : null}
+                  <ProfileCardUsage
+                    profile={profile}
+                    profiles={profiles}
+                    inactive={inactive}
+                    featured={featured}
+                  />
                 </CardContent>
 
                 <CardFooter className="relative shrink-0 flex-row items-center justify-between">
@@ -208,7 +202,9 @@ export const GridViewProfile = memo(function GridViewProfile({
                     <Button
                       variant="stroked"
                       className="flex shrink-0 items-center gap-2 px-4 text-xs"
-                      disabled={isPending}
+                      disabled={
+                        isPending || (inactive && !activeProfile.isActive)
+                      }
                       aria-label={
                         activeProfile.isActive
                           ? m.profile_deactivate_title()
@@ -309,7 +305,7 @@ export const GridViewProfile = memo(function GridViewProfile({
         <RegisterContextMenuContent>
           {isProxyProfile(profile) && (
             <ContextMenuItem
-              disabled={isPending}
+              disabled={isPending || (inactive && !activeProfile.isActive)}
               onClick={
                 activeProfile.isActive
                   ? activeProfile.handleDeactivate

@@ -10,6 +10,10 @@ on:
 
   workflow_call:
     inputs:
+      metadata_only:
+        description: 'The verified publisher already moved the tag'
+        type: boolean
+        default: false
       tag:
         description: 'Release Tag'
         required: true
@@ -34,6 +38,7 @@ jobs:
         shell: bash
 
       - name: Update Tag
+        if: ${{ !inputs.metadata_only }}
         uses: libnyanpasu/update-tag@v1.2.5
         with:
           tag_name: ${{ inputs.tag }}

@@ -10,15 +10,15 @@ use std::sync::Arc;
 use nyanpasu_contracts::{
     auth::SecretString,
     sync::{
-        ProviderConfig, ProviderKind, ProviderSecrets, RemoteError, RemoteStore,
+        JoinStrategy, ProviderConfig, ProviderKind, ProviderSecrets, RemoteError, RemoteStore,
         RemoteStoreFactory, SyncSettings,
     },
 };
 use nyanpasu_runtime_values::{
     activity::Origin,
     sync::{
-        SyncAvailability, SyncConflict, SyncConnectionReport, SyncDevice, SyncError, SyncOutcome,
-        SyncPhase, SyncResolution, SyncStatus,
+        ConflictChoice, SyncAvailability, SyncConflict, SyncConnectionReport, SyncDevice,
+        SyncError, SyncOutcome, SyncPhase, SyncResolution, SyncStatus,
     },
 };
 use ractor::{Actor, ActorProcessingErr, ActorRef, RpcReplyPort};
@@ -26,7 +26,8 @@ use tokio_util::sync::CancellationToken;
 
 use super::{
     engine::{
-        CycleError, CycleReport, fetch_head, list_commits, open_store, restore_snapshot, run_cycle,
+        CycleApproval, CycleError, CycleReport, Rejoin, fetch_head, list_commits, open_store,
+        restore_snapshot, run_cycle,
     },
     ports::SyncPorts,
     state::SyncMeta,
@@ -42,6 +43,7 @@ pub fn provider_kinds(adapters: Option<&Arc<dyn RemoteStoreFactory>>) -> Vec<Pro
 }
 
 pub(super) enum Message {
+    Startup,
     Status(RpcReplyPort<SyncStatus>),
     ProviderKinds(RpcReplyPort<Vec<ProviderKind>>),
     Settings(RpcReplyPort<Result<SettingsReply, SyncFailure>>),
@@ -50,10 +52,14 @@ pub(super) enum Message {
         secrets: Option<ProviderSecrets>,
         reply: RpcReplyPort<Result<(), SyncFailure>>,
     },
-    Enable(RpcReplyPort<Result<CycleReport, SyncFailure>>),
+    Enable(JoinStrategy, RpcReplyPort<Result<CycleReport, SyncFailure>>),
     Disable(RpcReplyPort<Result<(), SyncFailure>>),
     /// An explicit request from the user: retries refused candidates.
-    SyncNow(RpcReplyPort<Result<CycleReport, SyncFailure>>),
+    SyncNow(
+        Option<u64>,
+        Option<JoinStrategy>,
+        RpcReplyPort<Result<CycleReport, SyncFailure>>,
+    ),
     /// A scheduled or change-triggered run: it does not retry a refusal whose
     /// content has not changed.
     SyncScheduled(RpcReplyPort<Result<CycleReport, SyncFailure>>),
@@ -72,7 +78,7 @@ pub(super) enum Message {
     Devices(RpcReplyPort<Result<Vec<SyncDevice>, SyncFailure>>),
     RestoreSnapshot {
         snapshot_id: String,
-        reply: RpcReplyPort<Result<(), SyncFailure>>,
+        reply: RpcReplyPort<Result<super::engine::RestoreReport, SyncFailure>>,
     },
 }
 
@@ -98,6 +104,8 @@ pub enum SyncFailure {
     Unauthorized,
     #[snafu(display("the vault was written by a newer application"))]
     VaultTooNew { found: u32, supported: u32 },
+    #[snafu(display("sync requires confirmation on this device"))]
+    Confirmation { review: SyncError },
     #[snafu(display("sync failed: {reason}"))]
     Failed { reason: String },
 }
@@ -129,9 +137,12 @@ pub(super) struct State {
     shutdown: CancellationToken,
     status: SyncStatus,
     conflicts: Vec<SyncConflict>,
-    /// Set for one cycle after an explicit sync-now, so a refused candidate is
-    /// retried even though its content did not change.
+    /// Consume the startup signal once, even if sync is disabled.
+    startup_handled: bool,
+    /// Explicit sync-now retries an unchanged refused candidate.
     retry_blocked: bool,
+    /// Retained only while the backed-up rejoin awaits its deletion review.
+    pending_rejoin: Option<Rejoin>,
 }
 
 pub(super) struct SyncActor;
@@ -143,6 +154,11 @@ impl State {
     }
 
     fn fail(&mut self, failure: &SyncFailure) {
+        if let SyncFailure::Confirmation { review } = failure
+            && self.status.last_error.as_ref() == Some(review)
+        {
+            return;
+        }
         self.status.last_result = Some(SyncOutcome::Failed);
         self.status.last_error = Some(to_error(failure));
         self.status.phase = SyncPhase::Idle;
@@ -271,16 +287,28 @@ impl SyncActor {
     /// Runs a cycle. An exclusive generation claimed elsewhere, or an owner
     /// that moved during the cycle, is retried once: nothing local is
     /// discarded, so replanning against the current state converges.
-    async fn cycle(state: &mut State, origin: Origin) -> Result<CycleReport, SyncFailure> {
+    async fn cycle(
+        state: &mut State,
+        origin: Origin,
+        approval: Option<&CycleApproval>,
+    ) -> Result<CycleReport, SyncFailure> {
+        if approval.is_none()
+            && state.pending_rejoin.is_some()
+            && let Some(review @ SyncError::MassDeletion { .. }) = &state.status.last_error
+        {
+            return Err(SyncFailure::Confirmation {
+                review: review.clone(),
+            });
+        }
         state.ports.status.started(origin);
         state.retry_blocked = origin == Origin::User;
-        let mut result = Self::run_once(state).await;
+        let mut result = Self::run_once(state, approval).await;
         if result
             .as_ref()
             .is_ok_and(|report| report.contended || report.replan)
         {
             state.retry_blocked = false;
-            result = Self::run_once(state).await;
+            result = Self::run_once(state, approval).await;
         }
         let failed = match &result {
             Err(_) => true,
@@ -311,7 +339,10 @@ impl SyncActor {
         .map_err(|error| to_failure(&error))
     }
 
-    async fn run_once(state: &mut State) -> Result<CycleReport, SyncFailure> {
+    async fn run_once(
+        state: &mut State,
+        approval: Option<&CycleApproval>,
+    ) -> Result<CycleReport, SyncFailure> {
         let adapters = state.adapters.clone().ok_or(SyncFailure::Unsupported)?;
         if !state.settings.enabled {
             return Err(SyncFailure::NotConfigured);
@@ -331,6 +362,7 @@ impl SyncActor {
             settings: &state.settings,
             status: &mut status,
             retry_blocked: state.retry_blocked,
+            approval,
         })
         .await
         .map_err(|error| to_failure(&error))?;
@@ -374,12 +406,20 @@ impl SyncActor {
         let commits = list_commits(store.as_ref())
             .await
             .map_err(|error| to_failure(&error))?;
-        let state_store = Arc::clone(&state.ports.state);
-        let this_device = nyanpasu_owner_support::blocking::join(
-            tokio::task::spawn_blocking(move || state_store.load()).await,
+        let store = state.ports.state.clone();
+        let meta = nyanpasu_owner_support::blocking::join(
+            tokio::task::spawn_blocking(move || store.load()).await,
         )
-        .ok()
-        .and_then(|loaded| loaded.meta.device_id);
+        .map_err(|error| SyncFailure::Failed {
+            reason: error.to_string(),
+        })?
+        .meta;
+        let machine = &state.ports.machine;
+        let this_device = meta.device_id.filter(|_| {
+            meta.machine_id
+                .as_ref()
+                .map_or(machine.cloned_from.is_none(), |id| id == &machine.id)
+        });
         let mut devices: Vec<SyncDevice> = Vec::new();
         // Commits come newest first, so the first one seen per device wins.
         for commit in commits {
@@ -394,10 +434,20 @@ impl SyncActor {
                 name: commit.device.name,
                 last_commit_at: commit.created_at,
                 generation: commit.generation,
+                machine_id: commit.device.machine_id.map(|id| id.as_str().to_owned()),
                 this_device: this_device.as_ref() == Some(&commit.device.id),
             });
         }
         Ok(devices)
+    }
+
+    async fn backup(state: &State) -> Result<(), SyncFailure> {
+        if state.adapters.is_none() {
+            return Err(SyncFailure::Unsupported);
+        }
+        let backup = state.ports.backup.clone();
+        nyanpasu_owner_support::blocking::join(tokio::task::spawn_blocking(move || backup()).await)
+            .map_err(|error| SyncFailure::failed(&error))
     }
 
     async fn save_settings(
@@ -472,6 +522,11 @@ impl SyncActor {
             })
             .await,
         )?;
+        if settings.provider != state.settings.provider || !settings.enabled {
+            state.status.last_error = None;
+            state.status.last_result = None;
+            state.pending_rejoin = None;
+        }
         state.settings = settings;
         state.status.availability = Self::availability(state);
         if let Err(failure) = outcome {
@@ -510,7 +565,7 @@ impl Actor for SyncActor {
         args: Self::Arguments,
     ) -> Result<Self::State, ActorProcessingErr> {
         let state_store = Arc::clone(&args.ports.state);
-        let loaded = nyanpasu_owner_support::blocking::join(
+        let mut loaded = nyanpasu_owner_support::blocking::join(
             tokio::task::spawn_blocking(move || state_store.load()).await,
         )
         .ok();
@@ -527,7 +582,12 @@ impl Actor for SyncActor {
             availability,
             ..SyncStatus::default()
         };
-        if let Some(loaded) = &loaded {
+        if let Some(loaded) = &mut loaded {
+            for conflict in &mut loaded.conflicts {
+                if conflict.resolution == Some(ConflictChoice::KeepBoth) {
+                    conflict.resolution = None;
+                }
+            }
             status.open_conflicts = loaded
                 .conflicts
                 .iter()
@@ -544,6 +604,8 @@ impl Actor for SyncActor {
             shutdown: args.shutdown,
             status,
             conflicts,
+            startup_handled: false,
+            pending_rejoin: None,
             retry_blocked: true,
         })
     }
@@ -565,10 +627,18 @@ impl Actor for SyncActor {
                 let _ = reply.send(Self::settings_reply(state).await);
             }
             Message::Configure {
-                settings,
+                mut settings,
                 secrets,
                 reply,
             } => {
+                if settings.enabled != state.settings.enabled {
+                    let _ = reply.send(Err(SyncFailure::Failed {
+                        reason: "use enable or disable to change sync availability".to_owned(),
+                    }));
+                    return Ok(());
+                }
+                // Only explicit enablement selects the future rejoin strategy.
+                settings.join_strategy = state.settings.join_strategy;
                 let result = Self::save_settings(state, settings, secrets).await;
                 if result.is_ok() {
                     state.publish();
@@ -576,13 +646,18 @@ impl Actor for SyncActor {
                 }
                 let _ = reply.send(result);
             }
-            Message::Enable(reply) => {
+            Message::Enable(strategy, reply) => {
+                if let Err(failure) = Self::backup(state).await {
+                    let _ = reply.send(Err(failure));
+                    return Ok(());
+                }
                 let settings = SyncSettings {
                     enabled: true,
+                    join_strategy: strategy,
                     ..state.settings.clone()
                 };
                 let result = match Self::save_settings(state, settings, None).await {
-                    Ok(()) => Self::cycle(state, Origin::User).await,
+                    Ok(()) => Self::cycle(state, Origin::User, None).await,
                     Err(failure) => Err(failure),
                 };
                 Self::publish_settings(state);
@@ -603,15 +678,64 @@ impl Actor for SyncActor {
                 }
                 let _ = reply.send(result);
             }
-            Message::SyncNow(reply) => {
-                let result = Self::cycle(state, Origin::User).await;
+            Message::SyncNow(revision, strategy, reply) => {
+                let review = revision
+                    .filter(|revision| *revision == state.status.revision)
+                    .and(state.status.last_error.clone());
+                let approval = match review {
+                    Some(
+                        target @ (SyncError::VaultCleared { .. } | SyncError::VaultMismatch { .. }),
+                    ) => {
+                        if let Err(failure) = Self::backup(state).await {
+                            let _ = reply.send(Err(failure));
+                            return Ok(());
+                        }
+                        Some(CycleApproval {
+                            rejoin: Some(Rejoin {
+                                target,
+                                strategy: strategy.unwrap_or(state.settings.join_strategy),
+                            }),
+                            deletion: None,
+                        })
+                    }
+                    Some(SyncError::MassDeletion { plan_id, .. }) => Some(CycleApproval {
+                        rejoin: state.pending_rejoin.take(),
+                        deletion: Some(plan_id),
+                    }),
+                    _ if revision.is_none() => None,
+                    _ => {
+                        let _ = reply.send(Err(SyncFailure::Failed {
+                            reason: "sync status changed, review the current plan".to_owned(),
+                        }));
+                        return Ok(());
+                    }
+                };
+                let result = Self::cycle(state, Origin::User, approval.as_ref()).await;
                 if let Err(failure) = &result {
+                    if matches!(
+                        failure,
+                        SyncFailure::Confirmation {
+                            review: SyncError::MassDeletion { .. }
+                        }
+                    ) && let Some(approval) = approval
+                    {
+                        state.pending_rejoin = approval.rejoin;
+                    }
                     state.fail(failure);
                 }
                 let _ = reply.send(result);
             }
+            Message::Startup => {
+                if !std::mem::replace(&mut state.startup_handled, true)
+                    && state.adapters.is_some()
+                    && state.settings.enabled
+                    && let Err(failure) = Self::cycle(state, Origin::System, None).await
+                {
+                    state.fail(&failure);
+                }
+            }
             Message::SyncScheduled(reply) => {
-                let result = Self::cycle(state, Origin::Schedule).await;
+                let result = Self::cycle(state, Origin::Schedule, None).await;
                 if let Err(failure) = &result {
                     state.fail(failure);
                 }
@@ -637,6 +761,15 @@ impl Actor for SyncActor {
                 let _ = reply.send(result);
             }
             Message::ResolveConflicts { resolutions, reply } => {
+                if resolutions
+                    .iter()
+                    .any(|resolution| resolution.choice == ConflictChoice::KeepBoth)
+                {
+                    let _ = reply.send(Err(SyncFailure::Failed {
+                        reason: "keeping both versions is unsupported".to_owned(),
+                    }));
+                    return Ok(());
+                }
                 // Every id must name an open conflict before any choice is
                 // recorded, so a stale batch changes nothing.
                 if let Some(unknown) = resolutions.iter().find(|resolution| {
@@ -677,7 +810,7 @@ impl Actor for SyncActor {
                     return Ok(());
                 }
                 state.publish();
-                let result = Self::cycle(state, Origin::Resolution).await;
+                let result = Self::cycle(state, Origin::Resolution, None).await;
                 if let Err(failure) = &result {
                     state.fail(failure);
                 }
@@ -693,6 +826,9 @@ impl Actor for SyncActor {
                 let result = restore_snapshot(&state.ports, &snapshot_id)
                     .await
                     .map_err(|error| SyncFailure::failed(&error));
+                if result.is_ok() {
+                    state.ports.dirty.mark();
+                }
                 let _ = reply.send(result);
             }
         }
@@ -702,6 +838,31 @@ impl Actor for SyncActor {
 
 fn to_failure(error: &CycleError) -> SyncFailure {
     match error {
+        CycleError::PlanChanged => SyncFailure::Confirmation {
+            review: SyncError::PlanChanged,
+        },
+        CycleError::VaultCleared { head, shared } => SyncFailure::Confirmation {
+            review: SyncError::VaultCleared {
+                head: head.clone(),
+                shared: *shared,
+            },
+        },
+        CycleError::VaultMismatch { found, .. } => SyncFailure::Confirmation {
+            review: SyncError::VaultMismatch {
+                found: found.clone(),
+            },
+        },
+        CycleError::MassDeletion {
+            items,
+            total_files,
+            plan_id,
+        } => SyncFailure::Confirmation {
+            review: SyncError::MassDeletion {
+                items: items.clone(),
+                total_files: *total_files,
+                plan_id: plan_id.clone(),
+            },
+        },
         CycleError::Remote { source } => match source {
             RemoteError::Unauthorized { .. } => SyncFailure::Unauthorized,
             RemoteError::Unavailable { .. } => SyncFailure::Unreachable,
@@ -726,6 +887,7 @@ fn describe(error: &(dyn std::error::Error + 'static)) -> String {
 
 fn to_error(failure: &SyncFailure) -> SyncError {
     match failure {
+        SyncFailure::Confirmation { review } => review.clone(),
         SyncFailure::Unauthorized => SyncError::Unauthorized,
         SyncFailure::Unreachable | SyncFailure::Unsupported | SyncFailure::NotConfigured => {
             SyncError::Unreachable

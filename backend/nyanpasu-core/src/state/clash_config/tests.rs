@@ -85,12 +85,13 @@ struct Notifications {
 impl CommitNotifications for Notifications {
     fn application_committed(
         &self,
+        _: crate::state::mutation::ports::Attribution,
         _: ApplicationEffectFields,
         _: Vec<nyanpasu_runtime_values::configuration::EffectKind>,
     ) {
         panic!("only the source's own slice is published")
     }
-    fn clash_committed(&self, _: ClashEffectFields) {
+    fn clash_committed(&self, _: crate::state::mutation::ports::Attribution, _: ClashEffectFields) {
         let persisted: ClashConfig =
             yaml_serde::from_slice(&std::fs::read(&self.path).unwrap()).unwrap();
         assert_eq!(
@@ -99,7 +100,11 @@ impl CommitNotifications for Notifications {
         );
         self.events.lock().unwrap().push(Step::Effects);
     }
-    fn profiles_committed(&self, _: Vec<nyanpasu_config::profile::ProfileId>) {
+    fn profiles_committed(
+        &self,
+        _: crate::state::mutation::ports::Attribution,
+        _: Vec<nyanpasu_config::profile::ProfileId>,
+    ) {
         panic!("only the source's own slice is published")
     }
     fn runtime_bound(

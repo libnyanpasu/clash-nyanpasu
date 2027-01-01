@@ -301,6 +301,7 @@ function createUpdate(
   return {
     revision: 1,
     phase: failed ? 'failed' : 'up_to_date',
+    core_compatibility: null,
     release: null,
     downloaded: 0,
     total: null,

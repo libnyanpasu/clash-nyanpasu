@@ -26,6 +26,7 @@ pub enum SyncPhase {
     Fetching,
     Planning,
     Downloading,
+    Validating,
     Snapshotting,
     Applying,
     Uploading,
@@ -56,10 +57,27 @@ pub enum SyncError {
     Unauthorized,
     Unreachable,
     QuotaExceeded,
-    VaultTooNew { found: u32, supported: u32 },
-    VaultMismatch,
+    VaultTooNew {
+        found: u32,
+        supported: u32,
+    },
+    VaultCleared {
+        head: Option<String>,
+        shared: bool,
+    },
+    PlanChanged,
+    VaultMismatch {
+        found: String,
+    },
+    MassDeletion {
+        items: Vec<String>,
+        total_files: u32,
+        plan_id: String,
+    },
     ProviderLacksConditionalCreate,
-    Storage { reason: String },
+    Storage {
+        reason: String,
+    },
 }
 
 /// Why an item is held back rather than synced or applied.
@@ -155,6 +173,8 @@ pub struct SyncConnectionReport {
 /// A device that has committed to the vault, from its newest commit.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct SyncDevice {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine_id: Option<String>,
     pub id: String,
     pub name: String,
     pub last_commit_at: String,

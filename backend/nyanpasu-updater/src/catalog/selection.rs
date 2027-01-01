@@ -33,6 +33,21 @@ pub enum SlotUnavailable {
 }
 
 impl CoreCatalog {
+    /// The platform of this executable. Cross builds must pass their target separately.
+    pub fn native_platform() -> anyhow::Result<manifest_metadata::SupportedPlatform> {
+        use manifest_metadata::SupportedPlatform;
+        use std::env::consts::{ARCH, OS};
+        Ok(match (OS, ARCH) {
+            ("windows", "x86_64") => SupportedPlatform::WindowsX86_64,
+            ("windows", "aarch64") => SupportedPlatform::WindowsArm64,
+            ("linux", "x86_64") => SupportedPlatform::LinuxAmd64,
+            ("linux", "aarch64") => SupportedPlatform::LinuxAarch64,
+            ("macos", "x86_64") => SupportedPlatform::DarwinX64,
+            ("macos", "aarch64") => SupportedPlatform::DarwinArm64,
+            _ => anyhow::bail!("unsupported platform {OS}-{ARCH}"),
+        })
+    }
+
     /// Return only the supported channel's variants for the catalog platform.
     pub fn variants(&self, slot: ClashCore) -> Result<Vec<&ResourceVariant>, SlotUnavailable> {
         let resource = self
@@ -75,20 +90,45 @@ impl CoreCatalog {
         Ok(variants)
     }
 
+    /// Choose native musl when the channel offers it. Otherwise use the base build.
+    #[must_use]
+    pub fn default_tags(&self, slot: ClashCore) -> BTreeSet<String> {
+        self.platform_tags(slot, cfg!(target_env = "musl"))
+    }
+
+    pub(super) fn platform_tags(&self, slot: ClashCore, musl: bool) -> BTreeSet<String> {
+        let mut tags = BTreeSet::from([slot.channel_tag().to_owned()]);
+        if musl
+            && self.variants(slot).is_ok_and(|variants| {
+                variants.iter().any(|variant| {
+                    variant.tags.len() == 2 && variant.tags.iter().any(|tag| tag.id == "libc:musl")
+                })
+            })
+        {
+            tags.insert("libc:musl".to_owned());
+        }
+        tags
+    }
+
     /// Resolve the complete case-sensitive tag set, independent of alias or input order.
     pub fn resolve(
         &self,
         slot: ClashCore,
         choice: Option<&BTreeSet<String>>,
     ) -> Result<&ResourceVariant, SlotUnavailable> {
+        let defaults;
+        let tags = match choice {
+            Some(tags) => tags,
+            None => {
+                defaults = self.default_tags(slot);
+                &defaults
+            }
+        };
         self.variants(slot)?
             .into_iter()
-            .find(|variant| match choice {
-                None => variant.tags.len() == 1,
-                Some(tags) => {
-                    tags.len() == variant.tags.len()
-                        && variant.tags.iter().all(|tag| tags.contains(&tag.id))
-                }
+            .find(|variant| {
+                tags.len() == variant.tags.len()
+                    && variant.tags.iter().all(|tag| tags.contains(&tag.id))
             })
             .ok_or(SlotUnavailable::VariantUnavailable)
     }

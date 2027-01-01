@@ -33,7 +33,7 @@ impl FsSecretStore {
         }
     }
 
-    fn load_blocking(&self) -> Result<Option<Zeroizing<Vec<u8>>>, SecretStoreError> {
+    pub(crate) fn load_blocking(&self) -> Result<Option<Zeroizing<Vec<u8>>>, SecretStoreError> {
         let metadata = match fs::symlink_metadata(&self.path) {
             Ok(metadata) => metadata,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -59,7 +59,7 @@ impl FsSecretStore {
         Ok(Some(bytes))
     }
 
-    fn save_blocking(&self, bytes: &[u8]) -> Result<(), SecretStoreError> {
+    pub(crate) fn save_blocking(&self, bytes: &[u8]) -> Result<(), SecretStoreError> {
         if bytes.len() > self.max_bytes {
             return Err(SecretStoreError::TooLarge {
                 max_bytes: self.max_bytes,

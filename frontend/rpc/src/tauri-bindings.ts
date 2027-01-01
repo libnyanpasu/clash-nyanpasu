@@ -104,6 +104,7 @@ export type ActivityAction =
   | { kind: 'settings' }
   | { kind: 'sync' }
   | { kind: 'update' }
+  | { kind: 'repair_core' }
   | { kind: 'install' }
   | { kind: 'details' }
   | { kind: 'profile'; profile: ProfileId }
@@ -200,6 +201,7 @@ export type ActivityMessage =
   | { kind: 'up_to_date' }
   | { kind: 'update_ready' }
   | { kind: 'update_failed' }
+  | { kind: 'update_blocked'; reason: BlockReason }
   | { kind: 'install_failed' }
   | { kind: 'core_downloading' }
   | { kind: 'core_updated' }
@@ -283,6 +285,8 @@ export type AppUpdateSnapshot =
 export type AppUpdateSnapshot_Deserialize = {
   revision: number
   phase: AppUpdatePhase
+  /**  A safe reason only. Declarations and binary hashes stay in the update owner. */
+  core_compatibility?: BlockReason | null
   release?: AppUpdateRelease_Deserialize | null
   downloaded: number
   total?: number | null
@@ -297,6 +301,8 @@ export type AppUpdateSnapshot_Deserialize = {
 export type AppUpdateSnapshot_Serialize = {
   revision: number
   phase: AppUpdatePhase
+  /**  A safe reason only. Declarations and binary hashes stay in the update owner. */
+  core_compatibility: BlockReason | null
   release: AppUpdateRelease_Serialize | null
   downloaded: number
   total: number | null
@@ -330,6 +336,8 @@ export type AppUpdateSummaryChanged_Serialize = AppUpdateSummary_Serialize
 export type AppUpdateSummary_Deserialize = {
   revision: number
   phase: AppUpdatePhase
+  /**  A safe reason only. Declarations and binary hashes stay in the update owner. */
+  core_compatibility?: BlockReason | null
   release?: AppUpdateReleaseSummary_Deserialize | null
   downloaded: number
   total?: number | null
@@ -344,6 +352,8 @@ export type AppUpdateSummary_Deserialize = {
 export type AppUpdateSummary_Serialize = {
   revision: number
   phase: AppUpdatePhase
+  /**  A safe reason only. Declarations and binary hashes stay in the update owner. */
+  core_compatibility: BlockReason | null
   release: AppUpdateReleaseSummary_Serialize | null
   downloaded: number
   total: number | null
@@ -370,6 +380,29 @@ export type BackgroundChangeOrigin =
   | 'action_tun_mode'
   /**  A tray item or a global shortcut changing the transparent proxy. */
   | 'action_transparent_proxy'
+
+/**  A failed comparison with a syntactically valid policy. */
+export type BlockReason =
+  /**  A conflicting core change or application handoff is in progress. */
+  | 'busy'
+  /**  No installed or bundled program. */
+  | 'missing'
+  /**  Stable version falls below the inclusive minimum. */
+  | 'too_old'
+  /**  Stable version meets or exceeds the exclusive ceiling. */
+  | 'too_new'
+  /**  Alpha build has not been verified. */
+  | 'unknown_build'
+  /**  Local identity or executable cannot be confirmed. */
+  | 'invalid_record'
+  /**  The policy explicitly disables this slot. */
+  | 'unsupported_slot'
+  /**  Target declaration is unavailable or invalid. */
+  | 'invalid_policy'
+  /**  No verifiable version is currently available for both applications. */
+  | 'no_common_release'
+  /**  Service version, policy or stored binary is not ready. */
+  | 'service_not_ready'
 
 export type BlockedItem = {
   /**  The logical key, or the physical path when it has no valid key. */
@@ -1913,6 +1946,9 @@ export type ServiceStatusSummaryChangedEvent = ServiceStatusSummary
 /**  Ordered from least to most urgent for escalation. */
 export type Severity = 'info' | 'success' | 'warning' | 'error'
 
+/**  The digest of the executable, independent of its packaging. */
+export type Sha256Hex = string
+
 export type SourceOrigin =
   'scheduled_refresh' | 'manual_refresh' | 'external_file'
 
@@ -2069,6 +2105,7 @@ export type StateChangedEvent = StateChanged
 export type StatusResBody = StatusResBody_Serialize | StatusResBody_Deserialize
 
 export type StatusResBody_Deserialize = {
+  core_compat_sha256?: Sha256Hex | null
   version: string
   core_infos: CoreInfos_Deserialize
   runtime_infos: RuntimeInfos
@@ -2084,6 +2121,7 @@ export type StatusResBody_Deserialize = {
 }
 
 export type StatusResBody_Serialize = {
+  core_compat_sha256?: Sha256Hex
   version: string
   core_infos: CoreInfos_Serialize
   runtime_infos: RuntimeInfos
@@ -2197,12 +2235,41 @@ export type SyncChanges = {
 }
 
 /**  A classified sync failure. The UI localizes by variant. */
-export type SyncError =
+export type SyncError = SyncError_Serialize | SyncError_Deserialize
+
+/**  A classified sync failure. The UI localizes by variant. */
+export type SyncError_Deserialize =
   | { kind: 'unauthorized' }
   | { kind: 'unreachable' }
   | { kind: 'quota_exceeded' }
   | { kind: 'vault_too_new'; found: number; supported: number }
-  | { kind: 'vault_mismatch' }
+  | { kind: 'vault_cleared'; head?: string | null; shared: boolean }
+  | { kind: 'plan_changed' }
+  | { kind: 'vault_mismatch'; found: string }
+  | {
+      kind: 'mass_deletion'
+      items: string[]
+      total_files: number
+      plan_id: string
+    }
+  | { kind: 'provider_lacks_conditional_create' }
+  | { kind: 'storage'; reason: string }
+
+/**  A classified sync failure. The UI localizes by variant. */
+export type SyncError_Serialize =
+  | { kind: 'unauthorized' }
+  | { kind: 'unreachable' }
+  | { kind: 'quota_exceeded' }
+  | { kind: 'vault_too_new'; found: number; supported: number }
+  | { kind: 'vault_cleared'; head: string | null; shared: boolean }
+  | { kind: 'plan_changed' }
+  | { kind: 'vault_mismatch'; found: string }
+  | {
+      kind: 'mass_deletion'
+      items: string[]
+      total_files: number
+      plan_id: string
+    }
   | { kind: 'provider_lacks_conditional_create' }
   | { kind: 'storage'; reason: string }
 
@@ -2222,6 +2289,7 @@ export type SyncPhase =
   | 'fetching'
   | 'planning'
   | 'downloading'
+  | 'validating'
   | 'snapshotting'
   | 'applying'
   | 'uploading'
@@ -2256,7 +2324,7 @@ export type SyncStatus_Deserialize = {
   progress?: SyncProgress | null
   last_success_at?: number | null
   last_result?: SyncOutcome | null
-  last_error?: SyncError | null
+  last_error?: SyncError_Deserialize | null
   open_conflicts: number
   blocked_items: BlockedItem[]
   head?: SyncHead | null
@@ -2278,7 +2346,7 @@ export type SyncStatus_Serialize = {
   progress: SyncProgress | null
   last_success_at: number | null
   last_result: SyncOutcome | null
-  last_error: SyncError | null
+  last_error: SyncError_Serialize | null
   open_conflicts: number
   blocked_items: BlockedItem[]
   head: SyncHead | null

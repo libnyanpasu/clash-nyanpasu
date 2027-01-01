@@ -64,7 +64,7 @@ jobs:
     name: Windows x86_64 Build
     needs: [check_changes]
     if: ${{ needs.check_changes.outputs.should_build == 'true' }}
-    uses: ./.github/workflows/deps-build-windows-nsis.yaml
+    uses: ./.github/workflows/deps-build-windows.yaml
     with:
       portable: true
       nightly: true
@@ -80,7 +80,7 @@ jobs:
     name: Windows aarch64 Build
     needs: [check_changes]
     if: ${{ needs.check_changes.outputs.should_build == 'true' }}
-    uses: ./.github/workflows/deps-build-windows-nsis.yaml
+    uses: ./.github/workflows/deps-build-windows.yaml
     with:
       portable: true
       nightly: true
@@ -194,7 +194,7 @@ jobs:
     permissions:
       actions: read # the publisher downloads this run's reports
       contents: read
-    needs: [publish_storage]
+    needs: [publish_storage, update_tag]
     if: ${{ needs.publish_storage.outputs.publication_prepared == 'true' && vars.SOURCEFORGE_PROJECT != '' }}
     uses: ./.github/workflows/deps-publish-storage.yaml
     with:
@@ -213,48 +213,43 @@ jobs:
       SOURCEFORGE_SSH_KEY: ${{ secrets.SOURCEFORGE_SSH_KEY }}
       SOURCEFORGE_KNOWN_HOSTS: ${{ secrets.SOURCEFORGE_KNOWN_HOSTS }}
 
-  update_tag:
-    name: Update tag
-    permissions:
-      contents: write
-    needs:
-      [
-        windows_amd64_build,
-        windows_aarch64_build,
-        linux_amd64_build,
-        linux_aarch64_build,
-        macos_amd64_build,
-        macos_aarch64_build,
-      ]
-    uses: ./.github/workflows/deps-update-tag.yaml
-    with:
-      tag: 'pre-release'
-
-  delete_current_releases:
-    name: Delete Current Releases
-    permissions:
-      contents: write
-    needs: [update_tag]
-    uses: ./.github/workflows/deps-delete-releases.yaml
-    with:
-      tag: 'pre-release'
-
   upload_release_assets:
-    name: Upload Release Assets
+    name: Verify Assets and Move Nightly Tag
     permissions:
       contents: write
-    needs: [delete_current_releases]
+    needs: [publish_storage]
+    if: ${{ needs.publish_storage.outputs.publication_prepared == 'true' }}
     uses: ./.github/workflows/deps-upload-release-assets.yaml
     with:
       tag: 'pre-release'
+
+  update_tag:
+    name: Update Nightly Release Metadata
+    permissions:
+      contents: write
+    needs: [upload_release_assets]
+    uses: ./.github/workflows/deps-update-tag.yaml
+    with:
+      tag: 'pre-release'
+      metadata_only: true
+
+  retire_obsolete_assets:
+    name: Retire Obsolete Nightly Assets
+    permissions:
+      contents: write
+    needs: [upload_release_assets, updater]
+    uses: ./.github/workflows/deps-delete-releases.yaml
+    with:
+      obsolete: ${{ needs.upload_release_assets.outputs.obsolete }}
 
   updater:
     name: Create Updater
     permissions:
       contents: write
-    needs: [upload_release_assets]
+    needs: [update_tag, upload_release_assets]
     uses: ./.github/workflows/deps-create-updater.yaml
     with:
+      published_ids: ${{ needs.upload_release_assets.outputs.published_ids }}
       nightly: true
     secrets:
       SURGE_TOKEN: ${{ secrets.SURGE_TOKEN }}
@@ -266,10 +261,11 @@ jobs:
     name: Publish Verified SourceForge Updater
     permissions:
       contents: write
-    needs: [updater, verify_sourceforge]
+    needs: [updater, verify_sourceforge, upload_release_assets]
     if: ${{ !cancelled() && needs.updater.result == 'success' && needs.verify_sourceforge.result == 'success' && needs.verify_sourceforge.outputs.sourceforge_mirrors_json != '' }}
     uses: ./.github/workflows/deps-create-updater.yaml
     with:
+      published_ids: ${{ needs.upload_release_assets.outputs.published_ids }}
       nightly: true
       sourceforge_mirrors_json: ${{ needs.verify_sourceforge.outputs.sourceforge_mirrors_json }}
     secrets:
@@ -281,7 +277,7 @@ jobs:
   notify_telegram:
     name: Send Release Message to Telegram
     if: startsWith(github.repository, 'libnyanpasu')
-    needs: [upload_release_assets]
+    needs: [update_tag, upload_release_assets]
     uses: ./.github/workflows/deps-message-telegram.yaml
     with:
       nightly: true
@@ -292,7 +288,7 @@ jobs:
   publish_homebrew_tap_nightly:
     name: Update Homebrew Tap Nightly Cask
     if: startsWith(github.repository, 'libnyanpasu')
-    needs: [upload_release_assets]
+    needs: [update_tag, upload_release_assets]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -320,12 +316,13 @@ jobs:
         run: pnpm run ops release homebrew-tap --channel nightly --tag pre-release --publish --skip-if-unconfigured
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PUBLISHED_ASSET_IDS: ${{ needs.upload_release_assets.outputs.published_ids }}
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
 
   publish_linux_repo_nightly:
     name: Publish Nightly Linux APT/RPM Repo
     if: startsWith(github.repository, 'libnyanpasu')
-    needs: [upload_release_assets]
+    needs: [update_tag, upload_release_assets]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     concurrency:
@@ -361,6 +358,7 @@ jobs:
         run: pnpm run ops release linux-repo --channel nightly --tag pre-release --publish --skip-if-unconfigured
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PUBLISHED_ASSET_IDS: ${{ needs.upload_release_assets.outputs.published_ids }}
           LINUX_REPO_SSH_HOST: ${{ vars.LINUX_REPO_SSH_HOST || secrets.LINUX_REPO_SSH_HOST }}
           LINUX_REPO_SSH_PORT: ${{ vars.LINUX_REPO_SSH_PORT || '2222' }}
           LINUX_REPO_SSH_USER: ${{ vars.LINUX_REPO_SSH_USER || 'repo' }}
@@ -446,7 +444,7 @@ jobs:
       actions: read # the publisher downloads this run's reports
       contents: read
     if: ${{ startsWith(github.repository, 'libnyanpasu') && needs.publish_storage.outputs.publication_prepared == 'true' }}
-    needs: [publish_storage]
+    needs: [publish_storage, update_tag]
     uses: ./.github/workflows/deps-publish-storage.yaml
     with:
       backend: telegram
@@ -466,8 +464,8 @@ jobs:
 
   verify_sourceforge:
     name: Verify SourceForge Mirror
-    if: ${{ always() && (vars.SOURCEFORGE_PROJECT == '' || needs.publish_storage.outputs.publication_prepared == 'true') && needs.check_changes.outputs.should_build == 'true' }}
-    needs: [check_changes, publish_storage, publish_sourceforge]
+    if: ${{ !cancelled() && needs.update_tag.result == 'success' && (vars.SOURCEFORGE_PROJECT == '' || needs.publish_sourceforge.result == 'success') && needs.check_changes.outputs.should_build == 'true' }}
+    needs: [check_changes, update_tag, publish_sourceforge]
     runs-on: ubuntu-latest
     outputs:
       sourceforge_mirrors_json: ${{ steps.verify.outputs.sourceforge_mirrors_json }}
@@ -517,8 +515,8 @@ jobs:
 
   cleanup_sourceforge_nightly:
     name: Clean Previous SourceForge Nightlies
-    if: ${{ vars.SOURCEFORGE_PROJECT != '' }}
-    needs: [updater_sourceforge, verify_sourceforge]
+    if: ${{ vars.SOURCEFORGE_PROJECT != '' && needs.upload_release_assets.outputs.prior_mirrors != '' }}
+    needs: [updater_sourceforge, verify_sourceforge, upload_release_assets]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -537,11 +535,13 @@ jobs:
 
       - name: Install script dependencies
         run: pnpm install --frozen-lockfile --filter @nyanpasu/scripts
-      - name: Retain current build and defer cleanup until old archives are ready
+
+      - name: Retain current and previous builds until older archives are ready
         run: pnpm run ops storage sourceforge-cleanup ./sourceforge-cleanup-report.json
         env:
           SOURCEFORGE_PROJECT: ${{ needs.verify_sourceforge.outputs.sourceforge_project }}
           SOURCEFORGE_BUILD_ID: ${{ needs.verify_sourceforge.outputs.sourceforge_build_id }}
+          PRIOR_MIRRORS: ${{ needs.upload_release_assets.outputs.prior_mirrors }}
           SOURCEFORGE_USERNAME: ${{ vars.SOURCEFORGE_USERNAME || secrets.SOURCEFORGE_USERNAME }}
           SOURCEFORGE_SSH_KEY: ${{ secrets.SOURCEFORGE_SSH_KEY }}
           SOURCEFORGE_KNOWN_HOSTS: ${{ secrets.SOURCEFORGE_KNOWN_HOSTS }}

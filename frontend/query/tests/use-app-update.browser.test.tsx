@@ -21,6 +21,7 @@ function snapshot(revision: number): AppUpdateSnapshot {
   return {
     revision,
     phase: 'idle',
+    core_compatibility: null,
     release: null,
     downloaded: 0,
     total: null,

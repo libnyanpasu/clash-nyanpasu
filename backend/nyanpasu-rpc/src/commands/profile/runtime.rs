@@ -45,7 +45,6 @@ pub async fn get_runtime_exists(client: RpcState<'_, NyanpasuClient>) -> Result<
 /// The guard fields the promoted runtime forced to the other value than the
 /// profiles set.
 #[nyanpasu_rpc::rpc(query)]
-#[specta::specta]
 pub async fn get_runtime_overridden_fields(
     client: RpcState<'_, NyanpasuClient>,
 ) -> Result<Vec<OverriddenField>> {

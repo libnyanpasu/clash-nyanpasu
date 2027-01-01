@@ -531,7 +531,11 @@ impl CoreLifecycleWorkflow {
             Some(nyanpasu_ipc::api::status::CoreStateDetail::Stopped { .. })
         );
         let target_type: nyanpasu_utils::core::CoreType = (&artifact.target).into();
-        let needs_stop = not_proven_stopped
+        // Parsed upstream checksums authorize local installation only. Such a
+        // download never enrolls a program or restarts the daemon's active core.
+        let local_only = artifact.record.provenance.is_local_only();
+        let needs_stop = !(local_only && status.host == ExecutionHost::Service)
+            && not_proven_stopped
             && (applied_kind.is_none() || applied_kind == wire_core_type_to_kind(&target_type));
         let service_error = |error: CoreError| RuntimeError::InstallCoreBinary {
             source: nyanpasu_contracts::core_install::InstallCoreBinaryError::Service {
@@ -547,11 +551,12 @@ impl CoreLifecycleWorkflow {
                     candidate_snapshot_id: None,
                 }
             })?;
-        let endpoint = if status.host == ExecutionHost::Service || service_requested {
-            self.core.service_store().await.map_err(service_error)?
-        } else {
-            self.core.local_endpoint()
-        };
+        let endpoint =
+            if !local_only && (status.host == ExecutionHost::Service || service_requested) {
+                self.core.service_store().await.map_err(service_error)?
+            } else {
+                self.core.local_endpoint()
+            };
         let ticket = if endpoint.host() == ExecutionHost::Service {
             endpoint.stage_core(artifact).await.map_err(service_error)?
         } else {

@@ -815,6 +815,7 @@
   "settings_clash_core_manager_card_in_use": "In use",
   "settings_clash_core_manager_variants": "Variants",
   "settings_clash_core_manager_bundled": "Bundled",
+  "settings_clash_core_manager_external": "External",
   "settings_clash_core_manager_managed": "Managed",
   "settings_clash_core_manager_invalid": "Damaged record",
   "settings_clash_core_manager_missing": "Not installed",

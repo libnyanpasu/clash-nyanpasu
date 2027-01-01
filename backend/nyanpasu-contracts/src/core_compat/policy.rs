@@ -35,8 +35,13 @@ pub enum SlotRule {
         min: Version,
         max_exclusive: Version,
     },
-    /// Verified alpha builds only. Unknown hashes cannot be ordered.
-    Exact { builds: BTreeSet<String> },
+    /// An exact allowlist by default. Older readers ignore the rolling opt-in
+    /// and see an empty allowlist, so they can still evaluate stable slots.
+    Exact {
+        builds: BTreeSet<String>,
+        #[serde(default)]
+        allow_rolling: bool,
+    },
     /// The application explicitly has no support for this slot.
     Unsupported,
 }
@@ -74,8 +79,12 @@ impl TryFrom<PolicyDocument> for CorePolicy {
                         && max_exclusive.pre.is_empty()
                         && min.cmp_precedence(max_exclusive) == Ordering::Less
                 }
-                SlotRule::Exact { builds } => {
+                SlotRule::Exact {
+                    builds,
+                    allow_rolling,
+                } => {
                     slot.is_alpha()
+                        && (!allow_rolling || builds.is_empty())
                         && builds
                             .iter()
                             .all(|build| identity::normalize(slot, build).as_ref() == Ok(build))
@@ -121,7 +130,10 @@ impl CorePolicy {
     /// Check whether a rolling release can be resolved without assuming a tag.
     pub fn check_rolling_slot(&self, slot: ClashCore) -> Result<(), BlockReason> {
         match &self.slots[&slot] {
-            SlotRule::Exact { builds } if builds.is_empty() => Err(BlockReason::UnknownBuild),
+            SlotRule::Exact {
+                builds,
+                allow_rolling: false,
+            } if builds.is_empty() => Err(BlockReason::UnknownBuild),
             SlotRule::Exact { .. } => Ok(()),
             SlotRule::Stable { .. } | SlotRule::Unsupported => Err(BlockReason::UnsupportedSlot),
         }
@@ -148,10 +160,13 @@ impl CorePolicy {
                 }
                 Ok(())
             }
-            SlotRule::Exact { builds } => {
+            SlotRule::Exact {
+                builds,
+                allow_rolling,
+            } => {
                 let build =
                     identity::normalize(slot, tag).map_err(|_| BlockReason::InvalidRecord)?;
-                if !builds.contains(&build) {
+                if !allow_rolling && !builds.contains(&build) {
                     return Err(BlockReason::UnknownBuild);
                 }
                 Ok(())

@@ -46,4 +46,5 @@ nyanpasu-paths = { path = '../nyanpasu-paths', features = ['test-support'] }
 nyanpasu-contracts = { path = '../nyanpasu-contracts', default-features = false, features = [
   'test-support'
 ] }
+strum.workspace = true
 tempfile = '3'

@@ -6425,7 +6425,8 @@ export type CoreSlot_Serialize = {
   installed_tags: string[]
 }
 
-export type CoreSource = 'bundled' | 'managed' | 'missing' | 'invalid'
+export type CoreSource =
+  'bundled' | 'external' | 'managed' | 'missing' | 'invalid'
 
 /**  A failure of locating the binary a core is started from. */
 export type CoreSpecError =

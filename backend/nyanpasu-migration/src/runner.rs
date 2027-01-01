@@ -1719,17 +1719,17 @@ schema_revision: {revision}
         let mut runner = case.runner();
         // No file yet, so the module starts at head: no step may run on a file
         // that `typed_config` is about to create at head.
-        assert_eq!(application_state(&runner), at_revision(5, false));
+        assert_eq!(application_state(&runner), at_revision(6, false));
         runner.run_pending().unwrap();
 
-        assert_eq!(application_stamp(&case), Some(5));
+        assert_eq!(application_stamp(&case), Some(6));
         assert_eq!(
             runner.store.task_state("application/window_close"),
             None,
             "nothing to convert in a file created at head"
         );
         let state = MigrationStore::load(&case.ctx.state_path()).unwrap();
-        assert_eq!(state.module_state("application"), at_revision(5, true));
+        assert_eq!(state.module_state("application"), at_revision(6, true));
         assert_application_loads(&case);
     }
 
@@ -1739,9 +1739,9 @@ schema_revision: {revision}
 
         case.runner().run_pending().unwrap();
 
-        assert_eq!(application_stamp(&case), Some(5));
+        assert_eq!(application_stamp(&case), Some(6));
         let state = MigrationStore::load(&case.ctx.state_path()).unwrap();
-        assert_eq!(state.module_state("application"), at_revision(5, true));
+        assert_eq!(state.module_state("application"), at_revision(6, true));
         assert_application_loads(&case);
     }
 
@@ -1783,7 +1783,7 @@ tray_menu_close_behavior: hide
         assert_eq!(application_state(&runner), at_revision(0, false));
         runner.run_pending().unwrap();
 
-        assert_eq!(application_stamp(&case), Some(5));
+        assert_eq!(application_stamp(&case), Some(6));
         let payload = application_config_payload(&case);
         assert!(!payload.contains_key("tray_menu_close_behavior"));
         assert_eq!(payload["window_close"]["tray_menu"], "hide");
@@ -1797,7 +1797,7 @@ tray_menu_close_behavior: hide
         assert_eq!(
             state.module_state("application"),
             ModuleState {
-                applied_revision: 5,
+                applied_revision: 6,
                 baseline_revision: 0,
                 stamped: true,
             }
@@ -1818,7 +1818,7 @@ tray_menu_close_behavior: hide
         assert_eq!(application_state(&runner), at_revision(0, true));
         runner.run_pending().unwrap();
 
-        assert_eq!(application_stamp(&case), Some(5));
+        assert_eq!(application_stamp(&case), Some(6));
         assert_eq!(
             application_config_payload(&case)["window_close"]["tray_menu"],
             "destroy"
@@ -1830,14 +1830,14 @@ tray_menu_close_behavior: hide
         let case = LegacyCase::empty();
         seed_typed_files(
             &case,
-            Some(5),
+            Some(6),
             "language: en
 ",
         );
         let before = std::fs::read_to_string(case.ctx.application_config_path()).unwrap();
 
         let mut runner = case.runner();
-        assert_eq!(application_state(&runner), at_revision(5, true));
+        assert_eq!(application_state(&runner), at_revision(6, true));
         runner.run_pending().unwrap();
 
         assert_eq!(
@@ -2144,9 +2144,46 @@ tray_menu_close_behavior: hide
         assert!(error.contains("lost the `_nyanpasu` stamp"), "{error}");
     }
 
+    fn old_core_selections() -> impl Iterator<Item = &'static str> {
+        use nyanpasu_config::application::ClashCore;
+        use strum::VariantArray as _;
+
+        ClashCore::VARIANTS
+            .iter()
+            .map(ClashCore::binary_name)
+            .chain(["clash", "clash-premium", "clash-meta"])
+    }
+
     #[test]
-    fn legacy_premium_selections_are_normalized_before_typed_creation() {
-        for core in ["clash", "clash-premium"] {
+    fn the_bundle_migration_preserves_preferences_and_later_core_choices() {
+        for core in old_core_selections() {
+            let case = LegacyCase::empty();
+            let settings = format!(
+                "core: {core}\nlanguage: en\ncore_variants:\n  meow-alpha: ['channel:alpha']\n"
+            );
+            seed_typed_files(&case, Some(5), &settings);
+            case.runner().run_pending().unwrap();
+
+            let payload = application_config_payload(&case);
+            assert_eq!(payload["core"], "mihomo", "{core}");
+            assert_eq!(payload["language"], "en");
+            assert_eq!(payload["core_variants"]["meow-alpha"][0], "channel:alpha");
+            assert_eq!(application_stamp(&case), Some(6));
+            assert_application_loads(&case);
+
+            case.runner().run_pending().unwrap();
+            assert_eq!(application_config_payload(&case), payload);
+        }
+
+        let case = LegacyCase::empty();
+        seed_typed_files(&case, Some(6), "core: meow-alpha\n");
+        case.runner().run_pending().unwrap();
+        assert_eq!(application_config_payload(&case)["core"], "meow-alpha");
+    }
+
+    #[test]
+    fn legacy_core_selections_start_with_the_bundled_core() {
+        for core in old_core_selections() {
             let case = LegacyCase::empty();
             std::fs::write(
                 case.ctx.nyanpasu_config_path(),
@@ -2157,7 +2194,7 @@ tray_menu_close_behavior: hide
             case.runner().run_pending().unwrap();
 
             assert_eq!(application_config_payload(&case)["core"], "mihomo");
-            assert_eq!(application_stamp(&case), Some(5));
+            assert_eq!(application_stamp(&case), Some(6));
             assert_application_loads(&case);
             case.runner().run_pending().unwrap();
             assert_eq!(application_config_payload(&case)["core"], "mihomo");
@@ -2177,7 +2214,7 @@ tray_menu_close_behavior: hide
             let payload = application_config_payload(&case);
             assert_eq!(payload["core"], "mihomo");
             assert_eq!(payload["language"], "en");
-            assert_eq!(application_stamp(&case), Some(5));
+            assert_eq!(application_stamp(&case), Some(6));
             assert_eq!(
                 runner.store.task_state("application/premium_core"),
                 Some(MigrationState::Completed)
@@ -2205,7 +2242,7 @@ tray_menu_close_behavior: hide
             application_config_payload(&case)["hotkeys"],
             yaml_serde::to_value(vec!["clash_mode_rule,Ctrl+R"]).unwrap()
         );
-        assert_eq!(application_stamp(&case), Some(5));
+        assert_eq!(application_stamp(&case), Some(6));
         assert_eq!(clash_config_stamp(&case), Some(6));
         assert_application_loads(&case);
         assert_clash_config_loads(&case);
@@ -2235,7 +2272,7 @@ tray_menu_close_behavior: hide
             yaml_serde::to_value(vec!["clash_mode_direct,Ctrl+D"]).unwrap()
         );
         assert_eq!(storage.read().unwrap(), None);
-        assert_eq!(application_stamp(&case), Some(5));
+        assert_eq!(application_stamp(&case), Some(6));
         assert_application_loads(&case);
         case.runner().run_pending().unwrap();
         assert_eq!(
@@ -2280,7 +2317,7 @@ tray_menu_close_behavior: hide
             application_config_payload(&case)["hotkeys"],
             yaml_serde::to_value(vec!["clash_mode_global,Ctrl+G"]).unwrap()
         );
-        assert_eq!(application_stamp(&case), Some(5));
+        assert_eq!(application_stamp(&case), Some(6));
         assert_eq!(clash_config_stamp(&case), Some(6));
         for step in ["application/script_hotkeys", "clash_config/script_mode"] {
             assert_eq!(

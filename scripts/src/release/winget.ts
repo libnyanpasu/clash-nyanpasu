@@ -37,7 +37,6 @@ export const WINGET_DEFAULTS = {
     'clash',
     'clash-meta',
     'clash-nyanpasu',
-    'clash-rs',
     'mihomo',
     'proxy',
     'rust',

@@ -104,7 +104,7 @@ mod tests {
             proxy_guard_interval: Application, "10", "20";
             theme_color: Application, "'#111111'", "'#222222'";
             web_ui_list: Clash, "[a]", "[b]";
-            clash_core: Application, "mihomo", "clash-rs";
+            clash_core: Discarded("only stable Mihomo ships with the app"), "mihomo", "clash-rs";
             clash_control_channel: Clash, "prefer_ipc", "http_only";
             clash_ipc_disable_http_controller: Clash, "true", "false";
             hotkeys: Application, "[a]", "[b]";

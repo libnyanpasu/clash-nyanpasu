@@ -105,7 +105,7 @@ fn policy_validates_every_slot_and_compares_in_the_right_domain() {
     assert_eq!(released.check_tag(stable, "v0.13.0"), Ok(()));
     document["slots"]["clash-rs"] =
         json!({"kind":"stable","min":"0.10.10","max_exclusive":"0.11.0"});
-    document["slots"]["meow-alpha"]["builds"] = json!(["alpha-33ec533"]);
+    document["slots"]["meow-alpha"] = json!({"kind": "exact", "builds": ["alpha-33ec533"]});
     let policy: CorePolicy = serde_json::from_value(document.clone()).unwrap();
     assert_eq!(policy.check_tag(stable, "0.10.9"), Err(BlockReason::TooOld));
     assert_eq!(policy.check_tag(stable, "0.10.10+build"), Ok(()));
@@ -138,6 +138,33 @@ fn policy_validates_every_slot_and_compares_in_the_right_domain() {
 }
 
 #[test]
+fn rolling_alpha_requires_explicit_opt_in_and_a_valid_build() {
+    let slot = ClashCore::MeowAlpha;
+    let mut doc: serde_json::Value = serde_json::from_slice(POLICY_BYTES).unwrap();
+    let current: CorePolicy = serde_json::from_value(doc.clone()).unwrap();
+    assert_eq!(current.check_rolling_slot(slot), Ok(()));
+    assert_eq!(current.check_tag(slot, "alpha-33ec533"), Ok(()));
+    assert_eq!(
+        current.check_tag(slot, "0.33.0"),
+        Err(BlockReason::InvalidRecord)
+    );
+
+    doc["slots"]["meow-alpha"]["builds"] = json!(["alpha-33ec533"]);
+    assert!(serde_json::from_value::<CorePolicy>(doc.clone()).is_err());
+
+    doc["slots"]["meow-alpha"] = json!({"kind": "exact", "builds": []});
+    let previous: CorePolicy = serde_json::from_value(doc).unwrap();
+    assert_eq!(
+        previous.check_rolling_slot(slot),
+        Err(BlockReason::UnknownBuild)
+    );
+    assert_eq!(
+        previous.check_tag(slot, "alpha-33ec533"),
+        Err(BlockReason::UnknownBuild)
+    );
+}
+
+#[test]
 fn stable_builds_keep_their_identity_and_alpha_commits_stop_at_forty_digits() {
     let id = CoreIdentity::from_banner(
         ClashCore::Mihomo,
@@ -151,20 +178,20 @@ fn stable_builds_keep_their_identity_and_alpha_commits_stop_at_forty_digits() {
     assert!(id.allows_replacement(ClashCore::Mihomo, "1.19.36+amd64"));
     assert!(id.allows_replacement(ClashCore::Mihomo, "v1.19.37"));
     let policy: CorePolicy = serde_json::from_slice(POLICY_BYTES).unwrap();
-    for (len, reason) in [
-        (6, BlockReason::InvalidRecord),
-        (7, BlockReason::UnknownBuild),
-        (40, BlockReason::UnknownBuild),
-        (41, BlockReason::InvalidRecord),
+    for (len, expected) in [
+        (6, Err(BlockReason::InvalidRecord)),
+        (7, Ok(())),
+        (40, Ok(())),
+        (41, Err(BlockReason::InvalidRecord)),
     ] {
         let hash = "a".repeat(len);
         assert_eq!(
             policy.check_tag(ClashCore::MihomoAlpha, &format!("alpha-{hash}")),
-            Err(reason)
+            expected
         );
         assert_eq!(
             policy.check_tag(ClashCore::ClashRsAlpha, &format!("0.14.0-alpha+sha.{hash}")),
-            Err(reason)
+            expected
         );
     }
 }

@@ -327,6 +327,10 @@ run's original workflow and scripts.
 
 ### Signed build resources
 
+Desktop packages include only stable Mihomo. Its base variant in the signed
+catalog uses x86-64-v2 on x64. Install other variants, ClashRS and Meow
+on demand in Core Manager.
+
 `prepare:check` filters tasks before building the Rust host tool. One locked
 Cargo invocation prepares all selected core and geodata outputs for the target
 architecture. For example, a Windows x64 runner can use

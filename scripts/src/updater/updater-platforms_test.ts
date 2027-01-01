@@ -280,6 +280,12 @@ test('policy validation checks all six slots in their own version domains', asyn
       slots: { ...policy.slots, ...changes },
     }).success
   const exact = (build: string) => ({ kind: 'exact', builds: [build] })
+  const rolling = { kind: 'exact', builds: [], allow_rolling: true }
+  assert.deepEqual(policy.slots['mihomo-alpha'], rolling)
+  assert.ok(!valid({ mihomo: rolling }))
+  assert.ok(
+    !valid({ 'mihomo-alpha': { ...rolling, builds: ['alpha-1234567'] } }),
+  )
   assert.ok(
     valid({
       'clash-rs-alpha': exact('0.14.0-alpha+sha.1234567'),

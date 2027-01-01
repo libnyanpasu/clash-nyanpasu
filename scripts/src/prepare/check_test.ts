@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import {
   computeRetryDelayMs,
@@ -139,6 +140,20 @@ test('runTask backs off between retries', async () => {
   assert.deepStrictEqual(sleeps, [2000, 4000])
 })
 
+test('the desktop bundle and manifest prepare only stable Mihomo as a core', async () => {
+  const config = JSON.parse(
+    await readFile(
+      new URL('../../../backend/tauri/tauri.conf.json', import.meta.url),
+      'utf8',
+    ),
+  )
+  assert.deepEqual(config.bundle.externalBin, [
+    'sidecar/mihomo',
+    'sidecar/nyanpasu-service',
+    'sidecar/nyanpasu-cli',
+  ])
+})
+
 test('one host invocation prepares only the requested target assets', () => {
   const host = 'x86_64-pc-windows-msvc'
   const target = 'aarch64-pc-windows-msvc'
@@ -157,7 +172,7 @@ test('one host invocation prepares only the requested target assets', () => {
   assert.equal(manifestCommand(only, host, 'win32', 'arm64'), undefined)
   const full = manifestCommand(tasks, host, 'win32', 'arm64', true)
   assert.ok(full)
-  assert.equal(full.filter((arg) => arg === '--asset').length, 6)
+  assert.equal(full.filter((arg) => arg === '--asset').length, 4)
   assert.equal(full[full.indexOf('--target') + 1], host)
   assert.equal(full[full.indexOf('--platform') + 1], 'windows-arm64')
   assert.ok(full.includes('--force') && full.includes('--locked'))
@@ -170,10 +185,10 @@ test('one host invocation prepares only the requested target assets', () => {
   assert.ok(!full.some((arg) => arg.includes('-alpha')))
   const subset = filterTasks(tasks, {
     platform: 'win32',
-    only: 'clash-rs,geoip',
+    only: 'mihomo,geoip',
   })
   assert.deepEqual(
     subset.map((task) => task.name),
-    ['clash-rs', 'geoip'],
+    ['mihomo', 'geoip'],
   )
 })

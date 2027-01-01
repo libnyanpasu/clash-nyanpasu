@@ -416,18 +416,34 @@ impl PathResolver {
         Ok(())
     }
 
+    /// The operator's explicit binary, without searching installation or development directories.
+    #[must_use]
+    pub fn core_binary_override(&self, executable_name: &str) -> Option<&Utf8Path> {
+        let overrides = &self.0.overrides;
+        [
+            overrides.core_binaries.get(executable_name),
+            overrides.default_core_binary.as_ref(),
+        ]
+        .into_iter()
+        .flatten()
+        .find(|path| path.exists())
+        .map(Utf8PathBuf::as_path)
+    }
+
     /// Search for a core binary: explicit override, install dir, then the
     /// development candidate. Checked on every call, because a binary may be downloaded
     /// after startup.
     pub fn find_binary_path(&self, executable_name: &str) -> io::Result<Utf8PathBuf> {
+        if let Some(path) = self.core_binary_override(executable_name) {
+            return Ok(path.to_owned());
+        }
+        self.find_bundled_binary(executable_name)
+    }
+
+    /// Search the application and development directories only for a known sidecar.
+    pub fn find_bundled_binary(&self, executable_name: &str) -> io::Result<Utf8PathBuf> {
         let context = &*self.0;
         [
-            context
-                .overrides
-                .core_binaries
-                .get(executable_name)
-                .cloned(),
-            context.overrides.default_core_binary.clone(),
             context
                 .install_dir
                 .as_ref()

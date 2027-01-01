@@ -1,4 +1,4 @@
-//! Rust typed cold-boot seeder for `application.yaml` (schema revision 4).
+//! Rust typed cold-boot seeder for `application.yaml`.
 //!
 //! Replaces fragile shell `uci-defaults` YAML templates: runs after `nyanpasu-migration` and
 //! writes a properly stamped `application.yaml` ONLY when none exists yet.
@@ -15,7 +15,7 @@ use nyanpasu_persistence::write::write_document;
 use snafu::{ResultExt as _, Snafu};
 
 /// Must match `nyanpasu_migration::modules::application::ApplicationDocument::SCHEMA_REVISION`.
-pub const APPLICATION_SCHEMA_REVISION: u64 = 5;
+pub const APPLICATION_SCHEMA_REVISION: u64 = 6;
 
 /// Default HTTPS LAN port seeded on OpenWrt cold boot.
 pub const DEFAULT_OPENWRT_HTTP_PORT: u16 = 7899;
@@ -158,7 +158,7 @@ pub fn is_fresh_install(paths: &PathResolver) -> bool {
         && !paths.nyanpasu_config_path().as_std_path().exists()
 }
 
-/// Atomically writes the OpenWrt cold-boot `application.yaml` (schema revision 4).
+/// Atomically writes the OpenWrt cold-boot `application.yaml`.
 ///
 /// Callers MUST gate this with [`is_fresh_install`] sampled before migrations so existing
 /// user configurations are never overwritten.
@@ -187,7 +187,7 @@ pub fn write_cold_boot_application_config(
     Ok(outcome)
 }
 
-/// Seeds `application.yaml` (schema revision 4) atomically if it does not already exist.
+/// Seeds `application.yaml` atomically if it does not already exist.
 ///
 /// Never overwrites an existing `application.yaml`.
 ///

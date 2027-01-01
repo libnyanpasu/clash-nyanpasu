@@ -56,13 +56,9 @@ export async function collectPortableContents(
   }
   const files = [
     mainEntryPath,
-    ...[
-      'mihomo.exe',
-      'nyanpasu-service.exe',
-      'nyanpasu-cli.exe',
-      'clash-rs.exe',
-      'meow.exe',
-    ].map((name) => path.join(buildDir, name)),
+    ...['mihomo.exe', 'nyanpasu-service.exe', 'nyanpasu-cli.exe'].map((name) =>
+      path.join(buildDir, name),
+    ),
   ]
   const directories = ['resources', 'skills', 'completions'].map((name) =>
     path.join(buildDir, name),

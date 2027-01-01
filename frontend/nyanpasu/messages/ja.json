@@ -779,6 +779,7 @@
   "settings_clash_core_manager_card_in_use": "使用中",
   "settings_clash_core_manager_variants": "ビルドの種類",
   "settings_clash_core_manager_bundled": "同梱",
+  "settings_clash_core_manager_external": "外部指定",
   "settings_clash_core_manager_managed": "管理対象",
   "settings_clash_core_manager_invalid": "記録が破損",
   "settings_clash_core_manager_missing": "未インストール",

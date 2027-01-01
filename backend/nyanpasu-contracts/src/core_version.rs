@@ -7,12 +7,21 @@ use nyanpasu_config::application::ClashCore;
 
 use crate::core_compat::{BlockReason, CoreIdentity, CoreProvenance};
 
-/// A managed record or a probe of the exact installation path. Never serialized.
+/// How the resolver located the program. Only bundled programs can be
+/// enrolled by the service from the application installation directory.
+#[derive(Clone, Debug)]
+pub enum CoreOrigin {
+    Bundled,
+    External,
+    Managed(CoreProvenance),
+}
+
+/// A managed record or a probe of the exact executable path. Never serialized.
 #[derive(Clone, Debug)]
 pub struct ResolvedCore {
     pub path: PathBuf,
     pub identity: CoreIdentity,
-    pub provenance: Option<CoreProvenance>,
+    pub origin: CoreOrigin,
 }
 
 /// Reads a core version at the time the consumer requests it.

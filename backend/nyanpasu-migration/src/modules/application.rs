@@ -34,12 +34,13 @@ static DNSPOD_CONSENT: MigrateDnspodConsent = MigrateDnspodConsent;
 static SCRIPT_HOTKEYS: MigrateScriptHotkeys = MigrateScriptHotkeys;
 static PREMIUM_CORE: MigratePremiumCore = MigratePremiumCore;
 static SYSTEM_THEME_COLOR: MigrateSystemThemeColor = MigrateSystemThemeColor;
-static STEPS: [&dyn MigrationStep; 5] = [
+static STEPS: [&dyn MigrationStep; 6] = [
     &WINDOW_CLOSE,
     &DNSPOD_CONSENT,
     &SCRIPT_HOTKEYS,
     &PREMIUM_CORE,
     &SYSTEM_THEME_COLOR,
+    &MigrateBundledCore,
 ];
 
 /// Revisions up to here were written without a stamp. Frozen: nothing before
@@ -51,7 +52,7 @@ pub struct ApplicationDocument;
 
 impl StampedDocument for ApplicationDocument {
     const DOCUMENT: &'static str = "application";
-    const SCHEMA_REVISION: u64 = 5;
+    const SCHEMA_REVISION: u64 = 6;
 }
 
 /// How the running app reads and writes `application.yaml`.
@@ -400,6 +401,50 @@ fn follow_system_over_default_color(payload: &mut Mapping) {
             .is_some_and(|color| color.eq_ignore_ascii_case(LEGACY_DEFAULT_THEME_COLOR))
     {
         *color = Value::Null;
+    }
+}
+
+/// Switch once while upgrading. Subsequent selections are read at revision 6.
+struct MigrateBundledCore;
+
+impl MigrationStep for MigrateBundledCore {
+    fn id(&self) -> &'static str {
+        "application/bundled_core"
+    }
+
+    fn module(&self) -> &'static str {
+        ApplicationDocument::DOCUMENT
+    }
+
+    fn revision(&self) -> u64 {
+        6
+    }
+
+    fn introduced_in(&self) -> &'static Version {
+        &VERSION_2_0_0
+    }
+
+    fn name(&self) -> &'static str {
+        "MigrateBundledCore"
+    }
+
+    fn run(&self, ctx: &mut Ctx) -> Result<(), super::super::OperationError> {
+        use nyanpasu_config::application::ClashCore;
+
+        let path = ctx.application_config_path();
+        let file = read_document(&path, self.module())
+            .map_err(Error::from)?
+            .context(FindDocumentSnafu { path: &path })?;
+        let mut payload = file.payload;
+        normalize_premium_core(&mut payload);
+        if let Some(core) = payload.get_mut("core")
+            && yaml_serde::from_value::<ClashCore>(core.clone()).is_ok()
+        {
+            *core = Value::from(ClashCore::Mihomo.binary_name());
+        }
+        write::write_document(&path, self.module(), self.revision(), payload, None)
+            .map_err(Error::from)?;
+        Ok(())
     }
 }
 

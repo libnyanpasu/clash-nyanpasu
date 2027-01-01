@@ -3,7 +3,10 @@
 use std::collections::BTreeSet;
 
 use nyanpasu_config::application::{ClashCore, NyanpasuAppConfigPatch};
-use nyanpasu_contracts::core_compat::{BlockReason, CorePolicy, CoreProvenance, POLICY_BYTES};
+use nyanpasu_contracts::{
+    core_compat::{BlockReason, CorePolicy, CoreProvenance, POLICY_BYTES},
+    core_version::CoreOrigin,
+};
 use nyanpasu_updater::catalog::{CoreCatalog, CoreVariantInfo};
 use serde::Serialize;
 use specta::Type;
@@ -15,6 +18,7 @@ use super::{NyanpasuClient, Result};
 #[serde(rename_all = "snake_case")]
 pub enum CoreSource {
     Bundled,
+    External,
     Managed,
     Missing,
     Invalid,
@@ -76,9 +80,10 @@ impl NyanpasuClient {
             let mut unanchored = false;
             let (source, version, blocked) = match self.inner.core_versions.resolve(core).await {
                 Ok(program) => {
-                    let source = match program.provenance {
-                        None => CoreSource::Bundled,
-                        Some(CoreProvenance::Manifest { tags, anchored }) => {
+                    let source = match program.origin {
+                        CoreOrigin::Bundled => CoreSource::Bundled,
+                        CoreOrigin::External => CoreSource::External,
+                        CoreOrigin::Managed(CoreProvenance::Manifest { tags, anchored }) => {
                             installed_tags = tags;
                             unanchored = !anchored;
                             CoreSource::Managed

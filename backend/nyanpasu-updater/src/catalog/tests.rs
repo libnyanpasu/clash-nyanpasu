@@ -66,6 +66,21 @@ fn musl_prefers_a_native_build_without_overriding_explicit_choices() {
 }
 
 #[test]
+fn rolling_variants_are_installable_with_upstream_checksums() {
+    let current = serde_json::from_slice(POLICY_BYTES).unwrap();
+    for &platform in SupportedPlatform::VARIANTS {
+        let catalog = CoreCatalog::open(fixture(), platform, now()).unwrap();
+        for &slot in ClashCore::VARIANTS.iter().filter(|slot| slot.is_alpha()) {
+            for variant in catalog.variants(slot).unwrap() {
+                let view = catalog.describe_variant(slot, variant, &current, Some(&current), None);
+                assert_eq!(view.checksum, manifest_core::ChecksumKind::Parsed);
+                assert_eq!(view.blocked, None, "{platform:?} {slot} {}", variant.id);
+            }
+        }
+    }
+}
+
+#[test]
 fn remote_variants_defer_the_exact_build_check_to_live_resolution() {
     use nyanpasu_contracts::core_compat::BlockReason;
 
@@ -73,6 +88,7 @@ fn remote_variants_defer_the_exact_build_check_to_live_resolution() {
     let slot = ClashCore::MihomoAlpha;
     let variant = catalog.resolve(slot, None).unwrap();
     let mut doc: serde_json::Value = serde_json::from_slice(POLICY_BYTES).unwrap();
+    doc["slots"]["mihomo-alpha"] = serde_json::json!({"kind":"exact","builds":[]});
     let empty: CorePolicy = serde_json::from_value(doc.clone()).unwrap();
     doc["slots"]["mihomo-alpha"]["builds"] = serde_json::json!(["alpha-1234567"]);
     let approved = serde_json::from_value(doc).unwrap();
@@ -82,6 +98,28 @@ fn remote_variants_defer_the_exact_build_check_to_live_resolution() {
     for (current, target) in [(&empty, None), (&approved, Some(&empty))] {
         let view = catalog.describe_variant(slot, variant, current, target, None);
         assert_eq!(view.blocked, Some(BlockReason::UnknownBuild));
+    }
+}
+
+#[tokio::test]
+async fn desktop_mihomo_defaults_to_the_signed_v2_artifact_on_x64() {
+    let policy = serde_json::from_slice(POLICY_BYTES).unwrap();
+    for platform in [
+        SupportedPlatform::WindowsX86_64,
+        SupportedPlatform::LinuxAmd64,
+        SupportedPlatform::DarwinX64,
+    ] {
+        let catalog = CoreCatalog::open(fixture(), platform, now()).unwrap();
+        let plan = catalog
+            .plan_core(&Client::new(), ClashCore::Mihomo, None, &policy, None, None)
+            .await
+            .unwrap();
+        assert!(plan.anchored());
+        assert!(
+            plan.artifact().contains("-amd64-v2-"),
+            "{}",
+            plan.artifact()
+        );
     }
 }
 

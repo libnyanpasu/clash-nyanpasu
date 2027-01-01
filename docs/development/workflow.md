@@ -241,7 +241,7 @@ For changes to worktree preparation tooling, verify clone support and write isol
 `git worktree add` does not create any of them. Do not download the same ~255MB
 again in every worktree. Copy `sidecar/` and `resources/` from an existing
 checkout whose pins and host platform/architecture match, then run
-`prepare:check` to fill anything missing. It checks the three stable cores and
+`prepare:check` to fill anything missing. It checks stable Mihomo and the
 three geo databases against the signed catalog, their stamps and the local file
 digests. Compare the service version stamp with the
 `backend/nyanpasu-runtime` gitlink for `nyanpasu-service`, and on Windows the

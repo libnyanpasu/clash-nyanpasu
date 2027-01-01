@@ -24,7 +24,15 @@ const unsupported = z.strictObject({ kind: z.literal('unsupported') })
 const stableSlot = z.union([stable, unsupported])
 const alphaSlot = (build: z.ZodString) =>
   z.union([
-    z.strictObject({ kind: z.literal('exact'), builds: z.array(build) }),
+    z
+      .strictObject({
+        kind: z.literal('exact'),
+        builds: z.array(build),
+        allow_rolling: z.boolean().optional(),
+      })
+      .refine(
+        ({ builds, allow_rolling }) => !allow_rolling || builds.length === 0,
+      ),
     unsupported,
   ])
 const commitSlot = alphaSlot(z.string().regex(/^alpha-[0-9a-f]{7,40}$/))

@@ -34,6 +34,14 @@ describe('demo application handlers', () => {
     expect(names.has('open_candidate_config_window')).toBe(false)
   })
 
+  it('reports only stable Mihomo as bundled in the demo catalog', async () => {
+    const rpc = createRpcClient(createDemoBackend().transport)
+    const slots = await rpc.listCoreSlotsSummary()
+    expect(slots.filter((slot) => slot.source === 'bundled')).toMatchObject([
+      { core: 'mihomo' },
+    ])
+  })
+
   it('computes Material 3 Expressive themes and HCT channels via WASM', async () => {
     const demo = createDemoBackend()
     const rpc = createRpcClient(demo.transport)

@@ -32,6 +32,7 @@ import type {
 
 export const SOURCE_LABELS = {
   bundled: m.settings_clash_core_manager_bundled,
+  external: m.settings_clash_core_manager_external,
   managed: m.settings_clash_core_manager_managed,
   invalid: m.settings_clash_core_manager_invalid,
   missing: m.settings_clash_core_manager_missing,
@@ -39,6 +40,7 @@ export const SOURCE_LABELS = {
 
 export const SOURCE_BADGE_VARIANT = {
   bundled: 'neutral',
+  external: 'outline',
   managed: 'primary',
   invalid: 'error',
   missing: 'outline',

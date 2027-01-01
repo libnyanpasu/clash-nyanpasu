@@ -300,7 +300,7 @@ windows-sys = { version = '0.101', features = [
 ] }
 # windows-core and webview2-com must stay in lockstep with the versions used
 # by tauri/wry, since we cast COM interfaces obtained from tauri's webview.
-windows-core = '0.62'
+windows-core = '0.101'
 webview2-com = '0.39'
 
 [dev-dependencies]

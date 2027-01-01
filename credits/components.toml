@@ -34,27 +34,6 @@ license = 'Apache-2.0'
 notes = 'Release 0.4.0, ported to Rust in nyanpasu-color of libnyanpasu/nyanpasu-slint.'
 
 [[component]]
-name = 'clash-rs'
-kind = 'sidecar'
-homepage = 'https://github.com/oxi-proxy/clash-rs'
-license = 'Apache-2.0'
-license-files = [
-  'licenses/clash-rs-LICENSE.txt',
-  'licenses/clash-rs-NOTICE.txt'
-]
-bundles = ['sidecar/clash-rs']
-notes = 'License and notice at commit 39282d29e421; the notice puts builds with the tuic feature under GPL-3.0.'
-
-[[component]]
-name = 'meow'
-kind = 'sidecar'
-homepage = 'https://github.com/meow-rs/meow-rs'
-license = 'MIT'
-license-files = ['licenses/meow-LICENSE.txt']
-bundles = ['sidecar/meow']
-notes = 'License at commit daafe055421b.'
-
-[[component]]
 name = 'nyanpasu-service'
 kind = 'sidecar'
 homepage = 'https://github.com/libnyanpasu/nyanpasu-runtime'

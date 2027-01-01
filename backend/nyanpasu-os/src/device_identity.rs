@@ -189,7 +189,7 @@ fn get_device_os() -> &'static str {
 // ---------------------------------------------------------------------------
 
 fn get_os_version() -> String {
-    sysinfo::System::os_version().unwrap_or_else(|| "unknown".to_string())
+    sysinfo::System::os_version().unwrap_or_else(|_| "unknown".to_string())
 }
 
 // ---------------------------------------------------------------------------

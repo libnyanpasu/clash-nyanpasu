@@ -73,13 +73,13 @@ fn add_core(
 }
 
 /// Refreshes only the parent PID. The reporter remains responsive on its UI thread.
-fn wait_for_parent(parent_pid: u32, fraction: &mut dyn FnMut(f32)) {
+fn wait_for_parent(parent_pid: u32, fraction: &mut dyn FnMut(f32)) -> Result<(), sysinfo::Error> {
     use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
     if parent_pid == 0 {
-        return;
+        return Ok(());
     }
     let pid = Pid::from_u32(parent_pid);
-    let mut system = System::new();
+    let mut system = System::new()?;
     loop {
         system.refresh_processes_specifics(
             ProcessesToUpdate::Some(&[pid]),
@@ -87,7 +87,7 @@ fn wait_for_parent(parent_pid: u32, fraction: &mut dyn FnMut(f32)) {
             ProcessRefreshKind::nothing(),
         );
         if system.process(pid).is_none() {
-            break;
+            return Ok(());
         }
         fraction(0.);
         std::thread::sleep(Duration::from_millis(200));
@@ -109,7 +109,8 @@ pub fn diagnose(
         (
             Step::Host,
             Box::new(|_, report, _| {
-                let host = nyanpasu_diagnose::host::collect_host_info();
+                let host =
+                    nyanpasu_diagnose::host::collect_host_info().map_err(|e| e.to_string())?;
                 let error = host.gpu_error.clone();
                 report.host(&host);
                 error.map_or(Ok(()), Err)
@@ -164,7 +165,7 @@ pub fn diagnose(
                         .block_on(client.export_core_logs(home()))
                         .map_err(|e| e.to_string())?
                 } else {
-                    wait_for_parent(parent_pid, fraction);
+                    wait_for_parent(parent_pid, fraction).map_err(|e| e.to_string())?;
                     let mut store = RedbCoreLogStore::open_for_export(
                         paths.app_logs_dir().join("core").into_std_path_buf(),
                     )
@@ -324,7 +325,8 @@ mod tests {
                 child.kill().unwrap();
                 child.wait().unwrap();
             }
-        });
+        })
+        .unwrap();
         assert!(polls >= 1);
     }
     #[test]

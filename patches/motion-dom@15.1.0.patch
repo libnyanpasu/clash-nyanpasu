@@ -1,8 +1,8 @@
 diff --git a/dist/cjs/index.js b/dist/cjs/index.js
-index 31f964eed6495ff30949a006645704bbd7a714e9..84100435e0ce2e856cc4fb0153c81c6bfbe5d58c 100644
+index 0cc649eed3fd4488c8e1d0e62917ae2005ae4274..0c5cf0e344dda24a6efb2b8dc01f5722b16916a5 100644
 --- a/dist/cjs/index.js
 +++ b/dist/cjs/index.js
-@@ -9319,6 +9319,9 @@ const starting = [];
+@@ -9480,6 +9480,9 @@ const starting = [];
   */
  const isCorrecting = (node) => {
      const { projectionDelta, treeScale } = node;
@@ -13,10 +13,10 @@ index 31f964eed6495ff30949a006645704bbd7a714e9..84100435e0ce2e856cc4fb0153c81c6b
          projectionDelta.y.scale * treeScale.y !== 1) {
          const values = node.animationValues || node.latestValues;
 diff --git a/dist/es/projection/node/create-projection-node.mjs b/dist/es/projection/node/create-projection-node.mjs
-index 77e9afb631d216725ecbf0e2a29f8dd5354cd197..efc8a049200bfc2d04f876a392868335f03edf96 100644
+index 814a9df4b7aa71f5431753ae02de7c8acf2f2430..b1a3deaf962b795bd3c491b3d461663a82bd37b5 100644
 --- a/dist/es/projection/node/create-projection-node.mjs
 +++ b/dist/es/projection/node/create-projection-node.mjs
-@@ -75,6 +75,9 @@ const starting = [];
+@@ -76,6 +76,9 @@ const starting = [];
   */
  const isCorrecting = (node) => {
      const { projectionDelta, treeScale } = node;
@@ -27,10 +27,10 @@ index 77e9afb631d216725ecbf0e2a29f8dd5354cd197..efc8a049200bfc2d04f876a392868335
          projectionDelta.y.scale * treeScale.y !== 1) {
          const values = node.animationValues || node.latestValues;
 diff --git a/dist/motion-dom.dev.js b/dist/motion-dom.dev.js
-index 1a94de5b84791b14edcbd3b1c1d2042e82db0e61..407e29b4d92e44e4c93d2d2f0848a66360210472 100644
+index 90df036ac90529266a86ea873b338cb09008ba58..bac3736110221631f0096d08e7bb04fa2e58c85c 100644
 --- a/dist/motion-dom.dev.js
 +++ b/dist/motion-dom.dev.js
-@@ -9310,6 +9310,9 @@
+@@ -9471,6 +9471,9 @@
       */
      const isCorrecting = (node) => {
          const { projectionDelta, treeScale } = node;

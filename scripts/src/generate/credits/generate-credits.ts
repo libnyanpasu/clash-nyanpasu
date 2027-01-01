@@ -69,7 +69,7 @@ async function cargoAbout(): Promise<string> {
         '--output-file',
         output,
       ],
-      'cargo-about (install it with `cargo binstall cargo-about@0.9.2`)',
+      'cargo-about (install it with `cargo binstall cargo-about@0.9.3`)',
     )
     return await readFile(output, 'utf8')
   } finally {

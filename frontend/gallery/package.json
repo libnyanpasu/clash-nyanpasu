@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@fontsource-variable/inter": "5.3.2",
+    "@fontsource-variable/inter": "6.0.2",
     "@internationalized/date": "3.12.4",
     "@nyanpasu/hooks": "workspace:^",
     "@nyanpasu/theme": "workspace:^",
@@ -18,16 +18,16 @@
     "@nyanpasu/utils": "workspace:^",
     "class-variance-authority": "0.7.1",
     "es-toolkit": "1.54.0",
-    "motion": "15.0.2",
+    "motion": "15.1.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@csstools/normalize.css": "12.1.1",
-    "@iconify/json": "2.2.573",
+    "@iconify/json": "2.2.575",
     "@tailwindcss/vite": "4.3.5",
-    "@types/node": "26.6.11",
-    "@types/react": "19.3.3",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.4.0",
     "tailwindcss": "4.3.5",

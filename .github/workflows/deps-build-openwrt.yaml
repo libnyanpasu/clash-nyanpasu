@@ -208,7 +208,28 @@ jobs:
           SDK_SHA256="$(printf '%s\n' "$SDK_RESOLUTION" | sed -n 's/^sha256=//p')"
           test -n "$SDK_URL"
           test -n "$SDK_SHA256"
-          curl --http1.1 -fsSL --retry 5 --retry-delay 5 --retry-all-errors --connect-timeout 30 "$SDK_URL" -o /tmp/openwrt-sdk.tar.zst
+
+          # A fresh curl process resumes from the bytes saved by the previous attempt.
+          max_attempts=20
+          for ((attempt = 1; attempt <= max_attempts; attempt++)); do
+            curl_exit=0
+            http_code="$(curl --http1.1 -fsSL -C - --connect-timeout 30 \
+              --speed-time 30 --speed-limit 1024 --write-out '%{http_code}' \
+              "$SDK_URL" -o /tmp/openwrt-sdk.tar.zst)" || curl_exit=$?
+            # curl can report success for HTTP 416 when resuming.
+            if [[ $curl_exit == 33 || $http_code == 416 ]]; then
+              rm -f /tmp/openwrt-sdk.tar.zst
+            elif ((curl_exit == 0)); then
+              break
+            fi
+
+            echo "OpenWrt SDK download attempt $attempt/$max_attempts failed (curl $curl_exit, HTTP $http_code)" >&2
+            if ((attempt == max_attempts)); then
+              exit 1
+            fi
+            sleep 5
+          done
+
           printf '%s  %s\n' "$SDK_SHA256" /tmp/openwrt-sdk.tar.zst | sha256sum -c -
           tar --zstd -xf /tmp/openwrt-sdk.tar.zst -C /tmp/openwrt-sdk --strip-components=1
           /tmp/openwrt-sdk/scripts/feeds update luci

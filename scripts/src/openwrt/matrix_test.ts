@@ -203,11 +203,31 @@ test('workflow matrix builds the canonical apk targets without duplicated URLs',
     assert.equal(entry.muslArch, target.muslArch)
   }
   assert.match(workflow, /pnpm run ops openwrt package-sdk --resolve-sdk/)
+})
+
+test('SDK downloads resume interrupted transfers and verify SHA-256 before extraction', async () => {
+  const workflow = await readFile(WORKFLOW_PATH, 'utf8')
+  const start = workflow.indexOf('Download and extract OpenWrt SDK')
+  const end = workflow.indexOf('Package OpenWrt artifacts', start)
+  assert.ok(start >= 0 && end > start)
+  const download = workflow.slice(start, end)
+
+  assert.match(download, /max_attempts=20\s+for .*attempt <= max_attempts/)
+  assert.match(download, /curl --http1\.1 -fsSL -C - /)
+  assert.doesNotMatch(download, /--retry/)
+  assert.match(download, /--write-out '%{http_code}'/)
   assert.match(
-    workflow,
-    /curl --http1\.1 .*--retry 5 .*--retry-all-errors .*"\$SDK_URL"/,
+    download,
+    /\$curl_exit == 33 \|\| \$http_code == 416 .*then\s+rm -f \/tmp\/openwrt-sdk\.tar\.zst/,
   )
-  assert.match(workflow, /sha256sum -c -/)
+
+  const checksum = download.indexOf(
+    `printf '%s  %s\\n' "$SDK_SHA256" /tmp/openwrt-sdk.tar.zst | sha256sum -c -`,
+  )
+  assert.ok(checksum > download.indexOf('curl --http1.1'))
+  assert.ok(
+    download.indexOf('tar --zstd -xf /tmp/openwrt-sdk.tar.zst') > checksum,
+  )
 })
 
 test('musl binary workflow builds aarch64 natively against musl headers', async () => {

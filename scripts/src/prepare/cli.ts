@@ -10,6 +10,7 @@ export interface CliCargoPlan {
   command: string
   args: string[]
   cwd: string
+  env?: CommandOptions['env']
   targetBinaryPath: string
   isCross: boolean
 }
@@ -54,6 +55,9 @@ export function planCliCargoBuild(options: {
     isCross && platform === 'linux' && sidecarHost.includes('linux')
 
   const command = useCrossContainer ? 'cross' : 'cargo'
+  const env = useCrossContainer
+    ? { NYANPASU_REPO_ROOT: workspaceRoot }
+    : undefined
   const cwd = useCrossContainer
     ? path.join(workspaceRoot, 'backend')
     : workspaceRoot
@@ -81,7 +85,7 @@ export function planCliCargoBuild(options: {
     `nyanpasu-cli${ext}`,
   )
 
-  return { command, args, cwd, targetBinaryPath, isCross }
+  return { command, args, cwd, env, targetBinaryPath, isCross }
 }
 
 export async function prepareCliSidecarAndCompletions(
@@ -109,6 +113,7 @@ export async function prepareCliSidecarAndCompletions(
     )
     const result = await exec(plan.command, {
       cwd: plan.cwd,
+      env: plan.env,
       args: plan.args,
       stdout: 'piped',
       stderr: 'piped',

@@ -1,6 +1,6 @@
 import { cva, type VariantProps } from 'class-variance-authority'
 import { useReducedMotion } from 'motion/react'
-import { ComponentProps, useEffect, useId, useState } from 'react'
+import { ComponentProps, Fragment, useEffect, useId, useState } from 'react'
 import { cn } from '@nyanpasu/utils'
 import { CircleSVG } from './circle'
 
@@ -515,8 +515,10 @@ export function LinearProgress({
       data-indeterminate={indeterminate ? 'true' : undefined}
       {...props}
     >
+      {/* Without keys React turns the full-width indeterminate track into the
+          indicator, whose width transition then shrinks it from 100%. */}
       {indeterminate ? (
-        <>
+        <Fragment key="indeterminate">
           <div
             className={cn(
               linearTrackVariants({ variant, size }),
@@ -550,9 +552,9 @@ export function LinearProgress({
           >
             {variant === 'wavy' && <LinearWaveOverlay size={size} />}
           </div>
-        </>
+        </Fragment>
       ) : (
-        <>
+        <Fragment key="determinate">
           {showActive && (
             <div
               className={cn(
@@ -600,7 +602,7 @@ export function LinearProgress({
               )}
             </div>
           )}
-        </>
+        </Fragment>
       )}
     </div>
   )

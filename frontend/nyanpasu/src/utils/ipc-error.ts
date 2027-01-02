@@ -1171,6 +1171,10 @@ function hostName(host: ExecutionHost): string {
 
 function coreReasonMessage(kind: CoreErrorKind): string {
   switch (kind) {
+    case 'untrusted_install_directory':
+    case 'invalid_signed_manifest':
+    case 'unsigned_archive':
+      return m.error_runtime_core_service_evidence()
     case 'core_not_ingested':
     case 'ingest_rejected':
       return coreBlockMessage('service_not_ready')

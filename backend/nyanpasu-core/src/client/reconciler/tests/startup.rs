@@ -84,6 +84,7 @@ pub(super) struct HostEndpoint {
     lose_reconcile: AtomicBool,
     refuse_reconcile: AtomicBool,
     lost: StdMutex<Vec<OperationId>>,
+    refuse_enrollment: AtomicBool,
     fail_finish: AtomicBool,
     finished: StdMutex<Vec<nyanpasu_ipc::api::core::ingest::FinishReq>>,
 }
@@ -101,6 +102,7 @@ impl HostEndpoint {
             lose_reconcile: AtomicBool::new(false),
             refuse_reconcile: AtomicBool::new(false),
             lost: StdMutex::new(Vec::new()),
+            refuse_enrollment: AtomicBool::default(),
             fail_finish: AtomicBool::default(),
             finished: StdMutex::default(),
         })
@@ -113,6 +115,20 @@ impl HostEndpoint {
 
 #[async_trait::async_trait]
 impl ControlEndpoint for HostEndpoint {
+    async fn ensure_core(
+        &self,
+        _program: &nyanpasu_contracts::core_version::ResolvedCore,
+    ) -> Result<(), CoreError> {
+        if self.refuse_enrollment.load(Ordering::SeqCst) {
+            return Err(CoreError::new(
+                CoreErrorKind::UnsignedArchive,
+                "missing signed source",
+                false,
+            ));
+        }
+        Ok(())
+    }
+
     async fn stage_core(
         &self,
         artifact: &PreparedCoreBinary,
@@ -254,6 +270,7 @@ impl ServiceProcessControl for FakeDaemon {
             DaemonState::Running => {
                 let detail = self.host.delegate.status().await.ok().and_then(|s| s.state);
                 Some(StatusResBody {
+                    build_id: None,
                     core_compat_sha256: Some(crate::service::compat::policy_digest()),
                     log_query_version: None,
                     version: Cow::Borrowed(*self.version.lock().unwrap()),
@@ -283,8 +300,9 @@ impl ServiceProcessControl for FakeDaemon {
             DaemonState::NotInstalled | DaemonState::Stopped => None,
         };
         Ok(serde_json::to_string(&StatusInfo {
+            ipc_reachable: None,
             name: Cow::Borrowed("nyanpasu-service"),
-            version: Cow::Borrowed("test"),
+            version: Cow::Borrowed(crate::service::compat::BUNDLED_VERSION),
             status: match state {
                 DaemonState::NotInstalled => ServiceStatus::NotInstalled,
                 DaemonState::Stopped => ServiceStatus::Stopped,
@@ -320,7 +338,7 @@ impl ServiceProcessControl for FakeDaemon {
             self.release.notified().await;
         }
         self.updates.fetch_add(1, Ordering::SeqCst);
-        *self.version.lock().unwrap() = "3.0.0";
+        *self.version.lock().unwrap() = crate::service::compat::BUNDLED_VERSION;
         Ok(())
     }
 }
@@ -360,7 +378,7 @@ impl Default for Setup {
             daemon: DaemonState::NotInstalled,
             residual: false,
             clash: crate::client::test_support::test_clash_config(),
-            version: "3.0.0",
+            version: crate::service::compat::BUNDLED_VERSION,
             hold_update: false,
             command_timeout: Duration::from_secs(100),
             handoff_budget: None,
@@ -1489,101 +1507,102 @@ async fn a_stop_after_a_waiting_start_proves_ownership_without_applying() {
     );
 }
 
-/// S21 (review 3 #3): the ServiceActor's startup update outlived its bound
-/// and is still running while the daemon already probes `Ready`. Startup
-/// decides nothing past it, whichever host is asked for: nothing is
-/// submitted and nothing adopted until the update ends, and the next attempt
-/// after that is Ready.
+#[tokio::test]
+async fn local_intent_leaves_an_incompatible_service_alone() {
+    let g = graph(Setup {
+        service_mode: false,
+        daemon: DaemonState::Running,
+        version: "1.4.5",
+        ..Setup::default()
+    })
+    .await;
+    assert_eq!(g.daemon.updates.load(Ordering::SeqCst), 0);
+}
+
+/// An update that outlives its bound must hold back adoption even when the daemon reports Ready.
 #[tokio::test]
 async fn a_startup_update_still_running_holds_back_submission_and_adoption() {
-    for service_mode in [true, false] {
-        let g = graph(Setup {
-            service_mode,
-            daemon: DaemonState::Running,
-            version: "1.4.5",
-            hold_update: true,
-            command_timeout: Duration::from_millis(50),
-            ..Setup::default()
-        })
-        .await;
-        g.daemon.held.notified().await;
-        *g.daemon.version.lock().unwrap() = "3.0.0";
+    let g = graph(Setup {
+        service_mode: true,
+        daemon: DaemonState::Running,
+        version: "1.4.5",
+        hold_update: true,
+        command_timeout: Duration::from_millis(50),
+        ..Setup::default()
+    })
+    .await;
+    g.daemon.held.notified().await;
+    *g.daemon.version.lock().unwrap() = crate::service::compat::BUNDLED_VERSION;
 
-        let report = g.start().await;
+    let report = g.start().await;
 
-        assert!(
-            matches!(
-                &report.outcome,
-                StartupOutcome::ReadyDegraded {
-                    health: ConvergenceHealth::WaitingDependency,
-                    reason,
-                } if reason.contains("still running")
-            ),
-            "{report:?}"
-        );
-        assert!(g.log().is_empty());
-        assert_eq!(g.host(), ExecutionHost::Local);
-        assert_eq!(
-            g.service
-                .adopt_if_ready()
-                .await
-                .err()
-                .map(|error| error.kind),
-            Some(Some(CoreErrorKind::OperationConflict))
-        );
-
-        // A change that passed its check while the update runs waits too,
-        // and names the build it was checked with.
-        use struct_patch::Patch as _;
-        let mut next = g.clash.snapshot().state.clone();
-        next.overrides.apply(
-            nyanpasu_config::clash::config::overrides::ClashGuardOverridesPatch {
-                mode: Some(nyanpasu_config::clash::config::overrides::Mode::Global),
-                ..Default::default()
-            },
-        );
-        let source = super::mutations::commit_source(&g.clash, next)
+    assert!(
+        matches!(
+            &report.outcome,
+            StartupOutcome::ReadyDegraded {
+                health: ConvergenceHealth::WaitingDependency,
+                reason,
+            } if reason.contains("still running")
+        ),
+        "{report:?}"
+    );
+    assert!(g.log().is_empty());
+    assert_eq!(g.host(), ExecutionHost::Local);
+    assert_eq!(
+        g.service
+            .adopt_if_ready()
             .await
-            .unwrap();
-        let status = super::mutations::settled(&g.client, source).await;
-        let super::super::Conclusion::Waiting { cause } = &status.conclusion else {
-            panic!("expected a wait: {:?}", status.conclusion);
-        };
-        let id = cause
-            .candidate_snapshot_id()
-            .expect("the wait names the checked build")
-            .clone();
-        assert_eq!(
-            crate::client::configuration_status::runtime_convergence(&status).candidate_snapshot_id,
-            Some(id.clone())
-        );
-        let mode = g
-            .candidates
-            .inspect(&id, |archive, _| {
-                Ok(archive.graph.restore(archive.final_node).unwrap()["mode"].clone())
-            })
-            .await
-            .unwrap();
-        assert_eq!(mode, "global");
+            .err()
+            .map(|error| error.kind),
+        Some(Some(CoreErrorKind::OperationConflict))
+    );
 
-        g.daemon.release.notify_one();
-        tokio::time::timeout(Duration::from_secs(5), async {
-            while !matches!(g.conclusion(), "Converged" | "Inactive") {
-                g.tick().await;
-                tokio::task::yield_now().await;
-            }
+    // A change that passed its check while the update runs waits too,
+    // and names the build it was checked with.
+    use struct_patch::Patch as _;
+    let mut next = g.clash.snapshot().state.clone();
+    next.overrides.apply(
+        nyanpasu_config::clash::config::overrides::ClashGuardOverridesPatch {
+            mode: Some(nyanpasu_config::clash::config::overrides::Mode::Global),
+            ..Default::default()
+        },
+    );
+    let source = super::mutations::commit_source(&g.clash, next)
+        .await
+        .unwrap();
+    let status = super::mutations::settled(&g.client, source).await;
+    let super::super::Conclusion::Waiting { cause } = &status.conclusion else {
+        panic!("expected a wait: {:?}", status.conclusion);
+    };
+    let id = cause
+        .candidate_snapshot_id()
+        .expect("the wait names the checked build")
+        .clone();
+    assert_eq!(
+        crate::client::configuration_status::runtime_convergence(&status).candidate_snapshot_id,
+        Some(id.clone())
+    );
+    let mode = g
+        .candidates
+        .inspect(&id, |archive, _| {
+            Ok(archive.graph.restore(archive.final_node).unwrap()["mode"].clone())
         })
         .await
-        .expect("the attempt after the update ends is Ready");
-        if service_mode {
-            assert_eq!(g.host(), ExecutionHost::Service);
-            assert_eq!(g.log(), ["local:stop", "service:reconcile"]);
-        } else {
-            assert_eq!(g.host(), ExecutionHost::Local);
-            assert_eq!(g.log(), ["local:reconcile"]);
+        .unwrap();
+    assert_eq!(mode, "global");
+
+    g.daemon.release.notify_one();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !matches!(g.conclusion(), "Converged" | "Inactive") {
+            g.tick().await;
+            tokio::task::yield_now().await;
         }
-        assert_eq!(g.daemon.updates.load(Ordering::SeqCst), 1);
-    }
+    })
+    .await
+    .expect("the attempt after the update ends is Ready");
+    assert_eq!(g.host(), ExecutionHost::Service);
+    assert_eq!(g.log(), ["local:stop", "service:reconcile"]);
+    assert_eq!(g.daemon.updates.load(Ordering::SeqCst), 1);
 }
 
 // Guards daemon release after an ownership handoff that itself proves a transitional service stopped.
@@ -2030,6 +2049,31 @@ async fn a_blocked_slot_neither_adopts_nor_stops_a_residual_service_core() {
     assert_eq!(g.conclusion(), "NotInEffect");
     assert_eq!(g.local.delegate.submissions(), 0);
     assert_eq!(g.service_host.delegate.submissions(), 0);
+}
+
+#[tokio::test]
+async fn missing_evidence_stops_service_handoff_before_the_local_stop() {
+    let g = graph(Setup {
+        service_mode: true,
+        daemon: DaemonState::Running,
+        ..Setup::default()
+    })
+    .await;
+    g.service_host
+        .refuse_enrollment
+        .store(true, Ordering::SeqCst);
+    g.start().await;
+    assert_eq!(g.conclusion(), "NotInEffect");
+    assert_eq!(g.host(), ExecutionHost::Local);
+    assert!(g.log().is_empty());
+    g.service_host
+        .refuse_enrollment
+        .store(false, Ordering::SeqCst);
+    g.tick().await;
+    assert!(g.log().is_empty());
+    g.client.retry_runtime().await.unwrap();
+    assert_eq!(g.host(), ExecutionHost::Service);
+    assert_eq!(g.log(), ["local:stop", "service:reconcile"]);
 }
 
 #[tokio::test]

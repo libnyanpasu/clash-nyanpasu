@@ -935,6 +935,7 @@ fn unexpected_output(command: &str, output: &OperationOutputInfo) -> CoreError {
 
 #[cfg(test)]
 mod tests {
+    use crate::service::compat::BUNDLED_VERSION;
     use std::{
         borrow::Cow,
         sync::{Arc, Mutex, atomic::Ordering},
@@ -1099,13 +1100,15 @@ mod tests {
         async fn probe(&self) -> Result<String, nyanpasu_contracts::service::ServiceCommandError> {
             self.calls.lock().unwrap().push("ensure_ready");
             Ok(serde_json::to_string(&StatusInfo {
+                ipc_reachable: None,
                 name: Cow::Borrowed("nyanpasu-service"),
-                version: Cow::Borrowed("test"),
+                version: Cow::Borrowed(BUNDLED_VERSION),
                 status: ServiceStatus::Running,
                 server: Some(StatusResBody {
+                    build_id: None,
                     core_compat_sha256: Some(crate::service::compat::policy_digest()),
                     log_query_version: None,
-                    version: Cow::Borrowed("3.0.0"),
+                    version: Cow::Borrowed(BUNDLED_VERSION),
                     core_infos: CoreInfos {
                         instance_id: None,
                         r#type: None,

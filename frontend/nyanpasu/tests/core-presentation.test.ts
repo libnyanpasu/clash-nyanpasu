@@ -18,7 +18,7 @@ const view = (kind: CoreView['kind']): CoreView => ({
     fallback: false,
     bundledVersion: null,
     serviceVersion: null,
-    requiredVersion: null,
+    mismatch: null,
     restartAttempts: 0,
     canUninstall: false,
   },

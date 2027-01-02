@@ -274,6 +274,13 @@ impl UpdaterBackend for HttpUpdaterBackend {
                 anchored: plan.anchored(),
             },
         };
+        if !self.unbundled && plan.anchored() {
+            tokio::fs::write(
+                staging.path().join("catalog.json"),
+                serde_json::to_vec(plan.evidence().as_ref())?,
+            )
+            .await?;
+        }
         progress.report(UpdaterState::Replacing, None);
         Ok(PreparedCoreBinary {
             evidence: Some(plan.evidence()),

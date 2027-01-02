@@ -384,7 +384,10 @@ async fn assemble(args: ServerSetupArgs, owners: &mut Owners) -> anyhow::Result<
         Arc::new(
             nyanpasu_core::actor_v2::service_endpoint_factory::IpcServiceEndpointFactory::new(
                 service_ipc.clone(),
-            ),
+                &service_binary,
+                Some(install_dir.join("resources")),
+            )
+            .await,
         ),
         3,
         service_management,

@@ -19,7 +19,7 @@ const mocks = vi.hoisted(() => ({
     fallback: false,
     bundledVersion: '2.0.3',
     serviceVersion: null,
-    requiredVersion: null,
+    mismatch: null,
     restartAttempts: 0,
     canUninstall: false,
   } as ServiceView,
@@ -40,7 +40,9 @@ vi.mock('@nyanpasu/query', () => ({
     query: { data: undefined },
     upsert: { mutateAsync: mocks.mutateAsync, isPending: false },
   }),
-  useServicePrompt: () => ({ data: './nyanpasu-service install' }),
+  useServicePrompt: (operation: string) => ({
+    data: 'sudo ./nyanpasu-service ' + operation,
+  }),
   useCoreDir: () => ({ data: '/opt/clash-nyanpasu' }),
 }))
 
@@ -61,7 +63,7 @@ const makeView = (overrides: Partial<ServiceView> = {}): ServiceView => ({
   fallback: false,
   bundledVersion: '2.0.3',
   serviceVersion: null,
-  requiredVersion: null,
+  mismatch: null,
   restartAttempts: 0,
   canUninstall: false,
   ...overrides,
@@ -313,6 +315,30 @@ describe('SystemServiceCard', () => {
     expect(mocks.mutateAsync).toHaveBeenCalledWith('uninstall')
   })
 
+  test.for(['unknown', 'incompatible'] as const)(
+    'hides empty manual commands for %s without a valid bundle',
+    async (kind, { onTestFinished }) => {
+      const view = await renderCard({
+        view: {
+          kind,
+          mismatch: kind === 'incompatible' ? 'invalid_bundle' : null,
+        },
+      })
+      onTestFinished(() => view.unmount())
+      await page
+        .elementLocator(
+          view.container.querySelector(
+            '[data-slot="system-service-actions-menu"]',
+          )!,
+        )
+        .click()
+      await expect.element(page.getByRole('menu')).toBeVisible()
+      expect(
+        page.getByRole('menuitem', { name: 'Manual commands' }).query(),
+      ).toBeNull()
+    },
+  )
+
   test('opens the manual commands from the menu', async ({
     onTestFinished,
   }) => {
@@ -332,8 +358,8 @@ describe('SystemServiceCard', () => {
       .element(page.getByRole('heading', { name: 'Manual commands' }))
       .toBeVisible()
     await expect
-      .element(page.getByText('./nyanpasu-service install'))
-      .toBeVisible()
+      .poll(() => document.querySelector('[role="dialog"]')?.textContent)
+      .toContain('sudo ./nyanpasu-service install')
   })
 
   test('updates an incompatible service and reports a failed update', async ({
@@ -345,7 +371,7 @@ describe('SystemServiceCard', () => {
       view: {
         kind: 'incompatible',
         serviceVersion: '1.9.0',
-        requiredVersion: '2.0.0',
+        mismatch: 'version',
         canUninstall: true,
       },
     })
@@ -368,6 +394,41 @@ describe('SystemServiceCard', () => {
     expect(notice()!.textContent).toContain('update exited 1')
   })
 
+  test.for([
+    { mismatch: 'policy' as const, message: 'The core policies differ.' },
+    { mismatch: 'build' as const, message: 'The service builds differ.' },
+  ])(
+    'shows the $mismatch mismatch even with the same version',
+    async ({ mismatch, message }, { onTestFinished }) => {
+      const view = await renderCard({
+        view: {
+          kind: 'incompatible',
+          mismatch,
+          serviceVersion: '3.0.0-rc.4',
+          bundledVersion: '3.0.0-rc.4',
+          canUninstall: true,
+        },
+      })
+      onTestFinished(() => view.unmount())
+      expect(view.container.textContent).toContain(
+        'Running v3.0.0-rc.4. Bundled v3.0.0-rc.4. ' + message,
+      )
+      await page
+        .elementLocator(
+          view.container.querySelector(
+            '[data-slot="system-service-actions-menu"]',
+          )!,
+        )
+        .click()
+      await expect
+        .element(page.getByRole('menuitem', { name: 'Stop service' }))
+        .toBeVisible()
+      await expect
+        .element(page.getByRole('menuitem', { name: 'Uninstall service' }))
+        .toBeVisible()
+    },
+  )
+
   test('renders incompatible (versioned & unparsable), busy, and unknown states', async ({
     onTestFinished,
   }) => {
@@ -378,13 +439,13 @@ describe('SystemServiceCard', () => {
         coreHost: 'local',
         fallback: true,
         serviceVersion: '1.9.0',
-        requiredVersion: '2.0.0',
+        mismatch: 'version',
         canUninstall: true,
       },
     })
     expect(incompatible.container.textContent).toContain('Update required')
     expect(incompatible.container.textContent).toContain(
-      'v1.9.0 is installed; v2.0.0 or later is required.',
+      'Running v1.9.0. Bundled v2.0.3. The versions must match.',
     )
     await incompatible.unmount()
 
@@ -395,7 +456,7 @@ describe('SystemServiceCard', () => {
         coreHost: 'local',
         fallback: false,
         serviceVersion: null,
-        requiredVersion: null,
+        mismatch: null,
         canUninstall: true,
       },
     })
@@ -518,7 +579,7 @@ describe('SystemServiceCard', () => {
   })
 
   test.for([
-    { clientOs: 'linux' as const, offered: false },
+    { clientOs: 'linux' as const, offered: true },
     { clientOs: 'windows' as const, offered: true },
   ])(
     'offers the update command on $clientOs: $offered',
@@ -546,10 +607,12 @@ describe('SystemServiceCard', () => {
         )
         .toContain('update exited 1')
 
-      expect(
-        page.getByRole('button', { name: 'Use manual commands' }).query() !==
-          null,
-      ).toBe(offered)
+      const link = page.getByRole('button', { name: 'Use manual commands' })
+      expect(link.query() !== null).toBe(offered)
+      await link.click()
+      await expect
+        .poll(() => document.querySelector('[role="dialog"]')?.textContent)
+        .toContain('nyanpasu-service update')
     },
   )
 

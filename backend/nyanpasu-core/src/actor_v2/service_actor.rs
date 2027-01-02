@@ -23,7 +23,9 @@ use nyanpasu_contracts::service::{
     ParseServiceStatusSnafu, ServiceCommand, ServiceCommandError, ServiceHostManagement,
     ServiceProcessControl, StillRunningSnafu, TaskCancelledSnafu, TimedOutSnafu,
 };
-use nyanpasu_runtime_values::core_status::{ServiceCompat, ServiceHostStatus, ServicePhase};
+use nyanpasu_runtime_values::core_status::{
+    ServiceCompat, ServiceHostStatus, ServiceMismatch, ServicePhase,
+};
 use ractor::{Actor, ActorProcessingErr, ActorRef, RpcReplyPort};
 use snafu::ResultExt as _;
 use tokio::sync::watch;
@@ -39,6 +41,10 @@ use super::endpoint::EndpointHandle;
 /// Constructs a control endpoint after the daemon passes the application's version gate.
 pub trait ServiceEndpointFactory: Send + Sync + 'static {
     fn endpoint(&self) -> EndpointHandle;
+
+    fn bundled_build(&self) -> Option<nyanpasu_core_metadata::Sha256Hex> {
+        None
+    }
 }
 
 /// Which mutating command an elevated call belongs to. It names the helper
@@ -64,6 +70,7 @@ pub enum ServiceActorMessage {
         reply: RpcReplyPort<Result<(), CoreError>>,
     },
     Update {
+        automatic: bool,
         reply: RpcReplyPort<Result<(), CoreError>>,
     },
     /// Guarded twice: the facade only reaches this after a handoff away from
@@ -152,6 +159,7 @@ pub struct ServiceActorArgs {
 }
 
 pub struct ServiceActorState {
+    instance_config_dir: std::path::PathBuf,
     process_control: Arc<dyn ServiceProcessControl>,
     endpoint_factory: Arc<dyn ServiceEndpointFactory>,
     observer: Option<Arc<dyn super::StatusObserver<ServiceHostStatus>>>,
@@ -265,37 +273,51 @@ impl ServiceActorState {
         }
     }
 
-    /// One update command, then a probe for what runs now: the command exiting
-    /// successfully does not prove that the bundled version is active.
+    /// Only the instance that owns the daemon may align it automatically.
+    async fn align_at_startup(&mut self) -> Result<(), CoreError> {
+        let (probe, compat, phase) = self.probe_and_publish().await;
+        if phase == ServicePhase::Incompatible
+            && matches!(
+                compat,
+                ServiceCompat::Incompatible {
+                    reason: ServiceMismatch::Version
+                        | ServiceMismatch::Build
+                        | ServiceMismatch::Policy,
+                    ..
+                }
+            )
+            && probe
+                .as_ref()
+                .ok()
+                .and_then(|info| info.server.as_ref())
+                .is_some_and(|server| {
+                    crate::service::compat::serves_instance(server, &self.instance_config_dir)
+                })
+        {
+            self.update().await?;
+        }
+        Ok(())
+    }
+
+    /// A successful helper exit alone cannot prove the new daemon is ready.
     async fn update(&mut self) -> Result<(), CoreError> {
         let updated = self
             .tracked(ServiceCommandKind::Update, |adapter| {
                 Box::pin(async move { adapter.update().await })
             })
             .await;
-        let (probed, compat, phase) = self.probe_and_publish().await;
+        if updated.is_ok() {
+            self.exhausted = false;
+            self.restart_attempts = 0;
+        }
+        let (_, _, phase) = self.probe_and_publish().await;
         updated.map_err(|error| Self::command_error("update", error))?;
-        if let Some((running, bundled)) = probed
-            .as_ref()
-            .ok()
-            .and_then(crate::service::compat::outdated)
-        {
+        if phase != ServicePhase::Ready {
             return Err(CoreError::new(
                 CoreErrorKind::BackendUnavailable,
-                format!(
-                    "service update finished, but the daemon still runs {running} instead of {bundled}"
-                ),
+                format!("service update did not reach Ready ({phase:?})"),
                 false,
             ));
-        }
-        // A stopped daemon stays stopped, and one that just restarted may not
-        // answer yet, so an unknown version is reported but is no failure.
-        if phase == ServicePhase::Ready {
-            tracing::info!("service update finished; the daemon is {phase:?} ({compat:?})");
-        } else {
-            tracing::warn!(
-                "service update finished, but the running version is not confirmed: the daemon is {phase:?} ({compat:?})"
-            );
         }
         Ok(())
     }
@@ -413,14 +435,19 @@ impl ServiceActorState {
     /// is `ServicePhase::Unknown`: it must never be read as `DaemonStopped`,
     /// which is what let a hung probe wave the uninstall guard through (F5).
     fn classify_probe(
+        &self,
         result: &Result<StatusInfo<'static>, ServiceCommandError>,
     ) -> (ServiceCompat, ServicePhase) {
         match result {
             Ok(info) => {
-                let compat = crate::service::compat::classify(info);
+                let compat =
+                    crate::service::compat::classify(info, self.endpoint_factory.bundled_build());
                 let phase = match info.status {
+                    ServiceStatus::Running if info.ipc_reachable == Some(false) => {
+                        ServicePhase::Unknown
+                    }
                     ServiceStatus::Running
-                        if crate::service::compat::allows_service_backend(&compat) =>
+                        if matches!(compat, ServiceCompat::Compatible { .. }) =>
                     {
                         ServicePhase::Ready
                     }
@@ -444,12 +471,21 @@ impl ServiceActorState {
                 name: std::borrow::Cow::Borrowed("nyanpasu-service"),
                 version: std::borrow::Cow::Borrowed(""),
                 status: ServiceStatus::NotInstalled,
+                ipc_reachable: None,
                 server: None,
             });
         }
         self.bounded(Box::pin(async {
             let status = self.process_control.probe().await?;
-            serde_json::from_str(&status).context(ParseServiceStatusSnafu)
+            let mut info: StatusInfo<'static> =
+                serde_json::from_str(&status).context(ParseServiceStatusSnafu)?;
+            if info.ipc_reachable == Some(false) {
+                info.server = None;
+            }
+            if semver::Version::parse(&info.version).is_err() {
+                info.version = "".into();
+            }
+            Ok(info)
         }))
         .await
     }
@@ -464,10 +500,10 @@ impl ServiceActorState {
         ServicePhase,
     ) {
         let result = self.probe().await;
-        let (compat, phase) = Self::classify_probe(&result);
+        let (compat, phase) = self.classify_probe(&result);
         // A latched host stays latched no matter what a probe finds. `compat`
         // still refreshes: the version fact is true either way.
-        let published = if self.exhausted {
+        let published = if self.exhausted && phase != ServicePhase::Unknown {
             ServicePhase::Exhausted
         } else {
             phase
@@ -484,8 +520,8 @@ impl ServiceActorState {
             return;
         }
         let result = self.probe().await;
-        let (compat, phase) = Self::classify_probe(&result);
-        let published = if self.exhausted {
+        let (compat, phase) = self.classify_probe(&result);
+        let published = if self.exhausted && phase != ServicePhase::Unknown {
             ServicePhase::Exhausted
         } else {
             phase
@@ -612,7 +648,7 @@ impl ServiceActorState {
                 ServicePhase::Ready => Ok(self.endpoint_factory.endpoint()),
                 ServicePhase::Incompatible => Err(CoreError::new(
                     CoreErrorKind::BackendUnavailable,
-                    format!("daemon version gate failed closed: {compat:?}; upgrade required"),
+                    format!("daemon identity mismatch: {compat:?}"),
                     false,
                 )),
                 _ => Err(Self::command_error(
@@ -645,7 +681,7 @@ impl ServiceActorState {
             ServicePhase::Ready => Ok(self.endpoint_factory.endpoint()),
             ServicePhase::Incompatible => Err(CoreError::new(
                 CoreErrorKind::BackendUnavailable,
-                format!("daemon version gate failed closed: {compat:?}; upgrade required"),
+                format!("daemon identity mismatch: {compat:?}"),
                 false,
             )),
             // `Unknown` lands here too (F5): a probe we cannot trust is a
@@ -669,7 +705,8 @@ impl Actor for ServiceActor {
         _myself: ActorRef<Self::Msg>,
         args: Self::Arguments,
     ) -> Result<Self::State, ActorProcessingErr> {
-        let mut state = ServiceActorState {
+        let state = ServiceActorState {
+            instance_config_dir: args.instance_config_dir,
             process_control: args.process_control,
             endpoint_factory: args.endpoint_factory,
             observer: args.observer,
@@ -685,33 +722,8 @@ impl Actor for ServiceActor {
             health_rounds: 0,
             health_timer: None,
         };
-        // Startup version reconcile: a running daemon that is incompatible or
-        // older than the bundled one is updated once, with the UAC prompt that
-        // takes. After a failed update a compatible daemon still serves, and
-        // an incompatible one never passes the gate. An update restarts the
-        // daemon, so a compatible one of another instance is left alone.
-        let (probed, compat, phase) = state.probe_and_publish().await;
-        let outdated = probed.as_ref().is_ok_and(|info| {
-            crate::service::compat::outdated(info).is_some()
-                && info.server.as_ref().is_some_and(|server| {
-                    crate::service::compat::serves_instance(server, &args.instance_config_dir)
-                })
-        });
-        if (phase == ServicePhase::Incompatible || outdated)
-            && state.management == ServiceHostManagement::Installable
-        {
-            let bundled = probed.as_ref().ok().map(|info| info.version.as_ref());
-            tracing::info!(
-                "daemon needs an update at startup ({compat:?}, bundled: {bundled:?}); attempting one"
-            );
-            // Tracked like every other mutating call: this runs before any
-            // facade exists, so an update that outlives its bound is known
-            // only to `outstanding`, and nothing can adopt the daemon until
-            // it ends.
-            if let Err(error) = state.update().await {
-                tracing::warn!("startup daemon update failed: {}", error.message);
-            }
-        }
+        // Only the reconciler has the persisted service preference and run intent.
+        let _ = state.probe_and_publish().await;
         Ok(state)
     }
 
@@ -779,7 +791,11 @@ impl Actor for ServiceActor {
                 let _ = state.probe_and_publish().await;
                 let _ = reply.send(result);
             }
-            ServiceActorMessage::Update { reply } => {
+            ServiceActorMessage::Update { automatic, reply } => {
+                if automatic && state.management != ServiceHostManagement::Installable {
+                    let _ = reply.send(Ok(()));
+                    return Ok(());
+                }
                 if let Some(refusal) = state.refuse_mutation("update", ServiceCommand::Update) {
                     let _ = reply.send(Err(refusal));
                     return Ok(());
@@ -788,7 +804,11 @@ impl Actor for ServiceActor {
                     let _ = reply.send(Err(refusal));
                     return Ok(());
                 }
-                let _ = reply.send(state.update().await);
+                let _ = reply.send(if automatic {
+                    state.align_at_startup().await
+                } else {
+                    state.update().await
+                });
             }
             ServiceActorMessage::Uninstall { reply } => {
                 if let Some(refusal) = state.refuse_mutation("uninstall", ServiceCommand::Uninstall)
@@ -1277,9 +1297,23 @@ impl ServiceClient {
         .await?
     }
 
+    pub(crate) async fn align_at_startup(&self) -> Result<(), CoreError> {
+        self.call(
+            |reply| ServiceActorMessage::Update {
+                automatic: true,
+                reply,
+            },
+            self.command_and_probe_budget,
+        )
+        .await?
+    }
+
     pub async fn update(&self) -> Result<(), CoreError> {
         self.call(
-            |reply| ServiceActorMessage::Update { reply },
+            |reply| ServiceActorMessage::Update {
+                automatic: false,
+                reply,
+            },
             self.command_and_probe_budget,
         )
         .await?
@@ -1369,6 +1403,7 @@ impl ServiceClient {
 
 #[cfg(test)]
 mod tests {
+    use crate::service::compat::BUNDLED_VERSION;
     use std::sync::{
         Mutex,
         atomic::{AtomicBool, AtomicUsize, Ordering},
@@ -1427,7 +1462,7 @@ mod tests {
         fn new(installed: bool, running: bool, version: &str) -> Arc<Self> {
             Arc::new(Self {
                 state: Mutex::new((installed, running, version.to_owned())),
-                bundled: Mutex::new("3.0.0"),
+                bundled: Mutex::new(BUNDLED_VERSION),
                 installed_for: Mutex::new(""),
                 update_changes_nothing: AtomicBool::new(false),
                 installs: AtomicUsize::new(0),
@@ -1502,6 +1537,7 @@ mod tests {
             let detail = self.core_detail.lock().unwrap().clone();
             let blind = self.probe_blind.load(Ordering::SeqCst);
             let server = (installed && running && !blind).then(|| StatusResBody {
+                build_id: None,
                 core_compat_sha256: Some(crate::service::compat::policy_digest()),
                 log_query_version: None,
                 version: Cow::Owned(version.clone()),
@@ -1533,6 +1569,7 @@ mod tests {
                 logs: None,
             });
             Ok(serde_json::to_string(&StatusInfo {
+                ipc_reachable: running.then_some(!blind),
                 name: Cow::Borrowed("nyanpasu-service"),
                 version: Cow::Borrowed(*self.bundled.lock().unwrap()),
                 status,
@@ -1676,7 +1713,7 @@ mod tests {
     /// start another elevated command.
     #[tokio::test]
     async fn a_helper_that_outlives_its_bound_blocks_endpoint_handing_until_it_ends() {
-        let daemon = FakeDaemon::new(false, false, "3.0.0");
+        let daemon = FakeDaemon::new(false, false, BUNDLED_VERSION);
         let client = ServiceClient::spawn_with_bounds(
             daemon.clone(),
             daemon.clone(),
@@ -1694,7 +1731,7 @@ mod tests {
 
         // The elevated install has already taken effect; its helper has not
         // returned. A probe now reads a stable `Ready`.
-        *daemon.state.lock().unwrap() = (true, true, "3.0.0".to_owned());
+        *daemon.state.lock().unwrap() = (true, true, BUNDLED_VERSION.to_owned());
         assert_eq!(client.probe().await.unwrap().phase, ServicePhase::Ready);
         let conflicts = [
             client.adopt_if_ready().await.err().map(|error| error.kind),
@@ -1741,9 +1778,10 @@ mod tests {
         )
         .await
         .unwrap();
+        client.align_at_startup().await.unwrap_err();
         daemon.parked.notified().await;
 
-        daemon.state.lock().unwrap().2 = "3.0.0".to_owned();
+        daemon.state.lock().unwrap().2 = BUNDLED_VERSION.to_owned();
         assert_eq!(client.probe().await.unwrap().phase, ServicePhase::Ready);
         assert_eq!(
             client.adopt_if_ready().await.err().map(|error| error.kind),
@@ -1763,7 +1801,7 @@ mod tests {
     /// follows what the helper did.
     #[tokio::test]
     async fn command_settled_waits_out_a_running_helper_and_reaps_it_with_one_probe() {
-        let daemon = FakeDaemon::new(false, false, "3.0.0");
+        let daemon = FakeDaemon::new(false, false, BUNDLED_VERSION);
         daemon.fail_start.store(true, Ordering::SeqCst);
         let client = ServiceClient::spawn_with_bounds(
             daemon.clone(),
@@ -1801,7 +1839,7 @@ mod tests {
 
     #[tokio::test]
     async fn ensure_ready_converges_from_not_installed_through_the_gate() {
-        let daemon = FakeDaemon::new(false, false, "3.0.0");
+        let daemon = FakeDaemon::new(false, false, BUNDLED_VERSION);
         let client = ServiceClient::spawn(daemon.clone(), daemon.clone(), 2)
             .await
             .unwrap();
@@ -1817,165 +1855,60 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_outdated_daemon_is_upgraded_once_at_startup() {
-        for version in ["1.4.5", "2.0.0", "2.0.1"] {
+    async fn startup_requires_intent_and_ownership_and_aligns_in_both_directions() {
+        for version in ["1.4.5", "3.0.0-rc.3", "3.0.0", "3.0.0-rc.4+other"] {
             let daemon = FakeDaemon::new(true, true, version);
             let client = ServiceClient::spawn(daemon.clone(), daemon.clone(), 2)
                 .await
                 .unwrap();
-            // pre_start already reconciled: one update, then the gate passes.
+            assert_eq!(client.status().phase, ServicePhase::Incompatible);
+            assert_eq!(daemon.updates.load(Ordering::SeqCst), 0);
+            *daemon.installed_for.lock().unwrap() = "/another/config";
+            client.align_at_startup().await.unwrap();
+            assert_eq!(daemon.updates.load(Ordering::SeqCst), 0);
+            *daemon.installed_for.lock().unwrap() = "";
+            client.align_at_startup().await.unwrap();
+            assert_eq!(client.status().phase, ServicePhase::Ready);
+            client.align_at_startup().await.unwrap();
             assert_eq!(daemon.updates.load(Ordering::SeqCst), 1);
-            assert_eq!(client.probe().await.unwrap().phase, ServicePhase::Ready);
         }
     }
 
     #[tokio::test]
-    async fn a_compatible_daemon_older_than_the_bundled_one_is_updated_once_at_startup() {
-        let daemon = FakeDaemon::new(true, true, "3.0.4");
-        *daemon.bundled.lock().unwrap() = "3.0.5";
-        let client = ServiceClient::spawn(daemon.clone(), daemon.clone(), 2)
+    async fn successful_update_rearms_a_spent_restart_budget() {
+        let daemon = FakeDaemon::new(true, true, BUNDLED_VERSION);
+        let client = ServiceClient::spawn(daemon.clone(), daemon.clone(), 0)
             .await
             .unwrap();
-        assert_eq!(
-            client.status().compat,
-            ServiceCompat::Compatible {
-                server_version: "3.0.5".to_owned()
-            }
-        );
-        client.probe().await.unwrap();
-        client.ensure_ready().await.unwrap();
-        assert_eq!(daemon.updates.load(Ordering::SeqCst), 1);
-    }
-
-    #[tokio::test]
-    async fn startup_leaves_a_daemon_that_is_not_older_alone() {
-        for (installed, running, version, bundled) in [
-            (true, true, "3.0.5", "3.0.5"),
-            (true, true, "3.0.6", "3.0.5"),
-            (true, true, "3.0.4", "unknown"),
-            (true, false, "3.0.4", "3.0.5"),
-            (false, false, "", "3.0.5"),
-        ] {
-            let daemon = FakeDaemon::new(installed, running, version);
-            *daemon.bundled.lock().unwrap() = bundled;
-            ServiceClient::spawn(daemon.clone(), daemon.clone(), 2)
-                .await
-                .unwrap();
-            assert_eq!(
-                daemon.updates.load(Ordering::SeqCst),
-                0,
-                "{version:?} with {bundled:?} bundled"
-            );
-        }
-    }
-
-    /// The update would stop the core that instance runs in the daemon.
-    #[tokio::test]
-    async fn startup_does_not_update_a_compatible_daemon_of_another_instance() {
-        let daemon = FakeDaemon::new(true, true, "3.0.4");
-        *daemon.bundled.lock().unwrap() = "3.0.5";
-        *daemon.installed_for.lock().unwrap() = "/another-instance/config";
-        let client = ServiceClient::spawn(daemon.clone(), daemon.clone(), 2)
-            .await
-            .unwrap();
-        assert_eq!(daemon.updates.load(Ordering::SeqCst), 0);
+        daemon.state.lock().unwrap().1 = false;
+        let _ = client.recover_endpoint().await;
+        assert_eq!(client.probe().await.unwrap().phase, ServicePhase::Exhausted);
+        daemon.state.lock().unwrap().1 = true;
+        client.update().await.unwrap();
         assert_eq!(client.status().phase, ServicePhase::Ready);
     }
 
     #[tokio::test]
-    async fn a_compatible_daemon_still_serves_after_a_failed_startup_update() {
-        let daemon = FakeDaemon::new(true, true, "3.0.4");
-        *daemon.bundled.lock().unwrap() = "3.0.5";
-        *daemon.command_failure.lock().unwrap() = Some(
-            crate::service::test_support::service_command_error("elevation cancelled"),
-        );
-        let client = ServiceClient::spawn(daemon.clone(), daemon.clone(), 2)
-            .await
-            .unwrap();
-        assert_eq!(client.status().phase, ServicePhase::Ready);
-        client.adopt_if_ready().await.unwrap();
-        assert_eq!(daemon.updates.load(Ordering::SeqCst), 1);
-    }
-
-    #[tokio::test]
-    async fn an_update_that_leaves_the_old_daemon_running_is_an_error() {
-        let daemon = FakeDaemon::new(true, true, "3.0.4");
-        *daemon.bundled.lock().unwrap() = "3.0.5";
+    async fn a_noop_update_does_not_mask_a_mismatch() {
+        let daemon = FakeDaemon::new(true, true, "3.0.0-rc.3");
         daemon.update_changes_nothing.store(true, Ordering::SeqCst);
         let client = ServiceClient::spawn(daemon.clone(), daemon.clone(), 2)
             .await
             .unwrap();
-        let error = client.update().await.unwrap_err();
-        assert!(error.message.contains("3.0.4"), "{}", error.message);
-        assert!(error.message.contains("3.0.5"), "{}", error.message);
-        assert_eq!(client.status().phase, ServicePhase::Ready);
-    }
-
-    #[tokio::test]
-    async fn rc7_is_upgraded_before_serving_core_requests() {
-        let daemon = FakeDaemon::new(true, true, "2.0.0-rc.7");
-        let client = ServiceClient::spawn(daemon.clone(), daemon.clone(), 2)
-            .await
-            .unwrap();
-        assert_eq!(daemon.updates.load(Ordering::SeqCst), 1);
-        assert_eq!(
-            client.ensure_ready().await.unwrap().host(),
-            ExecutionHost::Service
-        );
-        assert_eq!(client.probe().await.unwrap().phase, ServicePhase::Ready);
+        assert!(client.update().await.is_err());
+        assert_eq!(client.status().phase, ServicePhase::Incompatible);
+        assert!(client.adopt_if_ready().await.is_err());
+        *daemon.bundled.lock().unwrap() = "invalid";
+        client.align_at_startup().await.unwrap();
         assert_eq!(daemon.updates.load(Ordering::SeqCst), 1);
     }
 
     #[tokio::test]
     async fn the_version_gate_fails_closed() {
         let daemon = FakeDaemon::new(true, true, "2.0.0-rc.7");
-        // A failed startup update leaves the incompatible daemon in place.
-        struct StubbornDaemon(Arc<FakeDaemon>);
-        #[async_trait::async_trait]
-        impl ServiceProcessControl for StubbornDaemon {
-            async fn probe(
-                &self,
-            ) -> Result<String, nyanpasu_contracts::service::ServiceCommandError> {
-                self.0.probe().await
-            }
-            async fn install(
-                &self,
-            ) -> Result<(), nyanpasu_contracts::service::ServiceCommandError> {
-                self.0.install().await
-            }
-            async fn uninstall(
-                &self,
-            ) -> Result<(), nyanpasu_contracts::service::ServiceCommandError> {
-                self.0.uninstall().await
-            }
-            async fn start_daemon(
-                &self,
-            ) -> Result<(), nyanpasu_contracts::service::ServiceCommandError> {
-                self.0.start_daemon().await
-            }
-            async fn stop_daemon(
-                &self,
-            ) -> Result<(), nyanpasu_contracts::service::ServiceCommandError> {
-                self.0.stop_daemon().await
-            }
-            async fn update(&self) -> Result<(), nyanpasu_contracts::service::ServiceCommandError> {
-                Err(crate::service::test_support::service_command_error(
-                    "service upgrade failed",
-                ))
-            }
-        }
-
-        impl crate::actor_v2::service_actor::ServiceEndpointFactory for StubbornDaemon {
-            fn endpoint(&self) -> EndpointHandle {
-                self.0.endpoint()
-            }
-        }
-        let client = {
-            let process_control = Arc::new(StubbornDaemon(daemon));
-            ServiceClient::spawn(process_control.clone(), process_control, 2)
-        }
-        .await
-        .unwrap();
+        let client = ServiceClient::spawn(daemon.clone(), daemon.clone(), 2)
+            .await
+            .unwrap();
         let error = client
             .ensure_ready()
             .await
@@ -1987,7 +1920,7 @@ mod tests {
 
     #[tokio::test]
     async fn uninstall_refuses_while_the_daemon_owns_a_running_core() {
-        let daemon = FakeDaemon::new(true, true, "3.0.0");
+        let daemon = FakeDaemon::new(true, true, BUNDLED_VERSION);
         daemon.set_detail(Some(CoreStateDetail::Running { epoch: 1, pid: 42 }));
         let client = ServiceClient::spawn(daemon.clone(), daemon.clone(), 2)
             .await
@@ -2006,7 +1939,7 @@ mod tests {
 
     #[tokio::test]
     async fn uninstall_stops_the_daemon_before_removing_it() {
-        let daemon = FakeDaemon::new(true, true, "3.0.0");
+        let daemon = FakeDaemon::new(true, true, BUNDLED_VERSION);
         daemon.set_detail(Some(CoreStateDetail::Stopped { reason: None }));
         let client = ServiceClient::spawn(daemon.clone(), daemon.clone(), 2)
             .await
@@ -2021,7 +1954,7 @@ mod tests {
 
     #[tokio::test]
     async fn uninstall_refuses_when_the_daemon_will_not_stop() {
-        let daemon = FakeDaemon::new(true, true, "3.0.0");
+        let daemon = FakeDaemon::new(true, true, BUNDLED_VERSION);
         daemon.set_detail(Some(CoreStateDetail::Stopped { reason: None }));
         daemon.stop_succeeds.store(false, Ordering::SeqCst);
         let client = ServiceClient::spawn(daemon.clone(), daemon.clone(), 2)
@@ -2037,7 +1970,7 @@ mod tests {
 
     #[tokio::test]
     async fn explicit_start_rearms_an_exhausted_daemon() {
-        let daemon = FakeDaemon::new(true, false, "3.0.0");
+        let daemon = FakeDaemon::new(true, false, BUNDLED_VERSION);
         let client = ServiceClient::spawn(daemon.clone(), daemon, 0)
             .await
             .unwrap();
@@ -2051,7 +1984,7 @@ mod tests {
     #[tokio::test]
     async fn recovery_distinguishes_failed_start_from_an_unconfirmed_timeout() {
         for hangs in [false, true] {
-            let daemon = FakeDaemon::new(true, false, "3.0.0");
+            let daemon = FakeDaemon::new(true, false, BUNDLED_VERSION);
             daemon.fail_start.store(!hangs, Ordering::SeqCst);
             daemon.hang_start.store(hangs, Ordering::SeqCst);
             let client = ServiceClient::spawn_with_bounds(
@@ -2082,7 +2015,7 @@ mod tests {
 
     #[tokio::test]
     async fn recovery_retries_a_live_daemon_without_a_status_response() {
-        let daemon = FakeDaemon::new(true, true, "3.0.0");
+        let daemon = FakeDaemon::new(true, true, BUNDLED_VERSION);
         let client = ServiceClient::spawn(daemon.clone(), daemon.clone(), 3)
             .await
             .unwrap();
@@ -2096,7 +2029,7 @@ mod tests {
 
     #[tokio::test]
     async fn endpoint_down_restarts_within_budget_then_latches_exhausted() {
-        let daemon = FakeDaemon::new(true, true, "3.0.0");
+        let daemon = FakeDaemon::new(true, true, BUNDLED_VERSION);
         let client = ServiceClient::spawn(daemon.clone(), daemon.clone(), 1)
             .await
             .unwrap();
@@ -2135,7 +2068,7 @@ mod tests {
     /// a core that is coming up.
     #[tokio::test]
     async fn uninstall_refuses_on_transitional_detail() {
-        let daemon = FakeDaemon::new(true, true, "3.0.0");
+        let daemon = FakeDaemon::new(true, true, BUNDLED_VERSION);
         daemon.set_detail(Some(CoreStateDetail::Starting { epoch: 3 }));
         let client = ServiceClient::spawn(daemon.clone(), daemon.clone(), 2)
             .await
@@ -2150,12 +2083,14 @@ mod tests {
     /// nothing is not permission.
     #[tokio::test]
     async fn uninstall_refuses_when_the_running_daemon_cannot_be_probed() {
-        let daemon = FakeDaemon::new(true, true, "3.0.0");
+        let daemon = FakeDaemon::new(true, true, BUNDLED_VERSION);
         daemon.probe_blind.store(true, Ordering::SeqCst);
         let client = ServiceClient::spawn(daemon.clone(), daemon.clone(), 2)
             .await
             .unwrap();
 
+        assert_eq!(client.status().phase, ServicePhase::Unknown);
+        assert!(!client.daemon_not_running().await.unwrap());
         let error = client.uninstall().await.unwrap_err();
         assert_eq!(
             error.kind, None,
@@ -2174,7 +2109,7 @@ mod tests {
     /// `StopDaemon` first, which makes the answer knowable.
     #[tokio::test]
     async fn uninstall_refuses_when_detail_is_missing() {
-        let daemon = FakeDaemon::new(true, true, "3.0.0");
+        let daemon = FakeDaemon::new(true, true, BUNDLED_VERSION);
         daemon.set_detail(None);
         let client = ServiceClient::spawn(daemon.clone(), daemon.clone(), 2)
             .await
@@ -2197,7 +2132,7 @@ mod tests {
     /// whatever its last published detail said.
     #[tokio::test]
     async fn uninstall_proceeds_when_the_daemon_is_stopped() {
-        let daemon = FakeDaemon::new(true, false, "3.0.0");
+        let daemon = FakeDaemon::new(true, false, BUNDLED_VERSION);
         daemon.set_detail(Some(CoreStateDetail::Running { epoch: 1, pid: 42 }));
         let client = ServiceClient::spawn(daemon.clone(), daemon.clone(), 2)
             .await
@@ -2218,7 +2153,7 @@ mod tests {
     /// the next `RecoverEndpoint` restart it.
     #[tokio::test]
     async fn exhausted_survives_probes_until_an_explicit_ensure_ready() {
-        let daemon = FakeDaemon::new(true, true, "3.0.0");
+        let daemon = FakeDaemon::new(true, true, BUNDLED_VERSION);
         let client = ServiceClient::spawn(daemon.clone(), daemon.clone(), 0)
             .await
             .unwrap();
@@ -2247,7 +2182,7 @@ mod tests {
         assert_eq!(client.probe().await.unwrap().phase, ServicePhase::Exhausted);
         assert_eq!(daemon.starts.load(Ordering::SeqCst), starts);
 
-        // The one escape.
+        // An explicit request re-arms recovery.
         client.ensure_ready().await.unwrap();
         let status = client.status();
         assert_eq!(status.phase, ServicePhase::Ready);
@@ -2273,7 +2208,7 @@ mod tests {
             (false, ServiceCommand::Install, ServicePhase::NotInstalled),
             (true, ServiceCommand::Start, ServicePhase::DaemonStopped),
         ] {
-            let daemon = FakeDaemon::new(installed, false, "3.0.0");
+            let daemon = FakeDaemon::new(installed, false, BUNDLED_VERSION);
             *daemon.command_failure.lock().unwrap() = Some(consent_refusal(command));
             let client = ServiceClient::spawn(daemon.clone(), daemon.clone(), 2)
                 .await
@@ -2288,7 +2223,7 @@ mod tests {
             assert_eq!(client.probe().await.unwrap().phase, phase);
         }
 
-        let daemon = FakeDaemon::new(true, true, "3.0.0");
+        let daemon = FakeDaemon::new(true, true, BUNDLED_VERSION);
         *daemon.command_failure.lock().unwrap() = Some(consent_refusal(ServiceCommand::Stop));
         let client = ServiceClient::spawn(daemon.clone(), daemon.clone(), 2)
             .await
@@ -2325,7 +2260,7 @@ mod tests {
                 true,
             ),
         ] {
-            let daemon = FakeDaemon::new(true, false, "3.0.0");
+            let daemon = FakeDaemon::new(true, false, BUNDLED_VERSION);
             *daemon.command_failure.lock().unwrap() = Some(failure);
             let client = ServiceClient::spawn(daemon.clone(), daemon.clone(), 3)
                 .await
@@ -2345,7 +2280,7 @@ mod tests {
     /// published. `Installing` forever reads as "still working".
     #[tokio::test]
     async fn a_failed_install_leaves_the_probed_phase_not_the_transitional_one() {
-        let daemon = FakeDaemon::new(false, false, "3.0.0");
+        let daemon = FakeDaemon::new(false, false, BUNDLED_VERSION);
         daemon.fail_install.store(true, Ordering::SeqCst);
         let client = ServiceClient::spawn(daemon.clone(), daemon.clone(), 2)
             .await
@@ -2366,7 +2301,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_failed_start_leaves_the_probed_phase_not_the_transitional_one() {
-        let daemon = FakeDaemon::new(true, false, "3.0.0");
+        let daemon = FakeDaemon::new(true, false, BUNDLED_VERSION);
         daemon.fail_start.store(true, Ordering::SeqCst);
         let client = ServiceClient::spawn(daemon.clone(), daemon.clone(), 2)
             .await
@@ -2394,7 +2329,7 @@ mod tests {
     /// a "cannot be determined" message.
     #[tokio::test]
     async fn uninstall_refuses_when_the_probe_fails_outright() {
-        let daemon = FakeDaemon::new(true, true, "3.0.0");
+        let daemon = FakeDaemon::new(true, true, BUNDLED_VERSION);
         daemon.probe_fail.store(true, Ordering::SeqCst);
         let client = ServiceClient::spawn(daemon.clone(), daemon.clone(), 2)
             .await
@@ -2421,7 +2356,7 @@ mod tests {
     /// loop instead of reporting the true, retryable unknown.
     #[tokio::test]
     async fn ensure_ready_reports_a_retryable_error_when_the_probe_fails() {
-        let daemon = FakeDaemon::new(true, true, "3.0.0");
+        let daemon = FakeDaemon::new(true, true, BUNDLED_VERSION);
         daemon.probe_fail.store(true, Ordering::SeqCst);
         let client = ServiceClient::spawn(daemon.clone(), daemon.clone(), 2)
             .await
@@ -2445,7 +2380,7 @@ mod tests {
     /// anything: it does not know there is nothing already running.
     #[tokio::test]
     async fn endpoint_down_does_not_start_when_the_probe_fails() {
-        let daemon = FakeDaemon::new(true, true, "3.0.0");
+        let daemon = FakeDaemon::new(true, true, BUNDLED_VERSION);
         daemon.probe_fail.store(true, Ordering::SeqCst);
         let client = ServiceClient::spawn(daemon.clone(), daemon.clone(), 2)
             .await
@@ -2460,7 +2395,7 @@ mod tests {
 
     #[tokio::test]
     async fn session_end_probe_publishes_unknown_without_starting_the_daemon() {
-        let daemon = FakeDaemon::new(true, false, "3.0.0");
+        let daemon = FakeDaemon::new(true, false, BUNDLED_VERSION);
         let client = ServiceClient::spawn(daemon.clone(), daemon.clone(), 2)
             .await
             .unwrap();
@@ -2481,7 +2416,7 @@ mod tests {
     /// test's wall clock.
     #[tokio::test]
     async fn ensure_ready_times_out_a_hung_install_and_the_actor_stays_responsive() {
-        let daemon = FakeDaemon::new(false, false, "3.0.0");
+        let daemon = FakeDaemon::new(false, false, BUNDLED_VERSION);
         daemon.hang_install.store(true, Ordering::SeqCst);
         let client = ServiceClient::spawn_with_bounds(
             daemon.clone(),
@@ -2518,52 +2453,9 @@ mod tests {
     #[tokio::test]
     async fn endpoint_down_does_not_restart_an_incompatible_running_daemon() {
         let daemon = FakeDaemon::new(true, true, "1.4.5");
-        // Stub the startup auto-update so the daemon stays `Incompatible`
-        // instead of being upgraded by `pre_start`.
-        struct StubbornDaemon(Arc<FakeDaemon>);
-        #[async_trait::async_trait]
-        impl ServiceProcessControl for StubbornDaemon {
-            async fn probe(
-                &self,
-            ) -> Result<String, nyanpasu_contracts::service::ServiceCommandError> {
-                self.0.probe().await
-            }
-            async fn install(
-                &self,
-            ) -> Result<(), nyanpasu_contracts::service::ServiceCommandError> {
-                self.0.install().await
-            }
-            async fn uninstall(
-                &self,
-            ) -> Result<(), nyanpasu_contracts::service::ServiceCommandError> {
-                self.0.uninstall().await
-            }
-            async fn start_daemon(
-                &self,
-            ) -> Result<(), nyanpasu_contracts::service::ServiceCommandError> {
-                self.0.start_daemon().await
-            }
-            async fn stop_daemon(
-                &self,
-            ) -> Result<(), nyanpasu_contracts::service::ServiceCommandError> {
-                self.0.stop_daemon().await
-            }
-            async fn update(&self) -> Result<(), nyanpasu_contracts::service::ServiceCommandError> {
-                Ok(()) // succeeds without changing anything
-            }
-        }
-
-        impl crate::actor_v2::service_actor::ServiceEndpointFactory for StubbornDaemon {
-            fn endpoint(&self) -> EndpointHandle {
-                self.0.endpoint()
-            }
-        }
-        let client = {
-            let process_control = Arc::new(StubbornDaemon(daemon.clone()));
-            ServiceClient::spawn(process_control.clone(), process_control, 2)
-        }
-        .await
-        .unwrap();
+        let client = ServiceClient::spawn(daemon.clone(), daemon.clone(), 2)
+            .await
+            .unwrap();
         assert_eq!(client.status().phase, ServicePhase::Incompatible);
 
         let starts = daemon.starts.load(Ordering::SeqCst);
@@ -2635,7 +2527,7 @@ mod tests {
     /// changed, and never converges the daemon it finds stopped.
     #[tokio::test]
     async fn the_health_check_probes_while_on_and_publishes_only_changes() {
-        let daemon = FakeDaemon::new(true, true, "3.0.0");
+        let daemon = FakeDaemon::new(true, true, BUNDLED_VERSION);
         let client = ServiceClient::spawn(daemon.clone(), daemon.clone(), 2)
             .await
             .unwrap();
@@ -2694,7 +2586,7 @@ mod tests {
     /// that failed proves no restart, a daemon seen stopped does.
     #[tokio::test]
     async fn only_a_settled_restart_makes_a_new_ready_generation() {
-        let daemon = FakeDaemon::new(true, true, "3.0.0");
+        let daemon = FakeDaemon::new(true, true, BUNDLED_VERSION);
         let client = ServiceClient::spawn(daemon.clone(), daemon.clone(), 2)
             .await
             .unwrap();
@@ -2720,7 +2612,7 @@ mod tests {
     /// that stopped answering.
     #[tokio::test]
     async fn daemon_not_running_answers_from_the_os_state() {
-        let daemon = FakeDaemon::new(true, true, "3.0.0");
+        let daemon = FakeDaemon::new(true, true, BUNDLED_VERSION);
         let client = ServiceClient::spawn(daemon.clone(), daemon.clone(), 2)
             .await
             .unwrap();
@@ -2735,7 +2627,7 @@ mod tests {
 
     #[tokio::test]
     async fn absent_host_never_probes_os_and_refuses_all_mutations() {
-        let daemon = FakeDaemon::new(true, true, "3.0.0");
+        let daemon = FakeDaemon::new(true, true, BUNDLED_VERSION);
         let client = ServiceClient::spawn_with_management(
             daemon.clone(),
             daemon.clone(),
@@ -2802,7 +2694,7 @@ mod tests {
 
         // Once the external supervisor upgrades the daemon, ensure_ready and
         // adopt_if_ready both return its endpoint, while all mutations remain refused.
-        daemon.state.lock().unwrap().2 = "3.0.0".into();
+        daemon.state.lock().unwrap().2 = BUNDLED_VERSION.into();
         assert!(client.ensure_ready().await.is_ok());
         assert!(client.adopt_if_ready().await.is_ok());
         assert!(!client.install().await.unwrap_err().retryable);

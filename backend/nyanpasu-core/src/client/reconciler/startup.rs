@@ -304,7 +304,8 @@ impl RuntimeReconciler {
             // Probing ownership is read-only. Adoption and unverified stops can
             // displace a working owner, so admit the selected program first.
             if self.run == super::plan::RunIntent::Running
-                && matches!(step, Step::Owner(_) | Step::Stop { intent: false })
+                && (matches!(step, Step::Owner(_) | Step::Stop { intent: false })
+                    || (desired == ExecutionHost::Service && matches!(step, Step::Apply)))
             {
                 use nyanpasu_contracts::core_compat::{BlockReason, CorePolicy, POLICY_BYTES};
                 let core = inputs.app.core;
@@ -316,19 +317,41 @@ impl RuntimeReconciler {
                     .and_then(|program| {
                         let policy: CorePolicy = serde_json::from_slice(POLICY_BYTES)
                             .map_err(|_| BlockReason::InvalidPolicy)?;
-                        policy.check(&program.identity)
+                        policy.check(&program.identity)?;
+                        Ok(program)
                     });
-                if let Err(reason) = admission {
-                    round.conclusion = Conclusion::NotInEffect {
-                        cause: Arc::new(RuntimeError::ResolveCoreBinary {
-                            source: nyanpasu_runtime_values::core_spec::CoreSpecError::CoreBlock {
-                                core,
-                                reason,
-                            },
-                            candidate_snapshot_id: None,
-                        }),
-                    };
-                    break;
+                let program = match admission {
+                    Ok(program) => program,
+                    Err(reason) => {
+                        round.conclusion = Conclusion::NotInEffect {
+                            cause: Arc::new(RuntimeError::ResolveCoreBinary {
+                                source:
+                                    nyanpasu_runtime_values::core_spec::CoreSpecError::CoreBlock {
+                                        core,
+                                        reason,
+                                    },
+                                candidate_snapshot_id: None,
+                            }),
+                        };
+                        break;
+                    }
+                };
+                if desired == ExecutionHost::Service {
+                    let enrollment = async {
+                        let endpoint = self.lifecycle.core.service_store().await?;
+                        endpoint.ensure_core(&program).await
+                    }
+                    .await;
+                    if let Err(error) = enrollment {
+                        round.conclusion = Conclusion::NotInEffect {
+                            cause: Arc::new(RuntimeError::CoreRejectedConfig {
+                                core_kind: error.kind,
+                                message: error.message,
+                                candidate_snapshot_id: None,
+                            }),
+                        };
+                        break;
+                    }
                 }
             }
             match step {

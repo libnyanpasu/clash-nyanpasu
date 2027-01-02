@@ -567,7 +567,7 @@ impl CoreLifecycleWorkflow {
             .check_config(CheckSubmission {
                 core_type: target_type,
                 core_spec,
-                bundle: None,
+                program: None,
                 transaction: ticket.as_ref().map(|ticket| ticket.transaction),
                 config_bytes: intent.config_text.as_bytes().to_vec(),
                 digest: intent.digest.clone(),

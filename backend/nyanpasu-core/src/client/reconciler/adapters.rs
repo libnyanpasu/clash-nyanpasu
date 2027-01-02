@@ -40,7 +40,7 @@ impl super::ports::RuntimeValidatorPort for CoreCheckValidator {
                 core_type: request.intent.core_type.clone(),
                 config_bytes: request.intent.config_text.as_bytes().to_vec(),
                 digest: request.intent.digest.clone(),
-                bundle: request.bundle,
+                program: request.program,
                 transaction: None,
             })
             .await;

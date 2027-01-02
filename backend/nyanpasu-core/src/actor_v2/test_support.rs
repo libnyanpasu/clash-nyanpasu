@@ -88,8 +88,9 @@ impl nyanpasu_contracts::service::ServiceProcessControl for HostTransitionServic
     ) -> std::result::Result<String, nyanpasu_contracts::service::ServiceCommandError> {
         if self.stopped.load(std::sync::atomic::Ordering::SeqCst) {
             return Ok(serde_json::to_string(&nyanpasu_ipc::types::StatusInfo {
+                ipc_reachable: None,
                 name: "test-service".into(),
-                version: "3.0.0".into(),
+                version: crate::service::compat::BUNDLED_VERSION.into(),
                 status: nyanpasu_ipc::types::ServiceStatus::Stopped,
                 server: None,
             })
@@ -97,13 +98,15 @@ impl nyanpasu_contracts::service::ServiceProcessControl for HostTransitionServic
         }
         self.calls.lock().unwrap().push("ensure_ready");
         Ok(serde_json::to_string(&nyanpasu_ipc::types::StatusInfo {
+            ipc_reachable: None,
             name: std::borrow::Cow::Borrowed("test-service"),
-            version: std::borrow::Cow::Borrowed("3.0.0"),
+            version: std::borrow::Cow::Borrowed(crate::service::compat::BUNDLED_VERSION),
             status: nyanpasu_ipc::types::ServiceStatus::Running,
             server: Some(nyanpasu_ipc::api::status::StatusResBody {
+                build_id: None,
                 core_compat_sha256: Some(crate::service::compat::policy_digest()),
                 log_query_version: None,
-                version: std::borrow::Cow::Borrowed("3.0.0"),
+                version: std::borrow::Cow::Borrowed(crate::service::compat::BUNDLED_VERSION),
                 core_infos: nyanpasu_ipc::api::status::CoreInfos {
                     instance_id: None,
                     r#type: None,
@@ -207,6 +210,7 @@ impl nyanpasu_contracts::service::ServiceProcessControl for IdleServiceAdapter {
         &self,
     ) -> std::result::Result<String, nyanpasu_contracts::service::ServiceCommandError> {
         Ok(serde_json::to_string(&nyanpasu_ipc::types::StatusInfo {
+            ipc_reachable: None,
             name: std::borrow::Cow::Borrowed("test-service"),
             version: std::borrow::Cow::Borrowed("test"),
             status: nyanpasu_ipc::types::ServiceStatus::NotInstalled,

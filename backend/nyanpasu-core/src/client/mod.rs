@@ -1563,11 +1563,15 @@ impl NyanpasuClient {
         self.inner.reconciler.service_events()
     }
     pub async fn install_service(&self) -> std::result::Result<(), RuntimeError> {
-        self.inner.reconciler.install_service().await
+        self.inner.reconciler.install_service().await?;
+        self.inner.app_updater.recheck_core();
+        Ok(())
     }
 
     pub async fn start_service(&self) -> std::result::Result<(), RuntimeError> {
-        self.inner.reconciler.start_service().await
+        self.inner.reconciler.start_service().await?;
+        self.inner.app_updater.recheck_core();
+        Ok(())
     }
 
     pub async fn stop_service(&self) -> std::result::Result<(), RuntimeError> {
@@ -1575,11 +1579,15 @@ impl NyanpasuClient {
     }
 
     pub async fn restart_service(&self) -> std::result::Result<(), RuntimeError> {
-        self.inner.reconciler.restart_service().await
+        self.inner.reconciler.restart_service().await?;
+        self.inner.app_updater.recheck_core();
+        Ok(())
     }
 
     pub async fn update_service(&self) -> std::result::Result<(), RuntimeError> {
-        self.inner.reconciler.update_service().await
+        self.inner.reconciler.update_service().await?;
+        self.inner.app_updater.recheck_core();
+        Ok(())
     }
 
     pub async fn uninstall_service(&self) -> std::result::Result<(), RuntimeError> {

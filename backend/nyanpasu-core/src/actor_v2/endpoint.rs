@@ -79,8 +79,8 @@ pub struct CoreSubmission {
 pub struct CheckSubmission {
     pub core_spec: nyanpasu_core_manager::CoreSpec,
     pub transaction: Option<uuid::Uuid>,
-    /// Only present on an explicit service enable for a bundled installation.
-    pub bundle: Option<nyanpasu_contracts::core_compat::CoreIdentity>,
+    /// The selected executable when checking the installed core on a service.
+    pub program: Option<nyanpasu_contracts::core_version::ResolvedCore>,
     pub core_type: nyanpasu_utils::core::CoreType,
     pub config_bytes: Vec<u8>,
     /// `payload_digest` of `config_bytes`, verified on receipt where the host
@@ -102,6 +102,14 @@ pub enum CheckSupport {
 /// read and deliberately not routed through the actor mailbox.
 #[async_trait::async_trait]
 pub trait ControlEndpoint: Send + Sync {
+    /// Hosts with a private store must prove the selected copy before handoff.
+    async fn ensure_core(
+        &self,
+        _program: &nyanpasu_contracts::core_version::ResolvedCore,
+    ) -> Result<(), CoreError> {
+        Ok(())
+    }
+
     /// A service may reuse a matching private record without a new transaction.
     async fn stage_core(
         &self,
@@ -452,12 +460,22 @@ fn map_local_status(status: &nyanpasu_core_manager::CoreStatus) -> CoreStatusSna
 // ---------------------------------------------------------------------------
 
 pub struct ServiceEndpoint {
+    resources: Option<std::path::PathBuf>,
+    bundled_build: Option<nyanpasu_core_metadata::Sha256Hex>,
     client: nyanpasu_ipc::client::Client,
 }
 
 impl ServiceEndpoint {
-    pub fn new(client: nyanpasu_ipc::client::Client) -> Self {
-        Self { client }
+    pub(super) fn new(
+        client: nyanpasu_ipc::client::Client,
+        bundled_build: Option<nyanpasu_core_metadata::Sha256Hex>,
+        resources: Option<std::path::PathBuf>,
+    ) -> Self {
+        Self {
+            client,
+            bundled_build,
+            resources,
+        }
     }
 }
 
@@ -496,6 +514,21 @@ fn map_client_error(error: nyanpasu_ipc::client::ClientError) -> CoreError {
 
 #[async_trait::async_trait]
 impl ControlEndpoint for ServiceEndpoint {
+    async fn ensure_core(
+        &self,
+        program: &nyanpasu_contracts::core_version::ResolvedCore,
+    ) -> Result<(), CoreError> {
+        self.require_store().await?;
+        let core = (&program.identity.slot()).into();
+        if let Some(request) = self
+            .stage_selected(&core, program.identity.binary_sha256(), Some(program))
+            .await?
+        {
+            self.finish_core(&request).await?;
+        }
+        Ok(())
+    }
+
     async fn stage_core(
         &self,
         artifact: &nyanpasu_updater::PreparedCoreBinary,
@@ -509,16 +542,20 @@ impl ControlEndpoint for ServiceEndpoint {
             .finish_core(request)
             .await
             .map_err(map_client_error);
-        if result.is_err()
-            && request.commit
-            && self.require_store().await.is_ok()
-            && self
-                .match_current(&request.core_type, request.binary_sha256.0.into())
-                .await
-                .is_ok()
-        {
-            // The daemon may have committed before losing its reply.
-            return Ok(());
+        if request.commit {
+            // A lost reply may hide a commit. Even a successful reply needs readback.
+            let readback = async {
+                self.require_store().await?;
+                self.match_current(&request.core_type, request.binary_sha256.0.into())
+                    .await
+                    .map(drop)
+            }
+            .await;
+            if readback.is_ok() {
+                return Ok(());
+            }
+            result?;
+            return readback;
         }
         result
     }
@@ -613,12 +650,10 @@ impl ControlEndpoint for ServiceEndpoint {
             .events()
             .await
             .map_err(map_client_error)?
-            .filter_map(|event| async move {
-                match event {
-                    Ok(nyanpasu_ipc::api::ws::events::Event::CoreStatusChanged(_)) => Some(Ok(())),
-                    Ok(_) => None,
-                    Err(error) => Some(Err(map_client_error(error))),
-                }
+            .map(|event| {
+                event
+                    .map(|nyanpasu_ipc::api::ws::events::Event::CoreStatusChanged(_)| ())
+                    .map_err(map_client_error)
             });
         Ok(Some(Box::pin(changes)))
     }

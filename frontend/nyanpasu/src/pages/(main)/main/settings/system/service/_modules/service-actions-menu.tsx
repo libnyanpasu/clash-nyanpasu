@@ -20,6 +20,7 @@ import { m } from '@/paraglide/messages'
 import { usePlatform } from '@nyanpasu/platform/react'
 import { type ServiceView } from '@nyanpasu/query'
 import { ServiceDetailDialog } from './service-detail-dialog'
+import { suggestedCommand } from './service-manual-command-dialog'
 import { useServiceOperation } from './service-operation-context'
 import { ServiceUninstallDialog } from './service-uninstall-dialog'
 
@@ -67,7 +68,8 @@ export function ServiceActionsMenu({ view }: { view: ServiceView }) {
 
   const busy = view.kind === 'busy' || pending !== null
   const showRestart = isDesktop && view.kind === 'ready' && !view.fallback
-  const showStop = isDesktop && view.kind === 'ready'
+  const showStop =
+    isDesktop && (view.kind === 'ready' || view.kind === 'incompatible')
   const showUninstall = isDesktop && isInstalledKind(view.kind)
   const hasWriteItems = showRestart || showStop || showUninstall
 
@@ -113,7 +115,7 @@ export function ServiceActionsMenu({ view }: { view: ServiceView }) {
           <span>{m.settings_system_proxy_system_service_ctrl_detail()}</span>
         </DropdownMenuItem>
 
-        {isDesktop && (
+        {isDesktop && suggestedCommand(view) && (
           <DropdownMenuItem onSelect={() => manualCommands.setOpen(true)}>
             <TerminalRounded className="size-5 shrink-0" aria-hidden />
             <span>

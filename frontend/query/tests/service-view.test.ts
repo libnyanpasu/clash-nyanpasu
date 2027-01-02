@@ -40,7 +40,7 @@ describe('deriveServiceView', () => {
       fallback: false,
       bundledVersion: null,
       serviceVersion: null,
-      requiredVersion: null,
+      mismatch: null,
       restartAttempts: 0,
       canUninstall: false,
     })
@@ -169,8 +169,8 @@ describe('deriveServiceView', () => {
       {
         kind: 'incompatible',
         server_version: '1.9.0',
-        required_major: 2,
-        required_min: '2.0.0',
+        reason: 'version',
+        bundled_version: '2.1.0',
       },
       { kind: 'unparsable' },
     ]
@@ -201,7 +201,7 @@ describe('deriveServiceView', () => {
     }
   })
 
-  test('extracts bundled, service, and required versions and restart attempts', () => {
+  test('extracts bundled, service, versions, mismatch reason and restart attempts', () => {
     const incompatible = deriveServiceView({
       modeEnabled: false,
       coreHost: 'local',
@@ -211,8 +211,8 @@ describe('deriveServiceView', () => {
         compat: {
           kind: 'incompatible',
           server_version: '1.8.2',
-          required_major: 2,
-          required_min: '2.0.0',
+          reason: 'version',
+          bundled_version: '2.1.0',
         },
         restart_attempts: 2,
       }),
@@ -220,7 +220,7 @@ describe('deriveServiceView', () => {
 
     expect(incompatible.bundledVersion).toBe('2.1.0')
     expect(incompatible.serviceVersion).toBe('1.8.2')
-    expect(incompatible.requiredVersion).toBe('2.0.0')
+    expect(incompatible.mismatch).toBe('version')
     expect(incompatible.restartAttempts).toBe(2)
 
     const compatible = deriveServiceView({
@@ -235,7 +235,7 @@ describe('deriveServiceView', () => {
 
     expect(compatible.bundledVersion).toBe('2.1.0')
     expect(compatible.serviceVersion).toBe('2.1.0')
-    expect(compatible.requiredVersion).toBeNull()
+    expect(compatible.mismatch).toBeNull()
 
     const emptyBundled = deriveServiceView({
       modeEnabled: false,
@@ -249,7 +249,7 @@ describe('deriveServiceView', () => {
 
     expect(emptyBundled.bundledVersion).toBeNull()
     expect(emptyBundled.serviceVersion).toBeNull()
-    expect(emptyBundled.requiredVersion).toBeNull()
+    expect(emptyBundled.mismatch).toBeNull()
   })
 })
 

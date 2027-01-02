@@ -628,7 +628,7 @@ impl AppUpdateActor {
         if offline.is_none() && blocked == state.snapshot.core_compatibility {
             return;
         }
-        if blocked.is_some() {
+        if blocked.is_some_and(|reason| reason != BlockReason::Busy) {
             state.cancelled_release = Some(offer.identity.clone());
         }
         let ready = state.package.is_some();
@@ -661,7 +661,9 @@ impl AppUpdateActor {
                 Some(lease)
             }
             Err(reason) => {
-                state.cancelled_release = Some(offer.identity.clone());
+                if reason != BlockReason::Busy {
+                    state.cancelled_release = Some(offer.identity.clone());
+                }
                 Self::update_snapshot(state, |snapshot| {
                     snapshot.core_compatibility = Some(reason);
                     snapshot.phase = AppUpdatePhase::Failed;
@@ -1019,7 +1021,7 @@ impl Actor for AppUpdateActor {
                                     if !same_release {
                                         state.package = None;
                                     }
-                                    if blocked.is_some() {
+                                    if blocked.is_some_and(|reason| reason != BlockReason::Busy) {
                                         state.cancelled_release = Some(offer.identity.clone());
                                     }
                                     let release = offer.release.clone();

@@ -37,7 +37,11 @@ pub trait HostIconFiles: Send + Sync {
 #[cfg_attr(test, mockall::automock)]
 #[async_trait::async_trait]
 pub trait ServiceInstallPrompt: Send + Sync {
-    async fn service_install_prompt(&self, paths: &PathResolver) -> Result<String>;
+    async fn service_install_prompt(
+        &self,
+        paths: &PathResolver,
+        operation: nyanpasu_contracts::service::ServiceCommand,
+    ) -> Result<String>;
 }
 
 /// Read the host accent without requiring a native webview.

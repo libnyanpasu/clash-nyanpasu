@@ -192,6 +192,7 @@ export function useCoreUpdateTask(
     task: { ...task, isPending: task.isPending || Boolean(active) },
     progress,
     indeterminate: !hasDeterminateProgress,
+    step: active?.step ?? null,
     stateLabel,
   }
 }

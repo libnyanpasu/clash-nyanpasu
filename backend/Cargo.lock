@@ -821,7 +821,7 @@ dependencies = [
  "regex",
  "rustc-hash 2.1.5",
  "shlex 2.0.1",
- "syn 2.0.119",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -2390,7 +2390,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d045de693cb712d0b22c6a64be5b953f67b3ce00ab5ad3dd5d8b441886ab8e1a"
 dependencies = [
  "quote",
- "syn 2.0.119",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -6005,9 +6005,9 @@ dependencies = [
 
 [[package]]
 name = "mac-addr"
-version = "0.3.0"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d3d25b0e0b648a86960ac23b7ad4abb9717601dec6f66c165f5b037f3f03065f"
+checksum = "1d776e6080adfb36effd5dac0444e7dc2c3eb04703f83403428bc8c9a61687ac"
 
 [[package]]
 name = "mac-notification-sys"
@@ -6427,9 +6427,9 @@ dependencies = [
 
 [[package]]
 name = "netdev"
-version = "0.48.2"
+version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2db9a88b3500e22d4ba3a4912bf0e5044c5d9e073f0ccd3561cf1c7c175059f7"
+checksum = "36dcccf571212e18df535f51eeb77ccfa755fddbe089a70d4506c49c9c79dab5"
 dependencies = [
  "block2 0.6.2",
  "dispatch2",

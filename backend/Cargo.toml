@@ -97,7 +97,7 @@ nyanpasu-color = { git = 'https://github.com/libnyanpasu/nyanpasu-slint', rev = 
 nyanpasu-material = { git = 'https://github.com/libnyanpasu/nyanpasu-slint', rev = '432194b727e4902b872dabf4279b4a72f2206657', features = [
   'ripple'
 ] }
-nyanpasu-slint = { git = 'https://github.com/libnyanpasu/nyanpasu-slint', rev = '432194b727e4902b872dabf4279b4a72f2206657' }
+nyanpasu-slint = { git = 'https://github.com/libnyanpasu/nyanpasu-slint', rev = 'fc008acdd157b142fac2c1198eadb7753b06ae31' }
 nyanpasu-theme = { git = 'https://github.com/libnyanpasu/nyanpasu-slint', rev = '432194b727e4902b872dabf4279b4a72f2206657' }
 
 # --- forks ---

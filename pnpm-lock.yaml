@@ -469,8 +469,8 @@ importers:
         specifier: 9.3.8
         version: 9.3.8(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@tanstack/react-virtual':
-        specifier: 3.15.7
-        version: 3.15.7(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: 3.15.8
+        version: 3.15.8(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@tanstack/router-zod-adapter':
         specifier: 1.81.5
         version: 1.81.5(@tanstack/react-router@1.172.1(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(zod@4.6.7)
@@ -4082,8 +4082,8 @@ packages:
     peerDependencies:
       react: '>=18'
 
-  '@tanstack/react-virtual@3.15.7':
-    resolution: {integrity: sha512-d3+QdklZVIhdq4jWveW15ggk9BcV0KMH5zgUuMT2grOf8UuZv0Mt+F5jIISPCIQZGE6xHY7dTCOOo7DERiNZEA==}
+  '@tanstack/react-virtual@3.15.8':
+    resolution: {integrity: sha512-stAj+hOBtrJMT2h/HG34u2GxPLvf3Sii+650ENbmy4ZTyTUATUe+0OvJR7cvqrhv2pJvvQx5uq8hHGs6xSSPBw==}
     peerDependencies:
       react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
       react-dom: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
@@ -4145,8 +4145,8 @@ packages:
     resolution: {integrity: sha512-+6gvQJKRrKdoxXqwCxM1SLsLtH+BnwhcyqrPWlsIxnoqufhPPTgN2TwDm3acYBhZbSNv6zs8eM+5PfAXNVMplA==}
     engines: {node: '>=20'}
 
-  '@tanstack/virtual-core@3.22.5':
-    resolution: {integrity: sha512-S29PH98XNywoUuA0nTIu17KFoxWEfz6LqerMTIoSW8UPzWlgZcIixgUd1EgaOpVXOrL3epcOSX75TplSlMal+w==}
+  '@tanstack/virtual-core@3.22.6':
+    resolution: {integrity: sha512-2LpdiJA/K+134a8f6LOPFBOt6huk0/3gCVG0X3FuWSFAbqO1nfEHy4B7oqPf7Xa+sk3PMnFYSx+PwzQoFvuLvg==}
 
   '@tanstack/virtual-file-routes@1.162.1':
     resolution: {integrity: sha512-Hg01RhU1g50m5mYV73M5lBOjrbo2qh5Pofg5BZv40q3ibIPjWeKDXO3rFqFkPLJ455PTS547K6w9q6ci967R9g==}
@@ -10278,9 +10278,9 @@ snapshots:
       - '@types/react'
       - react-dom
 
-  '@tanstack/react-virtual@3.15.7(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@tanstack/react-virtual@3.15.8(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@tanstack/virtual-core': 3.22.5
+      '@tanstack/virtual-core': 3.22.6
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
@@ -10359,7 +10359,7 @@ snapshots:
     dependencies:
       '@tanstack/store': 0.11.3
 
-  '@tanstack/virtual-core@3.22.5': {}
+  '@tanstack/virtual-core@3.22.6': {}
 
   '@tanstack/virtual-file-routes@1.162.1': {}
 

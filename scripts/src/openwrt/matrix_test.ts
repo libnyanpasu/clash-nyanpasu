@@ -12,7 +12,9 @@ import {
   OPENWRT_PACKAGES,
   OPENWRT_SDK_MATRIX,
   openWrtCompileMakeArgs,
+  openWrtSdkCacheKey,
   openWrtSdkConfigOverrides,
+  openWrtSdkMirrorUrls,
   resolveOpenWrtSdk,
   resolveSnapshotSdkFromSha256Sums,
 } from './matrix.ts'
@@ -22,6 +24,13 @@ const WORKFLOW_PATH = path.join(
   '.github',
   'workflows',
   'deps-build-openwrt.yaml',
+)
+
+const NIGHTLY_WORKFLOW_PATH = path.join(
+  WORKSPACE_ROOT,
+  '.github',
+  'workflows',
+  'target-dev-build.yaml',
 )
 
 test('OpenWrt SDK matrix covers 24.10 ipk, 25.12 apk and 26 snapshot apk across all 4 subarches', () => {
@@ -205,29 +214,66 @@ test('workflow matrix builds the canonical apk targets without duplicated URLs',
   assert.match(workflow, /pnpm run ops openwrt package-sdk --resolve-sdk/)
 })
 
-test('SDK downloads resume interrupted transfers and verify SHA-256 before extraction', async () => {
+test('only 25.12.0 SDK targets define Tier-2 mirrors and a cache key', () => {
+  for (const target of OPENWRT_SDK_MATRIX) {
+    const mirrors = openWrtSdkMirrorUrls(target)
+    const cacheKey = openWrtSdkCacheKey(target)
+    if (target.release === '25.12' && target.sdkChannel === 'release') {
+      assert.ok(mirrors.length >= 2)
+      const suffix = target.sdkUrl.slice('https://downloads.openwrt.org'.length)
+      for (const mirrorUrl of mirrors) {
+        assert.match(mirrorUrl, /^https:\/\//)
+        assert.ok(mirrorUrl.endsWith(suffix), mirrorUrl)
+      }
+      assert.equal(
+        cacheKey,
+        `openwrt-sdk-25.12-${target.subarch}-${target.sdkSha256}`,
+      )
+    } else {
+      assert.deepStrictEqual(mirrors, [])
+      assert.equal(cacheKey, undefined)
+    }
+  }
+})
+
+test('OpenWrt workflows cache 25.12.0 SDKs and delegate downloads to package-sdk', async () => {
   const workflow = await readFile(WORKFLOW_PATH, 'utf8')
-  const start = workflow.indexOf('Download and extract OpenWrt SDK')
+  const start = workflow.indexOf('Resolve OpenWrt SDK')
   const end = workflow.indexOf('Package OpenWrt artifacts', start)
   assert.ok(start >= 0 && end > start)
   const download = workflow.slice(start, end)
 
-  assert.match(download, /max_attempts=20\s+for .*attempt <= max_attempts/)
-  assert.match(download, /curl --http1\.1 -fsSL -C - /)
-  assert.doesNotMatch(download, /--retry/)
-  assert.match(download, /--write-out '%{http_code}'/)
   assert.match(
     download,
-    /\$curl_exit == 33 \|\| \$http_code == 416 .*then\s+rm -f \/tmp\/openwrt-sdk\.tar\.zst/,
+    /Cache OpenWrt 25\.12 SDK\s+if: matrix\.release == '25\.12'\s+uses: actions\/cache@v6\.1\.0/,
+  )
+  assert.match(download, /key: \${{ steps\.sdk\.outputs\.cache_key }}/)
+  assert.match(
+    download,
+    /pnpm run ops openwrt package-sdk --download-sdk --release "\${{ matrix\.release }}" --subarch "\${{ matrix\.subarch }}" --url "\$SDK_URL" --sha256 "\$SDK_SHA256" --out \/tmp\/openwrt-sdk\.tar\.zst/,
+  )
+  assert.doesNotMatch(download, /\bcurl\b/)
+  assert.ok(
+    download.indexOf('tar --zstd -xf /tmp/openwrt-sdk.tar.zst') >
+      download.indexOf('--download-sdk'),
   )
 
-  const checksum = download.indexOf(
-    `printf '%s  %s\\n' "$SDK_SHA256" /tmp/openwrt-sdk.tar.zst | sha256sum -c -`,
+  const nightly = await readFile(NIGHTLY_WORKFLOW_PATH, 'utf8')
+  const publishStart = nightly.indexOf('  publish_openwrt_repo_nightly:')
+  const publishEnd = nightly.indexOf('  telegram:', publishStart)
+  assert.ok(publishStart >= 0 && publishEnd > publishStart)
+  const publishJob = nightly.slice(publishStart, publishEnd)
+
+  assert.match(
+    publishJob,
+    /Restore OpenWrt 25\.12 SDK cache\s+uses: actions\/cache\/restore@v6\.1\.0/,
   )
-  assert.ok(checksum > download.indexOf('curl --http1.1'))
-  assert.ok(
-    download.indexOf('tar --zstd -xf /tmp/openwrt-sdk.tar.zst') > checksum,
+  assert.match(publishJob, /key: \${{ steps\.sdk\.outputs\.cache_key }}/)
+  assert.match(
+    publishJob,
+    /pnpm run ops openwrt package-sdk --download-sdk --release 25\.12 --subarch x86_64 --url "\$SDK_URL" --sha256 "\$SDK_SHA256" --out \/tmp\/openwrt-sdk\.tar\.zst/,
   )
+  assert.doesNotMatch(publishJob, /\bcurl\b/)
 })
 
 test('musl binary workflow builds aarch64 natively against musl headers', async () => {
@@ -337,6 +383,26 @@ test('package-sdk CLI accepts pnpm-forwarded leading "--" in --resolve-sdk mode'
   assert.equal(result.status, 0, result.stderr)
   assert.match(result.stdout, /^url=https:\/\/downloads\.openwrt\.org\//m)
   assert.match(result.stdout, /^sha256=[0-9a-f]{64}$/m)
+  assert.doesNotMatch(result.stdout, /^cache_key=/m)
+
+  const release2512 = spawnSync(
+    process.execPath,
+    [
+      scriptPath,
+      '--',
+      '--resolve-sdk',
+      '--release',
+      '25.12',
+      '--subarch',
+      'x86_64',
+    ],
+    { encoding: 'utf8' },
+  )
+  assert.equal(release2512.status, 0, release2512.stderr)
+  assert.match(
+    release2512.stdout,
+    /^cache_key=openwrt-sdk-25\.12-x86_64-[0-9a-f]{64}$/m,
+  )
 })
 
 test('only binaries without aws-lc are held to the zero-AES instruction scan', () => {

@@ -50,6 +50,8 @@ export type OpenWrtSdkTarget = OpenWrtSdkTargetBase &
         /** Fixed, checksum-pinned release SDK archive. */
         sdkUrl: string
         sdkSha256: string
+        /** Checksum-verified Tier-2 mirror URLs tried if the primary host fails. */
+        sdkMirrorUrls?: readonly string[]
       }
     | {
         sdkChannel: 'snapshot'
@@ -171,10 +173,23 @@ const SUBARCH_SPECS: readonly {
   },
 ]
 
+const OPENWRT_PRIMARY_BASE_URL = 'https://downloads.openwrt.org'
+
+// Tier-2 mirrors verified to serve all four 25.12.0 SDK archives with matching SHA-256 digests.
+// They do not mirror snapshots/, so only fixed 25.12.0 release targets use them.
+const OPENWRT_25_12_MIRROR_BASES = [
+  'https://openwrt.pixeldeck.net',
+  'https://mirror.hashy0917.net/openwrt',
+  'https://mirrors.tuna.tsinghua.edu.cn/openwrt',
+  'https://mirrors.ustc.edu.cn/openwrt',
+  'https://mirror.sjtu.edu.cn/openwrt',
+] as const
+
 const FIXED_RELEASE_SDKS: readonly {
   release: '24.10' | '25.12'
   version: string
   gccVersion: string
+  mirrorBases?: readonly string[]
   entries: readonly {
     subarch: OpenWrtSubarch
     muslArch: MuslArch
@@ -226,6 +241,7 @@ const FIXED_RELEASE_SDKS: readonly {
     release: '25.12',
     version: '25.12.0',
     gccVersion: '14.3.0',
+    mirrorBases: OPENWRT_25_12_MIRROR_BASES,
     entries: [
       {
         subarch: 'x86_64',
@@ -264,30 +280,42 @@ const FIXED_RELEASE_SDKS: readonly {
 ]
 
 function fixedReleaseSdkUrl(
+  baseUrl: string,
   version: string,
   sdkTarget: string,
   sdkSubtarget: string,
   gccVersion: string,
 ): string {
-  return `https://downloads.openwrt.org/releases/${version}/targets/${sdkTarget}/${sdkSubtarget}/openwrt-sdk-${version}-${sdkTarget}-${sdkSubtarget}_gcc-${gccVersion}_musl.Linux-x86_64.tar.zst`
+  return `${baseUrl}/releases/${version}/targets/${sdkTarget}/${sdkSubtarget}/openwrt-sdk-${version}-${sdkTarget}-${sdkSubtarget}_gcc-${gccVersion}_musl.Linux-x86_64.tar.zst`
 }
 
 const FIXED_RELEASE_MATRIX: readonly OpenWrtSdkTarget[] =
   FIXED_RELEASE_SDKS.flatMap((release) =>
     release.entries.map((entry): OpenWrtSdkTarget => {
       const { sha256, ...targetSpec } = entry
+      const mirrorUrls = release.mirrorBases?.map((baseUrl) =>
+        fixedReleaseSdkUrl(
+          baseUrl,
+          release.version,
+          entry.sdkTarget,
+          entry.sdkSubtarget,
+          release.gccVersion,
+        ),
+      )
       return {
         release: release.release,
         packageFormat: release.release === '24.10' ? 'ipk' : 'apk',
         sdkChannel: 'release',
         ...targetSpec,
         sdkUrl: fixedReleaseSdkUrl(
+          OPENWRT_PRIMARY_BASE_URL,
           release.version,
           entry.sdkTarget,
           entry.sdkSubtarget,
           release.gccVersion,
         ),
         sdkSha256: sha256,
+        ...(mirrorUrls ? { sdkMirrorUrls: mirrorUrls } : {}),
       }
     }),
   )
@@ -348,6 +376,23 @@ export function resolveSnapshotSdkFromSha256Sums(
     )
   }
   return matches[0]
+}
+
+/** Returns the checksum-verified mirror URLs for a fixed release SDK target. */
+export function openWrtSdkMirrorUrls(
+  target: OpenWrtSdkTarget,
+): readonly string[] {
+  return target.sdkChannel === 'release' ? (target.sdkMirrorUrls ?? []) : []
+}
+
+/** Returns the immutable GitHub Actions cache key for the 25.12 release SDK archive. */
+export function openWrtSdkCacheKey(
+  target: OpenWrtSdkTarget,
+): string | undefined {
+  if (target.release !== '25.12' || target.sdkChannel !== 'release') {
+    return undefined
+  }
+  return `openwrt-sdk-${target.release}-${target.subarch}-${target.sdkSha256}`
 }
 
 /** Resolves a fixed release URL/SHA-256 pair, or a snapshot pair from its `sha256sums` text. */

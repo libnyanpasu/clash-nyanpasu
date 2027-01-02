@@ -55,7 +55,7 @@ test('CopyButton writes value to clipboard and reports errors via onCopyError', 
     await render(
       <CopyButton
         value="127.0.0.1:7890"
-        copiedDurationMs={60}
+        copiedDurationMs={1000}
         onCopyError={onCopyError}
       >
         Copy Address

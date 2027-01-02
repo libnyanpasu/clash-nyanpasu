@@ -247,6 +247,7 @@ impl ServiceActorState {
     }
 
     fn command_error(what: &str, error: ServiceCommandError) -> CoreError {
+        tracing::warn!(operation = what, %error, "service command failed");
         CoreError::new(
             CoreErrorKind::BackendUnavailable,
             format!("service {what} failed: {error}"),

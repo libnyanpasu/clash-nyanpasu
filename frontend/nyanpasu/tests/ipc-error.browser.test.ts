@@ -266,6 +266,87 @@ test('a core operation names what failed and why the core refused it', () => {
   ).toBe(m.error_runtime_stop_service())
 })
 
+test('service operations omit backend_unavailable while keeping specific reasons', () => {
+  const services = [
+    ['install_service', m.error_runtime_install_service()],
+    ['start_service', m.error_runtime_start_service()],
+    ['stop_service', m.error_runtime_stop_service()],
+    ['restart_service', m.error_runtime_restart_service()],
+    ['update_service', m.error_runtime_update_service()],
+    ['uninstall_service', m.error_runtime_uninstall_service()],
+  ] as const
+
+  for (const [kind, label] of services) {
+    expect(
+      ipcErrorMessage(
+        runtime({
+          kind,
+          failure: {
+            kind: 'backend_unavailable',
+            message: 'the service command failed, exit code: Some(1)',
+            retryable: true,
+            operation_id: null,
+          },
+        }),
+      ),
+    ).toBe(label)
+    expect(
+      ipcErrorMessage({
+        kind: {
+          domain: 'public',
+          error: {
+            domain: 'runtime',
+            error: { kind, core_kind: 'backend_unavailable' },
+          },
+        },
+        message: 'service operation failed',
+      }),
+    ).toBe(label)
+    expect(
+      ipcErrorMessage(
+        runtime({
+          kind,
+          failure: {
+            kind: 'operation_conflict',
+            message: 'busy',
+            retryable: true,
+            operation_id: null,
+          },
+        }),
+      ),
+    ).toBe(`${label} (${m.error_runtime_core_reason_operation_conflict()})`)
+    expect(
+      ipcErrorMessage({
+        kind: {
+          domain: 'public',
+          error: {
+            domain: 'runtime',
+            error: { kind, core_kind: 'operation_conflict' },
+          },
+        },
+        message: 'service operation failed',
+      }),
+    ).toBe(`${label} (${m.error_runtime_core_reason_operation_conflict()})`)
+  }
+
+  // Non-service core operations still report backend_unavailable.
+  expect(
+    ipcErrorMessage(
+      runtime({
+        kind: 'apply_runtime',
+        failure: {
+          kind: 'backend_unavailable',
+          message: 'offline',
+          retryable: true,
+          operation_id: null,
+        },
+      }),
+    ),
+  ).toBe(
+    `${m.error_runtime_apply_runtime()} (${m.error_runtime_core_reason_backend_unavailable()})`,
+  )
+})
+
 test('transparent proxy failures are localized in config, build, and effect status', () => {
   const validation = { kind: 'unsupported_target' } as const
 

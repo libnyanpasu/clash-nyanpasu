@@ -7,6 +7,9 @@ import {
   useState,
   type PropsWithChildren,
 } from 'react'
+import type { Feedback } from '@/components/providers/feedback-provider'
+import { formatError } from '@/utils'
+import { describeError } from '@/utils/notification'
 import { useLockFn } from '@nyanpasu/hooks'
 import {
   useServiceMode,
@@ -26,7 +29,7 @@ export type ServiceOperation =
 
 export interface ServiceOperationFailure {
   operation: ServiceOperation
-  error: unknown
+  feedback: Feedback
 }
 
 export interface ServiceOperationContextValue {
@@ -67,7 +70,13 @@ export function ServiceOperationProvider({ children }: PropsWithChildren) {
 
       setFailure(null)
     } catch (error) {
-      setFailure({ operation, error })
+      setFailure({
+        operation,
+        feedback: {
+          kind: 'error',
+          ...(await describeError(formatError(error), error)),
+        },
+      })
     } finally {
       setPending(null)
     }

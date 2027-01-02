@@ -7,9 +7,10 @@ import PauseCircleRounded from '~icons/material-symbols/pause-circle-rounded'
 import UpgradeRounded from '~icons/material-symbols/upgrade-rounded'
 import WarningRounded from '~icons/material-symbols/warning-rounded'
 import { cva } from 'class-variance-authority'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import {
   Alert,
+  AlertAction,
   AlertContent,
   AlertDescription,
   AlertTitle,
@@ -19,9 +20,10 @@ import { Button } from '@nyanpasu/ui/button'
 import { Dialog, DialogTrigger } from '@nyanpasu/ui/dialog'
 import { CircularProgress } from '@nyanpasu/ui/progress'
 import { Skeleton } from '@nyanpasu/ui/skeleton'
+import { ErrorDetailsDialog } from '@/components/activity/error-details-dialog'
 import { ReadOnlyScope } from '@/components/auth/read-only-scope'
+import type { Feedback } from '@/components/providers/feedback-provider'
 import { m } from '@/paraglide/messages'
-import { formatError } from '@/utils'
 import { serviceMismatchText } from '@/utils/service-mismatch'
 import { usePlatform } from '@nyanpasu/platform/react'
 import {
@@ -376,58 +378,78 @@ const ServiceNotice = ({
   isDesktop: boolean
 }) => {
   const { failure } = useServiceOperation()
+  const [details, setDetails] = useState<Feedback>()
 
-  if (failure) {
-    return (
-      <Alert
-        variant="tonal"
-        tone="error"
-        icon={<ErrorRounded />}
-        data-slot="system-service-notice"
-      >
-        <AlertContent>
-          <AlertTitle>{getFailureTitle(failure.operation)}</AlertTitle>
-
-          <AlertDescription className="flex flex-col items-start gap-2">
-            <span className="break-words">{formatError(failure.error)}</span>
-
-            {isDesktop && manualServiceCommand(failure.operation) && (
-              <DialogTrigger asChild>
-                <button
-                  type="button"
-                  className={cn(
-                    'cursor-pointer font-medium underline underline-offset-4',
-                    'rounded-extra-small focus-visible:outline-2',
-                    'focus-visible:outline-on-error-container focus-visible:outline-offset-2',
-                  )}
-                >
-                  {m.settings_system_proxy_system_service_ctrl_manual_command_link()}
-                </button>
-              </DialogTrigger>
-            )}
-          </AlertDescription>
-        </AlertContent>
-      </Alert>
-    )
-  }
+  // A plain error's details only repeat the reason.
+  const hasDetails = Boolean(
+    failure?.feedback.candidate ||
+    (failure?.feedback.details &&
+      failure.feedback.details !== failure.feedback.message),
+  )
 
   const fallbackText = getFallbackText(view)
 
-  if (!fallbackText) {
-    return null
-  }
-
   return (
-    <Alert
-      variant="tonal"
-      tone="warning"
-      icon={<WarningRounded />}
-      data-slot="system-service-notice"
-    >
-      <AlertContent>
-        <AlertDescription>{fallbackText}</AlertDescription>
-      </AlertContent>
-    </Alert>
+    <>
+      {failure ? (
+        <Alert
+          variant="tonal"
+          tone="error"
+          icon={<ErrorRounded />}
+          data-slot="system-service-notice"
+        >
+          <AlertContent>
+            <AlertTitle>{getFailureTitle(failure.operation)}</AlertTitle>
+
+            <AlertDescription className="flex flex-col items-start gap-2">
+              <span className="break-words">{failure.feedback.message}</span>
+
+              {isDesktop && manualServiceCommand(failure.operation) && (
+                <DialogTrigger asChild>
+                  <button
+                    type="button"
+                    className={cn(
+                      'cursor-pointer font-medium underline underline-offset-4',
+                      'rounded-extra-small focus-visible:outline-2',
+                      'focus-visible:outline-on-error-container focus-visible:outline-offset-2',
+                    )}
+                  >
+                    {m.settings_system_proxy_system_service_ctrl_manual_command_link()}
+                  </button>
+                </DialogTrigger>
+              )}
+            </AlertDescription>
+
+            {hasDetails && (
+              <AlertAction className="flex-wrap justify-end self-end">
+                <Button
+                  className="text-on-error-container"
+                  onClick={() => setDetails(failure.feedback)}
+                >
+                  {m.common_details()}
+                </Button>
+              </AlertAction>
+            )}
+          </AlertContent>
+        </Alert>
+      ) : fallbackText ? (
+        <Alert
+          variant="tonal"
+          tone="warning"
+          icon={<WarningRounded />}
+          data-slot="system-service-notice"
+        >
+          <AlertContent>
+            <AlertDescription>{fallbackText}</AlertDescription>
+          </AlertContent>
+        </Alert>
+      ) : null}
+
+      <ErrorDetailsDialog
+        feedback={details}
+        onClose={() => setDetails(undefined)}
+      />
+    </>
   )
 }
 

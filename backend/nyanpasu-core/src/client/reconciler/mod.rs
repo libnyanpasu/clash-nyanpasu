@@ -523,6 +523,14 @@ impl RuntimeReconcilerClient {
             nyanpasu_config::application::CoreRunIntent::Running => plan::RunIntent::Running,
             nyanpasu_config::application::CoreRunIntent::Stopped => plan::RunIntent::Stopped,
         };
+        if initial_app.state.enable_service_mode
+            && initial_run == plan::RunIntent::Running
+            && args.service.status().phase
+                == nyanpasu_runtime_values::core_status::ServicePhase::Incompatible
+            && let Err(error) = args.service.align_at_startup().await
+        {
+            tracing::warn!(%error,"could not align service at startup");
+        }
         let workflow = RuntimeReconciler {
             notifications: args.notifications,
             clash: args.clash,

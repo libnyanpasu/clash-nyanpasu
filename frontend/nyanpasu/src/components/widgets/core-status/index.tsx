@@ -45,7 +45,7 @@ const PREVIEW_CORE_VIEW: CoreView = {
     fallback: false,
     bundledVersion: '2.0.3',
     serviceVersion: '2.0.3',
-    requiredVersion: null,
+    mismatch: null,
     restartAttempts: 0,
     canUninstall: false,
   },

@@ -75,6 +75,7 @@ impl Drop for Service {
 impl ServiceProcessControl for Service {
     async fn probe(&self) -> Result<String, ServiceCommandError> {
         Ok(serde_json::to_string(&StatusInfo {
+            ipc_reachable: None,
             name: "test".into(),
             version: "test".into(),
             status: ServiceStatus::NotInstalled,

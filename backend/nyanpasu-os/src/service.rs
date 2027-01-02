@@ -180,36 +180,23 @@ pub async fn install_service(
     .await
 }
 
-/// Updates the service using its existing platform command arguments.
-pub async fn update_service(
-    consent: &dyn ElevationConsent,
-    service_binary: &Path,
-    data_dir: &Path,
-) -> Result<(), ServiceCommandError> {
-    run_elevated(
-        ServiceCommand::Update,
-        service_binary,
-        service_update_args(data_dir),
-        consent,
-        Arc::new(OsCommandRunner),
+/// Use the same account, paths and policy for prompted and elevated updates.
+pub async fn service_update_args(
+    paths: &nyanpasu_paths::PathResolver,
+) -> Result<Vec<OsString>, ServiceCommandError> {
+    let app = paths.app_install_dir().context(ResolveServiceDirsSnafu)?;
+    let mut args = get_service_install_args(
+        paths.app_data_dir().as_std_path(),
+        paths.app_config_dir().as_std_path(),
+        app.as_std_path(),
     )
-    .await
-}
-
-async fn service_update_args(data_dir: &Path) -> Result<Vec<OsString>, ServiceCommandError> {
-    #[cfg(unix)]
-    let args = vec![
-        "update".into(),
-        "--user".into(),
-        whoami::username().context(ResolveServiceUserSnafu)?.into(),
-        "--nyanpasu-data-dir".into(),
-        data_dir.into(),
-    ];
-    #[cfg(windows)]
-    let args = {
-        let _ = data_dir;
-        vec!["update".into()]
-    };
+    .await?;
+    args[0] = "update".into();
+    args.extend([
+        "--force".into(),
+        "--local-ipc-policy".into(),
+        "disable".into(),
+    ]);
     Ok(args)
 }
 
@@ -420,7 +407,7 @@ impl ServiceProcessControl for OsServiceProcessControl {
         run_elevated(
             ServiceCommand::Update,
             &self.service_binary,
-            service_update_args(self.paths.app_data_dir().as_std_path()),
+            service_update_args(&self.paths),
             self.consent.as_ref(),
             self.runner.clone(),
         )
@@ -431,6 +418,33 @@ impl ServiceProcessControl for OsServiceProcessControl {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn update_resets_the_store_for_the_desktop_account_and_current_paths() {
+        let paths =
+            nyanpasu_paths::PathResolver::with_base_dirs("my config".into(), "my data".into())
+                .with_install_dir("my app".into());
+        let args = service_update_args(&paths).await.unwrap();
+        assert_eq!(args[0], "update");
+        assert_eq!(args[1], "--user");
+        assert!(!args[2].is_empty());
+        #[cfg(windows)]
+        assert!(args[2].to_string_lossy().starts_with("S-"));
+        assert_eq!(
+            args[3..],
+            [
+                "--nyanpasu-data-dir",
+                "my data",
+                "--nyanpasu-config-dir",
+                "my config",
+                "--nyanpasu-app-dir",
+                "my app",
+                "--force",
+                "--local-ipc-policy",
+                "disable"
+            ]
+        );
+    }
 
     #[tokio::test]
     async fn refused_service_command_never_spawns() {

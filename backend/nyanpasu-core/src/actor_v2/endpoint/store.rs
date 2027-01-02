@@ -1,11 +1,41 @@
 //! IPC admission of a new archive and proof of the current program on every execution.
 use super::{ServiceEndpoint, map_client_error};
-use nyanpasu_contracts::core_compat::{BinarySha256, CoreProvenance};
+use nyanpasu_contracts::{
+    core_compat::{BinarySha256, CoreProvenance},
+    core_version::{CoreOrigin, ResolvedCore},
+};
 use nyanpasu_core_manager::{CoreError, CoreErrorKind, CoreSpec};
 use nyanpasu_core_metadata::Sha256Hex;
 use nyanpasu_ipc::api::core::ingest::{FinishReq, IngestHeader, IngestSource, Ticket};
 use nyanpasu_updater::PreparedCoreBinary;
 use nyanpasu_utils::core::CoreType;
+
+fn missing_evidence() -> CoreError {
+    CoreError::new(
+        CoreErrorKind::UnsignedArchive,
+        "the service needs the original signed manifest and archive for this core. Reinstall the bundled application or download the core again",
+        false,
+    )
+}
+
+async fn read_evidence(
+    dir: &std::path::Path,
+) -> Result<nyanpasu_updater::catalog::SignedCatalog, CoreError> {
+    use tokio::io::AsyncReadExt as _;
+    const LIMIT: u64 = 4 * 1024 * 1024;
+    let file = tokio::fs::File::open(dir.join("catalog.json"))
+        .await
+        .map_err(|_| missing_evidence())?;
+    let mut bytes = Vec::new();
+    file.take(LIMIT + 1)
+        .read_to_end(&mut bytes)
+        .await
+        .map_err(|_| missing_evidence())?;
+    if bytes.len() as u64 > LIMIT {
+        return Err(missing_evidence());
+    }
+    serde_json::from_slice(&bytes).map_err(|_| missing_evidence())
+}
 
 fn rejected(message: &str) -> CoreError {
     CoreError::new(CoreErrorKind::IngestRejected, message, false)
@@ -34,6 +64,29 @@ fn needs_ingest(error: &CoreError) -> bool {
     )
 }
 
+#[tokio::test]
+async fn replay_requires_the_exact_manifest_and_detached_signature() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("catalog.json");
+    for data in [None, Some("not a catalog")] {
+        if let Some(bytes) = data {
+            std::fs::write(&path, bytes).unwrap();
+        }
+        assert_eq!(
+            read_evidence(dir.path()).await.unwrap_err().kind,
+            Some(CoreErrorKind::UnsignedArchive)
+        );
+    }
+    std::fs::write(
+        path,
+        br#"{"manifest":"{  }\r\n","signature":"signature\n"}"#,
+    )
+    .unwrap();
+    let pair = read_evidence(dir.path()).await.unwrap();
+    assert_eq!(pair.manifest, "{  }\r\n");
+    assert_eq!(pair.signature, "signature\n");
+}
+
 #[test]
 fn only_copy_failures_allow_a_new_candidate() {
     for (kind, repair) in [
@@ -54,7 +107,7 @@ fn only_copy_failures_allow_a_new_candidate() {
 impl ServiceEndpoint {
     pub(super) async fn require_store(&self) -> Result<(), CoreError> {
         let server = self.client.status().await.map_err(map_client_error)?;
-        if !crate::service::compat::supports_store(&server) {
+        if crate::service::compat::mismatch(&server, self.bundled_build).is_some() {
             return Err(unavailable());
         }
         Ok(())
@@ -126,28 +179,12 @@ impl ServiceEndpoint {
         let local = self
             .check_digest(&core, &submission.core_spec, true)
             .await?;
-        let mut ticket = None;
-        if submission.transaction.is_none() {
-            match self.match_current(&core, local.0.into()).await {
-                Ok(_) => {}
-                Err(error)
-                    if matches!(
-                        error.kind,
-                        Some(CoreErrorKind::CoreNotIngested | CoreErrorKind::BinaryHashMismatch)
-                    ) =>
-                {
-                    let Some(identity) = submission.bundle else {
-                        return Err(error);
-                    };
-                    let expected: CoreType = (&identity.slot()).into();
-                    if expected != core || identity.binary_sha256() != BinarySha256::from(local.0) {
-                        return Err(unavailable());
-                    }
-                    ticket = Some(self.ingest_bundle(&identity).await?);
-                }
-                Err(error) => return Err(error),
-            }
-        }
+        let ticket = if submission.transaction.is_none() {
+            self.stage_selected(&core, local.0.into(), submission.program.as_ref())
+                .await?
+        } else {
+            None
+        };
         let result = async {
             let dir =
                 tempfile::tempdir().map_err(|_| rejected("cannot stage service preflight"))?;
@@ -173,6 +210,49 @@ impl ServiceEndpoint {
             self.finish_core(&request).await?;
         }
         result
+    }
+
+    pub(super) async fn stage_selected(
+        &self,
+        core: &CoreType,
+        digest: BinarySha256,
+        program: Option<&ResolvedCore>,
+    ) -> Result<Option<FinishReq>, CoreError> {
+        match self.match_current(core, digest).await {
+            Ok(_) => return Ok(None),
+            Err(error) if needs_ingest(&error) => {}
+            Err(error) => return Err(error),
+        }
+        let program = program.ok_or_else(unavailable)?;
+        let identity = &program.identity;
+        let expected: CoreType = (&identity.slot()).into();
+        if expected != *core || identity.binary_sha256() != digest {
+            return Err(unavailable());
+        }
+        let directory = match &program.origin {
+            CoreOrigin::Bundled => {
+                match self.ingest_bundle(identity).await {
+                    Ok(ticket) => return Ok(Some(ticket)),
+                    Err(error) if error.kind == Some(CoreErrorKind::UntrustedInstallDirectory) => {}
+                    Err(error) => return Err(error),
+                }
+                self.resources
+                    .as_ref()
+                    .ok_or_else(missing_evidence)?
+                    .join("service-archives")
+                    .join(identity.slot().binary_name())
+            }
+            CoreOrigin::Managed(source) if !source.is_local_only() => program
+                .path
+                .parent()
+                .ok_or_else(missing_evidence)?
+                .to_path_buf(),
+            _ => return Err(missing_evidence()),
+        };
+        let pair = read_evidence(&directory).await?;
+        self.ingest_archive(core.clone(), digest, &pair, &directory)
+            .await
+            .map(Some)
     }
 
     async fn ingest_bundle(
@@ -221,9 +301,22 @@ impl ServiceEndpoint {
             .evidence
             .as_ref()
             .ok_or_else(|| rejected("missing signed archive evidence"))?;
-        let file = tokio::fs::File::open(artifact.staging.path().join("archive"))
+        self.ingest_archive(core_type, digest, pair, artifact.staging.path())
             .await
-            .map_err(|_| rejected("missing staged archive"))?;
+            .map(Some)
+    }
+
+    async fn ingest_archive(
+        &self,
+        core_type: CoreType,
+        digest: BinarySha256,
+        pair: &nyanpasu_updater::catalog::SignedCatalog,
+        dir: &std::path::Path,
+    ) -> Result<FinishReq, CoreError> {
+        self.require_store().await?;
+        let file = tokio::fs::File::open(dir.join("archive"))
+            .await
+            .map_err(|_| missing_evidence())?;
         let payload_len = file
             .metadata()
             .await
@@ -252,9 +345,7 @@ impl ServiceEndpoint {
             )
             .await
             .map_err(map_client_error)?;
-        self.validate_ticket(ticket, &header, digest)
-            .await
-            .map(Some)
+        self.validate_ticket(ticket, &header, digest).await
     }
 
     async fn validate_ticket(

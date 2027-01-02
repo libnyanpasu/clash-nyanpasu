@@ -54,6 +54,7 @@ struct FakeBackend {
     download_started: Notify,
     cancellation_seen: Notify,
     allow_cleanup: Notify,
+    busy: AtomicBool,
     incompatible: AtomicBool,
     invalid_policy: AtomicBool,
     fail_next_check: AtomicBool,
@@ -71,6 +72,9 @@ impl UpgradeGate for FakeBackend {
         &self,
         _: &nyanpasu_contracts::core_compat::CorePolicy,
     ) -> Result<tokio::sync::OwnedRwLockWriteGuard<()>, BlockReason> {
+        if self.busy.load(Ordering::SeqCst) {
+            return Err(BlockReason::Busy);
+        }
         if self.incompatible.load(Ordering::SeqCst) {
             return Err(BlockReason::TooOld);
         }
@@ -258,6 +262,7 @@ async fn client_with(
         download_started: Notify::new(),
         cancellation_seen: Notify::new(),
         allow_cleanup: Notify::new(),
+        busy: AtomicBool::new(false),
         incompatible: AtomicBool::new(false),
         invalid_policy: AtomicBool::new(false),
         fail_next_check: AtomicBool::new(false),
@@ -513,6 +518,27 @@ async fn the_installer_rechecks_a_slot_changed_during_download() {
     wait_for_phase(&client, &mut events, AppUpdatePhase::Ready).await;
     assert_eq!(backend.download_count.load(Ordering::SeqCst), 1);
     assert_eq!(backend.install_count.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn busy_does_not_cancel_automatic_download_of_the_retained_offer() {
+    let (client, mut events, backend, _, _) = test_client(false, false, false).await;
+    backend.busy.store(true, Ordering::SeqCst);
+    client.check().await.unwrap();
+    let blocked = wait_for_phase(&client, &mut events, AppUpdatePhase::Failed).await;
+    assert_eq!(blocked.core_compatibility, Some(BlockReason::Busy));
+    backend.busy.store(false, Ordering::SeqCst);
+    client.recheck_core();
+    wait_for_phase(&client, &mut events, AppUpdatePhase::Available).await;
+    client
+        .call(|reply| Message::Download {
+            automatic: true,
+            reply: Some(reply),
+        })
+        .await
+        .unwrap();
+    wait_for_phase(&client, &mut events, AppUpdatePhase::Ready).await;
+    assert_eq!(backend.download_count.load(Ordering::SeqCst), 1);
 }
 
 #[tokio::test]

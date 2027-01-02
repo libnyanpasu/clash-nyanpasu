@@ -23,6 +23,9 @@ struct Args {
     platform: String,
     #[arg(long)]
     cache: PathBuf,
+    /// Retain the signed source for installations outside trusted system directories.
+    #[arg(long)]
+    service_archives: Option<PathBuf>,
     /// Repeat for each requested slot or geodata ID and its exact destination.
     #[arg(long, required = true, value_name = "ID=PATH")]
     asset: Vec<String>,
@@ -42,6 +45,7 @@ struct Stamp {
     version: String,
     checksum: String,
     output_sha256: String,
+    archive_sha256: Option<String>,
 }
 
 fn digest(path: &Path) -> io::Result<String> {
@@ -83,8 +87,28 @@ async fn prepare(
         version: plan.version().to_owned(),
         checksum: plan.checksum().to_owned(),
         output_sha256: String::new(),
+        archive_sha256: None,
     };
-    if !args.force && hit(output, &stamp, &expected) {
+    let enrollment = slot.and_then(|core| {
+        args.service_archives
+            .as_ref()
+            .map(|root| root.join(core.binary_name()))
+    });
+    let evidence = serde_json::to_vec(plan.evidence().as_ref())?;
+    if let Some(dir) = &enrollment {
+        ensure!(
+            plan.anchored(),
+            "the bundled service core requires a signed archive checksum"
+        );
+        expected.archive_sha256 = digest(&dir.join("archive")).ok();
+    }
+    if !args.force
+        && enrollment.as_ref().is_none_or(|dir| {
+            expected.archive_sha256.is_some()
+                && fs::read(dir.join("catalog.json")).is_ok_and(|pair| pair == evidence)
+        })
+        && hit(output, &stamp, &expected)
+    {
         if args.probe
             && let Some(core) = slot
         {
@@ -107,6 +131,12 @@ async fn prepare(
         && let Some(core) = slot
     {
         plan.probe(core, &staged, hash).await?;
+    }
+    if let Some(dir) = enrollment {
+        fs::create_dir_all(&dir)?;
+        expected.archive_sha256 = Some(digest(&archive)?);
+        fs::copy(&archive, dir.join("archive"))?;
+        fs::write(dir.join("catalog.json"), evidence)?;
     }
     expected.output_sha256 = hash.into();
     let mut metadata = tempfile::NamedTempFile::new_in(cache_dir)?;
@@ -197,12 +227,16 @@ mod tests {
             version: "v1.19.35".into(),
             checksum: "digest".into(),
             output_sha256: String::new(),
+            archive_sha256: None,
         };
         assert!(!hit(&output, &stamp, &expected));
         expected.output_sha256 = digest(&output).unwrap();
         fs::write(&stamp, serde_json::to_vec(&expected).unwrap()).unwrap();
         expected.output_sha256.clear();
         assert!(hit(&output, &stamp, &expected));
+        expected.archive_sha256 = Some("different archive".into());
+        assert!(!hit(&output, &stamp, &expected));
+        expected.archive_sha256 = None;
         expected.tags.push("cpu:x86-64-v3".into());
         assert!(!hit(&output, &stamp, &expected));
         expected.tags.pop();

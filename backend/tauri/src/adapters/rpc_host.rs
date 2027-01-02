@@ -63,41 +63,67 @@ impl HostIconFiles for DesktopIconFiles {
 pub struct OsServiceInstallPrompt;
 #[async_trait::async_trait]
 impl ServiceInstallPrompt for OsServiceInstallPrompt {
-    async fn service_install_prompt(&self, paths: &PathResolver) -> Result<String> {
-        use nyanpasu_contracts::service::ResolveServiceDirsSnafu;
-        use nyanpasu_os::service::get_service_install_args;
+    async fn service_install_prompt(
+        &self,
+        paths: &PathResolver,
+        operation: nyanpasu_contracts::service::ServiceCommand,
+    ) -> Result<String> {
+        use nyanpasu_contracts::service::{ResolveServiceDirsSnafu, ServiceCommand};
+        use nyanpasu_os::service::{get_service_install_args, service_binary, service_update_args};
         use snafu::ResultExt;
 
-        let args = async {
-            let app_dir = paths.app_install_dir().context(ResolveServiceDirsSnafu)?;
-            get_service_install_args(
-                paths.app_data_dir().as_std_path(),
-                paths.app_config_dir().as_std_path(),
-                app_dir.as_std_path(),
-            )
-            .await
+        async {
+            let app_dir = paths
+                .app_install_dir()
+                .context(ResolveServiceDirsSnafu)?
+                .as_std_path();
+            let args = match operation {
+                ServiceCommand::Install => {
+                    get_service_install_args(
+                        paths.app_data_dir().as_std_path(),
+                        paths.app_config_dir().as_std_path(),
+                        app_dir,
+                    )
+                    .await?
+                }
+                ServiceCommand::Update => service_update_args(paths).await?,
+                _ => vec![operation.to_string().into()],
+            };
+            Ok(format_service_command(&service_binary(app_dir), args))
         }
         .await
-        .context(nyanpasu_runtime_values::runtime_error::PrepareServiceInstallPromptSnafu)?
-        .into_iter()
+        .context(nyanpasu_runtime_values::runtime_error::PrepareServiceInstallPromptSnafu)
+        .map_err(Into::into)
+    }
+}
+
+fn format_service_command(binary: &std::path::Path, args: Vec<std::ffi::OsString>) -> String {
+    let prefix = if cfg!(windows) { "&" } else { "sudo" };
+    let command = std::iter::once(binary.as_os_str().to_owned())
+        .chain(args)
         .map(|arg| {
-            #[cfg(unix)]
-            {
-                format!("'{}'", arg.to_string_lossy().replace('\'', "'\\''"))
-            }
+            let text = arg.to_string_lossy();
             #[cfg(windows)]
-            {
-                arg.to_string_lossy().to_string()
-            }
+            let escaped = text.replace('\'', "''");
+            #[cfg(unix)]
+            let escaped = text.replace('\'', "'\\''");
+            format!("'{escaped}'")
         })
         .collect::<Vec<_>>()
         .join(" ");
-        let mut prompt = format!("./nyanpasu-service {args}");
-        if cfg!(not(windows)) {
-            prompt = format!("sudo {prompt}");
-        }
-        Ok(prompt)
-    }
+    format!("{prefix} {command}")
+}
+
+#[cfg(windows)]
+#[test]
+fn powershell_quotes_the_executable_and_each_argument() {
+    assert_eq!(
+        format_service_command(
+            std::path::Path::new(r"D:\App Folder\service.exe"),
+            vec!["update".into(), r"C:\User's Data".into()]
+        ),
+        r"& 'D:\App Folder\service.exe' 'update' 'C:\User''s Data'"
+    );
 }
 
 /// The color of `#RRGGBB`, as [`AccentColorQuery`] reports it.

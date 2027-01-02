@@ -2,7 +2,6 @@
 use std::sync::Arc;
 
 use nyanpasu_config::{application::NyanpasuAppConfig, clash::config::ClashConfig};
-use nyanpasu_contracts::core_version::CoreOrigin;
 use nyanpasu_runtime_values::{mutation::ConfigDomain, runtime_error::RuntimeError};
 use nyanpasu_state_engine::{StateSnapshot, Version};
 
@@ -119,6 +118,7 @@ impl RuntimeGate for CandidateCheck {
             _ => self.application.load().state.clone(),
         };
         let service_mode = app.enable_service_mode;
+        let running = app.core_run_intent == nyanpasu_config::application::CoreRunIntent::Running;
         let enabling = service_mode
             && matches!(&candidate.change, DomainChange::Application { .. })
             && !self.application.load().state.enable_service_mode;
@@ -163,7 +163,7 @@ impl RuntimeGate for CandidateCheck {
             == nyanpasu_runtime_values::execution_host::ExecutionHost::Service;
         let ready = self.workflow.service_status().phase
             == nyanpasu_runtime_values::core_status::ServicePhase::Ready;
-        let service = if service_mode && (service_host || (enabling && ready)) {
+        let service = if service_mode && (service_host || ((running || enabling) && ready)) {
             Some(
                 self.workflow
                     .0
@@ -177,9 +177,8 @@ impl RuntimeGate for CandidateCheck {
         } else {
             None
         };
-        let bundle = if enabling && service.is_some() {
-            let program = self.reader.resolve(core).await.map_err(blocked)?;
-            matches!(program.origin, CoreOrigin::Bundled).then_some(program.identity)
+        let program = if service.is_some() {
+            Some(self.reader.resolve(core).await.map_err(blocked)?)
         } else {
             None
         };
@@ -209,7 +208,7 @@ impl RuntimeGate for CandidateCheck {
                 .validator
                 .check(RuntimeCheckRequest {
                     service,
-                    bundle,
+                    program,
                     core_spec,
                     intent: &prepared.intent,
                 })

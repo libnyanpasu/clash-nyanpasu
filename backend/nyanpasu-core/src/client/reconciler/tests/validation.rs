@@ -95,7 +95,7 @@ async fn the_check_and_the_apply_consume_the_same_bytes() {
         .validator
         .check(RuntimeCheckRequest {
             service: None,
-            bundle: None,
+            program: None,
             core_spec: spec.clone(),
             intent: &prepared.intent,
         })
@@ -214,7 +214,7 @@ async fn an_unreachable_check_is_unavailable_not_a_rejection() {
         .validator
         .check(RuntimeCheckRequest {
             service: None,
-            bundle: None,
+            program: None,
             core_spec: spec,
             intent: &prepared.intent,
         })
@@ -262,7 +262,7 @@ async fn the_cores_own_verdict_is_a_rejection() {
         .validator
         .check(RuntimeCheckRequest {
             service: None,
-            bundle: None,
+            program: None,
             core_spec: spec,
             intent: &prepared.intent,
         })
@@ -313,7 +313,7 @@ async fn the_runtimes_own_check_timeout_is_unavailable_not_a_rejection() {
         .validator
         .check(RuntimeCheckRequest {
             service: None,
-            bundle: None,
+            program: None,
             core_spec: spec,
             intent: &prepared.intent,
         })

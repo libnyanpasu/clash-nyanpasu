@@ -142,6 +142,9 @@ pub(super) fn blocks_fallback(error: &RuntimeError) -> bool {
                 CoreErrorKind::CoreNotIngested
                     | CoreErrorKind::BinaryHashMismatch
                     | CoreErrorKind::IngestRejected
+                    | CoreErrorKind::UntrustedInstallDirectory
+                    | CoreErrorKind::InvalidSignedManifest
+                    | CoreErrorKind::UnsignedArchive
                     | CoreErrorKind::UnknownBuild
                     | CoreErrorKind::TooOld
                     | CoreErrorKind::TooNew
@@ -346,13 +349,9 @@ pub(crate) fn plan_owner(
         (Local, Local, _) => OwnerPlan::Unproven { phase },
         (Local, Service, _) => OwnerPlan::HandBackToLocal,
         (Service, Service, _) => OwnerPlan::Owned,
-        (
-            Service,
-            Local,
-            CoreStopped { ready: true, .. }
-            | CoreRunning { ready: true, .. }
-            | ForeignCore { ready: true, .. },
-        ) => OwnerPlan::AdoptService,
+        (Service, Local, CoreStopped { ready: true, .. } | CoreRunning { ready: true, .. }) => {
+            OwnerPlan::AdoptService
+        }
         (Service, Local, Absent { .. } | CoreStopped { ready: false, .. }) => {
             OwnerPlan::WaitForService { phase }
         }
@@ -362,6 +361,7 @@ pub(crate) fn plan_owner(
 
 #[cfg(test)]
 mod tests {
+    use crate::service::compat::BUNDLED_VERSION;
     use std::borrow::Cow;
 
     use nyanpasu_core_manager::CoreErrorKind;
@@ -388,12 +388,13 @@ mod tests {
     ) -> Result<ServiceHostStatus, CoreError> {
         Ok(ServiceHostStatus {
             name: Cow::Borrowed("nyanpasu-service"),
-            version: Cow::Borrowed("3.0.0"),
+            version: Cow::Borrowed(BUNDLED_VERSION),
             status,
             server: detail.map(|detail| StatusResBody {
+                build_id: None,
                 core_compat_sha256: Some(crate::service::compat::policy_digest()),
                 log_query_version: None,
-                version: Cow::Borrowed("3.0.0"),
+                version: Cow::Borrowed(BUNDLED_VERSION),
                 core_infos: CoreInfos {
                     instance_id: Some("instance".into()),
                     r#type: None,
@@ -607,7 +608,12 @@ mod tests {
             (Service, Service, &unreadable, OwnerPlan::Owned),
             (Service, Local, &stopped_ready, OwnerPlan::AdoptService),
             (Service, Local, &running(true), OwnerPlan::AdoptService),
-            (Service, Local, &foreign(true), OwnerPlan::AdoptService),
+            (
+                Service,
+                Local,
+                &foreign(true),
+                OwnerPlan::Unproven { phase: Ready },
+            ),
             (
                 Service,
                 Local,

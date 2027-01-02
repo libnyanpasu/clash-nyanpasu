@@ -388,8 +388,8 @@ test('incompatible service fallback shows tertiary host badge and navigates to s
       compat: {
         kind: 'incompatible',
         server_version: '1.9.0',
-        required_major: 2,
-        required_min: '2.0.3',
+        reason: 'version',
+        bundled_version: '2.1.0',
       },
     }),
     appSettings: { enable_service_mode: true },

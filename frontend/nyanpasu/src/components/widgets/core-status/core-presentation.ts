@@ -1,6 +1,7 @@
 import type { StatusShapeState } from '@nyanpasu/ui/status-shape'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
+import { serviceMismatchText } from '@/utils/service-mismatch'
 import type { CoreView, CoreViewKind, ServiceView } from '@nyanpasu/query'
 import type { ControllerKind } from '@nyanpasu/rpc/types'
 
@@ -170,9 +171,6 @@ export const CORE_PRESENTATION: Record<CoreViewKind, CorePresentationSpec> = {
   },
 }
 
-const stripLeadingV = (version: string) =>
-  version.startsWith('v') ? version.slice(1) : version
-
 export function formatControllerLabel(
   controller: ControllerKind | null,
 ): string {
@@ -221,18 +219,13 @@ const resolveFallbackCopy = (
 
   switch (service.kind) {
     case 'incompatible': {
-      const versionNote =
-        service.serviceVersion && service.requiredVersion
-          ? m.settings_system_proxy_system_service_ctrl_summary_incompatible({
-              version: stripLeadingV(service.serviceVersion),
-              required: stripLeadingV(service.requiredVersion),
-            })
-          : null
-
       return {
         headline: m.dashboard_widget_core_issue_fallback_incompatible(),
-        detail: versionNote ? `${baseDetail} · ${versionNote}` : baseDetail,
-        primaryAction: 'service_update',
+        detail: [baseDetail, serviceMismatchText(service)].join(' · '),
+        primaryAction:
+          service.mismatch === 'invalid_bundle'
+            ? 'open_service_settings'
+            : 'service_update',
       }
     }
     case 'not_installed':

@@ -18,8 +18,14 @@ nyanpasu_rpc::resource!(event "service-status-changed-event", targets = [desktop
 pub async fn get_service_install_prompt(
     prompt: RpcState<'_, dyn ServiceInstallPrompt>,
     paths: RpcState<'_, PathResolver>,
+    operation: Option<nyanpasu_contracts::service::ServiceCommand>,
 ) -> Result<String> {
-    prompt.service_install_prompt(paths).await
+    prompt
+        .service_install_prompt(
+            paths,
+            operation.unwrap_or(nyanpasu_contracts::service::ServiceCommand::Install),
+        )
+        .await
 }
 
 /// The service daemon's version, install state and phase, without its server details.

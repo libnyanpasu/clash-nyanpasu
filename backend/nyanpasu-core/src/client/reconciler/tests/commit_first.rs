@@ -359,8 +359,9 @@ impl ServiceProcessControl for PreparingDaemon {
             self.delegate.probe().await
         } else {
             Ok(serde_json::to_string(&nyanpasu_ipc::types::StatusInfo {
+                ipc_reachable: None,
                 name: "test-service".into(),
-                version: "3.0.0".into(),
+                version: crate::service::compat::BUNDLED_VERSION.into(),
                 status: nyanpasu_ipc::types::ServiceStatus::NotInstalled,
                 server: None,
             })

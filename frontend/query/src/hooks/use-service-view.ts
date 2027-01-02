@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import type {
   ExecutionHost,
+  ServiceMismatch,
   ServicePhase,
   ServiceStatusSummary,
 } from '@nyanpasu/rpc/types'
@@ -37,8 +38,7 @@ export interface ServiceView {
   bundledVersion: string | null
   /** The daemon's version when it reported one (`compat.server_version`). */
   serviceVersion: string | null
-  /** Minimum service version, only for `incompatible`. */
-  requiredVersion: string | null
+  mismatch: ServiceMismatch | null
   restartAttempts: number
   /** Uninstall is refused while the core runs on the service. */
   canUninstall: boolean
@@ -103,18 +103,18 @@ export function deriveServiceView(input: {
     kind !== 'unknown' &&
     kind !== 'not_installed'
 
-  const bundledVersion = input.service?.version ? input.service.version : null
   const compat = input.service?.compat
+  const bundledVersion =
+    compat?.kind === 'incompatible'
+      ? (compat.bundled_version ?? null)
+      : input.service?.version || null
   const serviceVersion =
     compat &&
     (compat.kind === 'compatible' || compat.kind === 'incompatible') &&
     compat.server_version
       ? compat.server_version
       : null
-  const requiredVersion =
-    compat?.kind === 'incompatible' && compat.required_min
-      ? compat.required_min
-      : null
+  const mismatch = compat?.kind === 'incompatible' ? compat.reason : null
 
   return {
     kind,
@@ -124,7 +124,7 @@ export function deriveServiceView(input: {
     fallback,
     bundledVersion,
     serviceVersion,
-    requiredVersion,
+    mismatch,
     restartAttempts: input.service?.restart_attempts ?? 0,
     canUninstall,
   }

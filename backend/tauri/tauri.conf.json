@@ -13,8 +13,7 @@
       },
       "wix": {
         "language": ["en-US", "ja-JP", "ko-KR", "ru-RU", "zh-CN", "zh-TW"],
-        "template": "./templates/installer.wxs",
-        "fragmentPaths": ["./templates/cleanup.wxs"]
+        "template": "./templates/installer.wxs"
       }
     },
     "icon": [

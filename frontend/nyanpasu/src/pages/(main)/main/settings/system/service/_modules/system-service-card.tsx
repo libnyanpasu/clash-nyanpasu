@@ -22,6 +22,7 @@ import { Skeleton } from '@nyanpasu/ui/skeleton'
 import { ReadOnlyScope } from '@/components/auth/read-only-scope'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
+import { serviceMismatchText } from '@/utils/service-mismatch'
 import { usePlatform } from '@nyanpasu/platform/react'
 import {
   useServiceView,
@@ -68,9 +69,6 @@ const serviceLeadingVariants = cva(
 
 const formatVersionTag = (version: string) =>
   version.startsWith('v') ? version : `v${version}`
-
-const stripLeadingV = (version: string) =>
-  version.startsWith('v') ? version.slice(1) : version
 
 const resolveBadgeTone = (view: ServiceView): ServiceTone => {
   switch (view.kind) {
@@ -190,16 +188,7 @@ const getSummaryText = (view: ServiceView, isDesktop: boolean) => {
 
       return m.settings_system_proxy_system_service_ctrl_summary_ready_idle()
     case 'incompatible':
-      if (view.serviceVersion && view.requiredVersion) {
-        return m.settings_system_proxy_system_service_ctrl_summary_incompatible(
-          {
-            version: stripLeadingV(view.serviceVersion),
-            required: stripLeadingV(view.requiredVersion),
-          },
-        )
-      }
-
-      return m.settings_system_proxy_system_service_ctrl_summary_unparsable()
+      return serviceMismatchText(view)
     case 'busy':
       return m.settings_system_proxy_system_service_ctrl_summary_busy()
     case 'exhausted':
@@ -278,6 +267,7 @@ const getPrimaryAction = (
         operation: 'restart',
       }
     case 'incompatible':
+      if (view.mismatch === 'invalid_bundle') return null
       return {
         label: m.settings_system_proxy_system_service_ctrl_action_update(),
         operation: 'update',
@@ -386,9 +376,6 @@ const ServiceNotice = ({
   isDesktop: boolean
 }) => {
   const { failure } = useServiceOperation()
-  const platform = usePlatform()
-  const isWindows =
-    platform.surface === 'desktop' && platform.clientOs === 'windows'
 
   if (failure) {
     return (
@@ -404,21 +391,20 @@ const ServiceNotice = ({
           <AlertDescription className="flex flex-col items-start gap-2">
             <span className="break-words">{formatError(failure.error)}</span>
 
-            {isDesktop &&
-              manualServiceCommand(failure.operation, isWindows) && (
-                <DialogTrigger asChild>
-                  <button
-                    type="button"
-                    className={cn(
-                      'cursor-pointer font-medium underline underline-offset-4',
-                      'rounded-extra-small focus-visible:outline-2',
-                      'focus-visible:outline-on-error-container focus-visible:outline-offset-2',
-                    )}
-                  >
-                    {m.settings_system_proxy_system_service_ctrl_manual_command_link()}
-                  </button>
-                </DialogTrigger>
-              )}
+            {isDesktop && manualServiceCommand(failure.operation) && (
+              <DialogTrigger asChild>
+                <button
+                  type="button"
+                  className={cn(
+                    'cursor-pointer font-medium underline underline-offset-4',
+                    'rounded-extra-small focus-visible:outline-2',
+                    'focus-visible:outline-on-error-container focus-visible:outline-offset-2',
+                  )}
+                >
+                  {m.settings_system_proxy_system_service_ctrl_manual_command_link()}
+                </button>
+              </DialogTrigger>
+            )}
           </AlertDescription>
         </AlertContent>
       </Alert>

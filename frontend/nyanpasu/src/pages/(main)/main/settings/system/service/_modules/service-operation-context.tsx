@@ -30,6 +30,7 @@ export interface ServiceOperationFailure {
 }
 
 export interface ServiceOperationContextValue {
+  serviceMode: ReturnType<typeof useServiceMode>
   pending: ServiceOperation | null
   failure: ServiceOperationFailure | null
   run: (operation: ServiceOperation) => Promise<void>
@@ -74,11 +75,12 @@ export function ServiceOperationProvider({ children }: PropsWithChildren) {
 
   const value = useMemo(
     () => ({
+      serviceMode,
       pending,
       failure,
       run,
     }),
-    [pending, failure, run],
+    [serviceMode, pending, failure, run],
   )
 
   return (

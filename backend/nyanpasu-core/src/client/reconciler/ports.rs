@@ -90,7 +90,7 @@ pub trait RuntimeBuildPort: Send + Sync + 'static {
 /// to consume the identical to-be-committed bytes.
 pub(in crate::client) struct RuntimeCheckRequest<'a> {
     pub service: Option<crate::actor_v2::endpoint::EndpointHandle>,
-    pub bundle: Option<nyanpasu_contracts::core_compat::CoreIdentity>,
+    pub program: Option<nyanpasu_contracts::core_version::ResolvedCore>,
     pub core_spec: nyanpasu_core_manager::CoreSpec,
     pub intent: &'a crate::actor_v2::intent::RuntimeIntent,
 }

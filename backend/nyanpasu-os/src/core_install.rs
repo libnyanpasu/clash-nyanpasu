@@ -16,6 +16,12 @@ use std::{
     path::{Path, PathBuf},
 };
 
+fn remove_evidence(dir: &Path) {
+    for name in ["archive", "catalog.json"] {
+        let _ = fs::remove_file(dir.join(name));
+    }
+}
+
 const FREE_SPACE_MARGIN: u64 = 4 * 1024 * 1024;
 
 /// Device-local, content-addressed core storage. The lifecycle owner serializes installs.
@@ -140,6 +146,17 @@ impl FsBinaryInstaller {
             if let Some(staged) = staged {
                 staged.persist(&binary).map_err(|err| storage(err.error))?;
             }
+            // The service store is reset on replacement. Keep the original signed
+            // material with its content-addressed executable for re-enrollment.
+            let staging = request.staging.path();
+            if !record.provenance.is_local_only() && staging.join("catalog.json").is_file() {
+                for name in ["archive", "catalog.json"] {
+                    let file = tempfile::NamedTempFile::new_in(&root).map_err(storage)?;
+                    fs::copy(staging.join(name), file.path()).map_err(storage)?;
+                    file.persist(folder.join(name))
+                        .map_err(|error| storage(error.error))?;
+                }
+            }
             let actual = hash_file(&binary).map_err(storage)?;
             record.verify(core, actual).map_err(|_| invalid())?;
             for dir in [folder, slot, &root] {
@@ -155,6 +172,7 @@ impl FsBinaryInstaller {
                 let _ = fs::remove_file(&binary);
             }
             if !has_folder {
+                remove_evidence(folder);
                 let _ = fs::remove_dir(folder);
             }
             return Err(error);
@@ -168,6 +186,7 @@ impl FsBinaryInstaller {
             if let Err(error) = fs::remove_file(&old_binary) {
                 tracing::warn!(%core, %error, "could not remove the previous managed binary");
             } else if let Some(dir) = old_binary.parent() {
+                remove_evidence(dir);
                 let _ = fs::remove_dir(dir);
             }
         }
@@ -231,13 +250,22 @@ impl BinaryInstaller for FsBinaryInstaller {
         let core = request.target;
         let root = self.paths.core_bin_dir();
         let source = request.source.clone();
+        let staging = request.staging.clone();
         crate::blocking::join(
             tokio::task::spawn_blocking(move || {
                 let storage = |source| InstallCoreBinaryError::Storage { core, source };
                 fs::create_dir_all(&root).map_err(storage)?;
+                let archive_size = if staging.path().join("catalog.json").is_file() {
+                    fs::metadata(staging.path().join("archive"))
+                        .map_err(storage)?
+                        .len()
+                } else {
+                    0
+                };
                 let required = fs::metadata(source)
                     .map_err(storage)?
                     .len()
+                    .saturating_add(archive_size)
                     .saturating_add(FREE_SPACE_MARGIN);
                 let available = match fs4::available_space(root.as_std_path()) {
                     Ok(bytes) => bytes,
@@ -427,6 +455,24 @@ mod tests {
             reader.resolve(request.target).await.unwrap_err(),
             nyanpasu_contracts::core_compat::BlockReason::InvalidRecord
         );
+    }
+
+    #[tokio::test]
+    async fn keeps_the_signed_source_only_with_the_installed_digest() {
+        let dir = TempDir::new().unwrap();
+        let store = store(&dir);
+        let first = request(b"first");
+        let binary = store.binary(&first.record);
+        let folder = binary.parent().unwrap();
+        for name in ["archive", "catalog.json"] {
+            fs::write(first.staging.path().join(name), name).unwrap();
+        }
+        store.install(&first).await.unwrap();
+        for name in ["archive", "catalog.json"] {
+            assert_eq!(fs::read_to_string(folder.join(name)).unwrap(), name);
+        }
+        store.install(&request(b"second")).await.unwrap();
+        assert!(!folder.exists());
     }
 
     #[tokio::test]

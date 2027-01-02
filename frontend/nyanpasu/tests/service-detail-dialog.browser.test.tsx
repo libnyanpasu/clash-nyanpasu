@@ -53,7 +53,7 @@ vi.mock('@nyanpasu/query', () => ({
     fallback: false,
     bundledVersion: '2.0.3',
     serviceVersion: '2.0.3',
-    requiredVersion: null,
+    mismatch: null,
     restartAttempts: 1,
     canUninstall: false,
   }),

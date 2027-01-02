@@ -79,9 +79,10 @@ impl CommandRunner for Runner {
         };
         let server =
             (status == ServiceStatus::Running).then(|| nyanpasu_ipc::api::status::StatusResBody {
+                build_id: None,
                 core_compat_sha256: Some(nyanpasu_core::service::compat::policy_digest()),
                 log_query_version: None,
-                version: "3.0.0".into(),
+                version: nyanpasu_core::service::compat::BUNDLED_VERSION.into(),
                 core_infos: nyanpasu_ipc::api::status::CoreInfos {
                     instance_id: None,
                     r#type: None,
@@ -106,8 +107,9 @@ impl CommandRunner for Runner {
         Ok(Output {
             status: success(),
             stdout: serde_json::to_vec(&nyanpasu_ipc::types::StatusInfo {
+                ipc_reachable: None,
                 name: "test-service".into(),
-                version: "3.0.0".into(),
+                version: nyanpasu_core::service::compat::BUNDLED_VERSION.into(),
                 status,
                 server,
             })

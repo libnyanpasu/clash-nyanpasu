@@ -11,11 +11,7 @@ import { Switch } from '@nyanpasu/ui/switch'
 import { ReadOnlyScope } from '@/components/auth/read-only-scope'
 import { m } from '@/paraglide/messages'
 import { usePlatform } from '@nyanpasu/platform/react'
-import {
-  useServiceMode,
-  useServiceView,
-  type ServiceViewKind,
-} from '@nyanpasu/query'
+import { useServiceView, type ServiceViewKind } from '@nyanpasu/query'
 import {
   ServiceModeEnableDialog,
   type ServiceModeEnableAction,
@@ -70,10 +66,9 @@ const getEnableAction = (
 }
 
 export default function SystemServiceSwitch() {
-  const serviceMode = useServiceMode()
   const view = useServiceView()
   const isDesktop = usePlatform().surface === 'desktop'
-  const { pending, run } = useServiceOperation()
+  const { serviceMode, pending, run } = useServiceOperation()
 
   // The switch decides whether to confirm first, so it opens the dialog itself.
   // The action is kept from the opening so the text holds while it closes.

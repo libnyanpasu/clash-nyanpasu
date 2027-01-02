@@ -101,7 +101,7 @@ export function createRpcClient(
       ),
     /**  The service daemon's version, install state and phase, without its server details. */
     getServiceStatusSummary: (options?: InvokeOptions) =>
-      __RPC_INVOKE<ServiceStatusSummary>(
+      __RPC_INVOKE<ServiceStatusSummary_Serialize>(
         'get_service_status_summary',
         undefined,
         options,
@@ -628,8 +628,15 @@ export function createRpcClient(
         undefined,
         options,
       ),
-    getServiceInstallPrompt: (options?: InvokeOptions) =>
-      __RPC_INVOKE<string>('get_service_install_prompt', undefined, options),
+    getServiceInstallPrompt: (
+      operation: ServiceCommand | null,
+      options?: InvokeOptions,
+    ) =>
+      __RPC_INVOKE<string>(
+        'get_service_install_prompt',
+        { operation },
+        options,
+      ),
     getStorageItem: (key: string, options?: InvokeOptions) =>
       __RPC_INVOKE<StorageItem_Serialize<string>>(
         'get_storage_item',
@@ -1952,8 +1959,8 @@ export function createRpcClient(
       ServiceStatusChangedEvent_Deserialize
     >(transport.events, 'service-status-changed-event'),
     serviceStatusSummaryChangedEvent: makeEvent<
-      ServiceStatusSummaryChangedEvent,
-      ServiceStatusSummaryChangedEvent
+      ServiceStatusSummaryChangedEvent_Serialize,
+      ServiceStatusSummaryChangedEvent_Deserialize
     >(transport.events, 'service-status-summary-changed-event'),
     stateChangedEvent: makeEvent<StateChangedEvent, StateChangedEvent>(
       transport.events,
@@ -5989,6 +5996,9 @@ export type CoreErrorKind =
   | 'unsupported_slot'
   | 'binary_hash_mismatch'
   | 'ingest_rejected'
+  | 'untrusted_install_directory'
+  | 'invalid_signed_manifest'
+  | 'unsigned_archive'
   | 'unknown_build'
   | 'too_old'
   | 'too_new'
@@ -15414,40 +15424,61 @@ export type ServiceCommandError_Serialize =
   | { kind: 'host_absent'; command: ServiceCommand }
   | { kind: 'externally_managed'; command: ServiceCommand }
 
-export type ServiceCompat =
-  /**  daemon 未安装 / 未运行 / 未上报 server 信息，没有可判定的版本。 */
-  | { kind: 'unknown' }
-  /**  主版本匹配，允许进入 Service backend。 */
-  | { kind: 'compatible'; server_version: string }
-  /**
-   *  主版本不匹配（典型：v1.4.5），或主版本对但低于最低版本（典型：
-   *  v2.0.0-rc.1）。fail-closed。
-   */
-  | {
-      kind: 'incompatible'
-      server_version: string
-      required_major: number
-      /**
-       *  供 UI 展示：只说"需要 v2.x"无法解释一台 major 正确却被拒的
-       *  daemon，它装的**就是** v2.x。
-       */
-      required_min: string
-    }
-  /**  server 上报的版本不是合法 semver。fail-closed。 */
-  | { kind: 'unparsable'; server_version: string }
+export type ServiceCompat = ServiceCompat_Serialize | ServiceCompat_Deserialize
 
 /**  [`ServiceCompat`] with the daemon's version only where it parsed as a version. */
 export type ServiceCompatSummary =
+  ServiceCompatSummary_Serialize | ServiceCompatSummary_Deserialize
+
+/**  [`ServiceCompat`] with the daemon's version only where it parsed as a version. */
+export type ServiceCompatSummary_Deserialize =
   | { kind: 'unknown' }
   | { kind: 'compatible'; server_version: string }
   | {
       kind: 'incompatible'
       server_version: string
-      required_major: number
-      required_min: string
+      reason: ServiceMismatch
+      bundled_version?: string | null
     }
   /**  The daemon reported text that is not a version, and the text is not repeated. */
   | { kind: 'unparsable' }
+
+/**  [`ServiceCompat`] with the daemon's version only where it parsed as a version. */
+export type ServiceCompatSummary_Serialize =
+  | { kind: 'unknown' }
+  | { kind: 'compatible'; server_version: string }
+  | {
+      kind: 'incompatible'
+      server_version: string
+      reason: ServiceMismatch
+      bundled_version: string | null
+    }
+  /**  The daemon reported text that is not a version, and the text is not repeated. */
+  | { kind: 'unparsable' }
+
+export type ServiceCompat_Deserialize =
+  /**  daemon 未安装 / 未运行 / 未上报 server 信息，没有可判定的版本。 */
+  | { kind: 'unknown' }
+  | { kind: 'compatible'; server_version: string }
+  | {
+      kind: 'incompatible'
+      server_version: string
+      bundled_version?: string | null
+      reason: ServiceMismatch
+    }
+  | { kind: 'unparsable'; server_version: string }
+
+export type ServiceCompat_Serialize =
+  /**  daemon 未安装 / 未运行 / 未上报 server 信息，没有可判定的版本。 */
+  | { kind: 'unknown' }
+  | { kind: 'compatible'; server_version: string }
+  | {
+      kind: 'incompatible'
+      server_version: string
+      bundled_version: string | null
+      reason: ServiceMismatch
+    }
+  | { kind: 'unparsable'; server_version: string }
 
 /**
  *  The watch projection (UI settings page + facade). Daemon state, never a
@@ -15466,7 +15497,7 @@ export type ServiceHostStatus_Deserialize = {
   status: ServiceStatus
   server?: StatusResBody_Deserialize | null
   phase: ServicePhase
-  compat: ServiceCompat
+  compat: ServiceCompat_Deserialize
   restart_attempts: number
 }
 
@@ -15480,9 +15511,12 @@ export type ServiceHostStatus_Serialize = {
   status: ServiceStatus
   server: StatusResBody_Serialize | null
   phase: ServicePhase
-  compat: ServiceCompat
+  compat: ServiceCompat_Serialize
   restart_attempts: number
 }
+
+/**  Public diagnostics contain no executable paths, digests or raw helper output. */
+export type ServiceMismatch = 'version' | 'policy' | 'build' | 'invalid_bundle'
 
 export type ServicePhase =
   | 'probing'
@@ -15491,7 +15525,7 @@ export type ServicePhase =
   | 'installing'
   | 'starting_daemon'
   | 'ready'
-  /**  Version gate failed closed: upgrade required, never downgraded to. */
+  /**  The daemon does not match the bundled service identity. */
   | 'incompatible'
   | 'restarting'
   /**  Auto-restart budget spent; waits for `EnsureReady` or a successful explicit start. */
@@ -15534,7 +15568,7 @@ export type ServiceStatusInfo_Deserialize = {
   version: string
   status: ServiceStatus
   server?: StatusResBody_Deserialize | null
-  compat: ServiceCompat
+  compat: ServiceCompat_Deserialize
   phase: ServicePhase
   restart_attempts: number
 }
@@ -15549,24 +15583,48 @@ export type ServiceStatusInfo_Serialize = {
   version: string
   status: ServiceStatus
   server: StatusResBody_Serialize | null
-  compat: ServiceCompat
+  compat: ServiceCompat_Serialize
   phase: ServicePhase
   restart_attempts: number
 }
 
 /**  The secret-free view of [`ServiceHostStatus`]. */
-export type ServiceStatusSummary = {
+export type ServiceStatusSummary =
+  ServiceStatusSummary_Serialize | ServiceStatusSummary_Deserialize
+
+export type ServiceStatusSummaryChangedEvent =
+  | ServiceStatusSummaryChangedEvent_Serialize
+  | ServiceStatusSummaryChangedEvent_Deserialize
+
+export type ServiceStatusSummaryChangedEvent_Deserialize =
+  ServiceStatusSummary_Deserialize
+
+export type ServiceStatusSummaryChangedEvent_Serialize =
+  ServiceStatusSummary_Serialize
+
+/**  The secret-free view of [`ServiceHostStatus`]. */
+export type ServiceStatusSummary_Deserialize = {
   name: string
   version: string
   status: ServiceStatus
   /**  The daemon answered the probe. Its data directories and log locations stay protected. */
   server_reported: boolean
   phase: ServicePhase
-  compat: ServiceCompatSummary
+  compat: ServiceCompatSummary_Deserialize
   restart_attempts: number
 }
 
-export type ServiceStatusSummaryChangedEvent = ServiceStatusSummary
+/**  The secret-free view of [`ServiceHostStatus`]. */
+export type ServiceStatusSummary_Serialize = {
+  name: string
+  version: string
+  status: ServiceStatus
+  /**  The daemon answered the probe. Its data directories and log locations stay protected. */
+  server_reported: boolean
+  phase: ServicePhase
+  compat: ServiceCompatSummary_Serialize
+  restart_attempts: number
+}
 
 /**  Ordered from least to most urgent for escalation. */
 export type Severity = 'info' | 'success' | 'warning' | 'error'
@@ -15805,6 +15863,9 @@ export type StatisticWidgetVariant = 'large' | 'small'
 export type StatusResBody = StatusResBody_Serialize | StatusResBody_Deserialize
 
 export type StatusResBody_Deserialize = {
+  /**  SHA-256 of the executable captured at server startup. */
+  build_id?: Sha256Hex | null
+  /**  Digest of the embedded service policy, independent of desktop rolling releases. */
   core_compat_sha256?: Sha256Hex | null
   version: string
   core_infos: CoreInfos_Deserialize
@@ -15821,6 +15882,9 @@ export type StatusResBody_Deserialize = {
 }
 
 export type StatusResBody_Serialize = {
+  /**  SHA-256 of the executable captured at server startup. */
+  build_id?: Sha256Hex
+  /**  Digest of the embedded service policy, independent of desktop rolling releases. */
   core_compat_sha256?: Sha256Hex
   version: string
   core_infos: CoreInfos_Serialize

@@ -468,8 +468,8 @@ pub enum ServiceCompatSummary {
     },
     Incompatible {
         server_version: String,
-        required_major: u64,
-        required_min: String,
+        reason: crate::core_status::ServiceMismatch,
+        bundled_version: Option<String>,
     },
     /// The daemon reported text that is not a version, and the text is not repeated.
     Unparsable,
@@ -484,12 +484,12 @@ impl From<&ServiceCompat> for ServiceCompatSummary {
             },
             ServiceCompat::Incompatible {
                 server_version,
-                required_major,
-                required_min,
+                reason,
+                bundled_version,
             } => Self::Incompatible {
                 server_version: server_version.clone(),
-                required_major: *required_major,
-                required_min: required_min.clone(),
+                reason: *reason,
+                bundled_version: bundled_version.clone(),
             },
             ServiceCompat::Unparsable { server_version: _ } => Self::Unparsable,
         }
@@ -918,13 +918,13 @@ mod tests {
     fn service_compatibility_keeps_its_verdict() {
         let incompatible = ServiceCompatSummary::from(&ServiceCompat::Incompatible {
             server_version: "1.4.5".into(),
-            required_major: 2,
-            required_min: "2.0.3".into(),
+            reason: crate::core_status::ServiceMismatch::Version,
+            bundled_version: Some("2.0.3".into()),
         });
         assert!(matches!(
             incompatible,
             ServiceCompatSummary::Incompatible {
-                required_major: 2,
+                reason: crate::core_status::ServiceMismatch::Version,
                 ..
             }
         ));

@@ -42,7 +42,7 @@ pub enum ServicePhase {
     Installing,
     StartingDaemon,
     Ready,
-    /// Version gate failed closed: upgrade required, never downgraded to.
+    /// The daemon does not match the bundled service identity.
     Incompatible,
     Restarting,
     /// Auto-restart budget spent; waits for `EnsureReady` or a successful explicit start.
@@ -103,17 +103,25 @@ pub struct ServiceHostStatus {
 pub enum ServiceCompat {
     /// daemon 未安装 / 未运行 / 未上报 server 信息，没有可判定的版本。
     Unknown,
-    /// 主版本匹配，允许进入 Service backend。
-    Compatible { server_version: String },
-    /// 主版本不匹配（典型：v1.4.5），或主版本对但低于最低版本（典型：
-    /// v2.0.0-rc.1）。fail-closed。
+    Compatible {
+        server_version: String,
+    },
     Incompatible {
         server_version: String,
-        required_major: u64,
-        /// 供 UI 展示：只说"需要 v2.x"无法解释一台 major 正确却被拒的
-        /// daemon，它装的**就是** v2.x。
-        required_min: String,
+        bundled_version: Option<String>,
+        reason: ServiceMismatch,
     },
-    /// server 上报的版本不是合法 semver。fail-closed。
-    Unparsable { server_version: String },
+    Unparsable {
+        server_version: String,
+    },
+}
+
+/// Public diagnostics contain no executable paths, digests or raw helper output.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum ServiceMismatch {
+    Version,
+    Policy,
+    Build,
+    InvalidBundle,
 }

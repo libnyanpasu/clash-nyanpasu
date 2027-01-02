@@ -125,6 +125,8 @@ export function manifestCommand(
     '--',
     '--platform',
     mapArch(platform, arch),
+    '--service-archives',
+    path.join(WORKSPACE_ROOT, 'backend/tauri/resources/service-archives'),
     '--cache',
     path.join(WORKSPACE_ROOT, 'backend/tauri/tmp/manifest/catalog.json'),
     ...(force ? ['--force'] : []),

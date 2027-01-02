@@ -348,20 +348,23 @@ pub fn setup<M: tauri::Manager<tauri::Wry>>(
             nyanpasu_core::actor_v2::endpoint::LocalEndpoint::new(control),
         );
         let adapter = Arc::new(nyanpasu_os::service::OsServiceProcessControl::new(
-            service_binary,
+            service_binary.clone(),
             paths.clone(),
             elevation_consent.clone(),
         ));
+        let endpoints =
+            nyanpasu_core::actor_v2::service_endpoint_factory::IpcServiceEndpointFactory::new(
+                service_ipc.clone(),
+                &service_binary,
+                resources_dir.clone(),
+            )
+            .await;
         start_runtime_owners(
             &activity,
             owners,
             local,
             adapter,
-            Arc::new(
-                nyanpasu_core::actor_v2::service_endpoint_factory::IpcServiceEndpointFactory::new(
-                    service_ipc.clone(),
-                ),
-            ),
+            Arc::new(endpoints),
             &paths,
             jobs_capture,
         )

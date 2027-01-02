@@ -10,6 +10,7 @@ import {
   ItemSection,
   ItemSectionHeader,
   ItemSectionTitle,
+  ItemSplitAction,
   ItemSplitSwitch,
   ItemSwitch,
   ItemTitle,
@@ -291,4 +292,52 @@ test('disabled ItemSplitSwitch blocks both detail action and switch toggle', asy
 
   expect(onAction).not.toHaveBeenCalled()
   expect(onCheckedChange).not.toHaveBeenCalled()
+})
+
+test('ItemSplitAction keeps its control apart from the detail target', async ({
+  onTestFinished,
+}) => {
+  const onDetail = vi.fn((event: React.MouseEvent) => {
+    event.preventDefault()
+  })
+  const onControl = vi.fn()
+
+  const container = mount(
+    <ItemGroup>
+      <ItemSplitAction
+        title="Command-line tool"
+        trailing={<button onClick={onControl}>Add</button>}
+      >
+        <a href="#cli" onClick={onDetail} />
+      </ItemSplitAction>
+
+      <ItemSplitAction title="Without a control">
+        <a href="#plain" />
+      </ItemSplitAction>
+    </ItemGroup>,
+    onTestFinished,
+  )
+
+  await expect
+    .poll(
+      () =>
+        container.querySelectorAll('[data-slot="item-split-action"]').length,
+    )
+    .toBe(2)
+
+  const [split, plain] = Array.from(
+    container.querySelectorAll<HTMLElement>('[data-slot="item-split-action"]'),
+  )
+
+  split.querySelector('button')!.click()
+  expect(onControl).toHaveBeenCalledTimes(1)
+  expect(onDetail).not.toHaveBeenCalled()
+
+  split.querySelector('a')!.click()
+  expect(onDetail).toHaveBeenCalledTimes(1)
+  expect(onControl).toHaveBeenCalledTimes(1)
+
+  expect(
+    plain.querySelector('[data-slot="item-split-action-divider"]'),
+  ).toBeNull()
 })

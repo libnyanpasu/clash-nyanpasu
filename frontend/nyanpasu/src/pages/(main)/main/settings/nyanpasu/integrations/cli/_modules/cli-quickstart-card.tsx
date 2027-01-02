@@ -1,5 +1,5 @@
 import { m } from '@/paraglide/messages'
-import CommandCard from './command-card'
+import CommandCard from '../../_modules/command-card'
 
 const QUICKSTART_COMMANDS = [
   'nyanpasu-cli status',

@@ -4,6 +4,7 @@ import { useMatchesPlatform } from '@nyanpasu/platform/react'
 import { useLogoEasterEgg } from '@nyanpasu/query'
 import { cn } from '@nyanpasu/utils'
 import { LogoEasterEggAccessory } from './logo-easter-egg'
+import { catOpticalCenterVariants } from './optical-center'
 
 /**
  * The app logo wearing the day's easter egg. It fills its parent, which must be
@@ -20,7 +21,11 @@ export default function LogoArt({
   return (
     <>
       <LogoSvg
-        className={cn('logo-colorized h-full w-full', className)}
+        className={cn(
+          'logo-colorized h-full w-full',
+          catOpticalCenterVariants(),
+          className,
+        )}
         {...props}
       />
 

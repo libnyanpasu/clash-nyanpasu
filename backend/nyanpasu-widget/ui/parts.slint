@@ -22,18 +22,24 @@ export component Logo inherits Rectangle {
         : Statistic.logo == LogoPreset.tun ? #1867c0 : #e91e63;
     property <color> face: monochrome || Statistic.logo == LogoPreset.default ? ink.cat-face : #ffffff;
     property <length> sunk: pressed ? 7px : 0px;
+    // The cat's mass sits left of and below its box center (thin ears and
+    // tail), so it is drawn toward the right and up to look centered.
+    property <length> cat-x: self.width * 6%;
+    property <length> cat-y: sunk - self.height * 6%;
     animate sunk { duration: pressed ? 100ms : 450ms; easing: pressed ? ease-out : ease-out-back; }
     width: Statistic.logo-image-shown ? self.height : self.height * 6 / 7;
 
     if !Statistic.logo-image-shown: Image {
-        y: root.sunk;
+        x: root.cat-x;
+        y: root.cat-y;
         width: root.width;
         height: root.height;
         source: @image-url("../assets/logo-body.svg");
         colorize: root.body;
     }
     if !Statistic.logo-image-shown: Image {
-        y: root.sunk;
+        x: root.cat-x;
+        y: root.cat-y;
         width: root.width;
         height: root.height;
         source: @image-url("../assets/logo-face.svg");

@@ -35,6 +35,7 @@ import {
   useCapabilities,
 } from '@/components/auth/capabilities'
 import { FeatureBetaBadge } from '@/components/feature-beta-badge'
+import { catOpticalCenterVariants } from '@/components/logo/optical-center'
 import { m } from '@/paraglide/messages'
 import { Platform, useMatchesPlatform } from '@nyanpasu/platform/react'
 import { cn } from '@nyanpasu/utils'
@@ -50,11 +51,7 @@ const NyanpasuLogo = () => {
         // The face must cover the silhouette, or the eyes and mouth disappear
         // into it; it takes the icon's own fill.
         '[&_#bg]:fill-surface-container-high group-data-[active=true]/navigation-list-item:[&_#bg]:fill-primary',
-        // The cat's mass sits left of and below its box center (thin ears and
-        // tail; its silhouette's centroid is at 44%, 58%), so a geometric
-        // center looks off. Shift it toward the centroid's mirror, a little
-        // less vertically because the outlined face reads lighter than a fill.
-        'translate-x-[6%] -translate-y-[6%]',
+        catOpticalCenterVariants(),
       )}
     />
   )

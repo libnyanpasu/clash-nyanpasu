@@ -16,6 +16,7 @@ import {
 import { cn } from '@nyanpasu/utils'
 import { useQuery } from '@tanstack/react-query'
 import { SettingsLabel } from '../../../_modules/settings-card'
+import { IconArt, StoredIconArt } from './icon-art'
 import { IconPlate } from './icon-plate'
 import {
   ICON_LIBRARY_GROUPS,
@@ -118,9 +119,8 @@ const LibraryIcon = ({
             bar={item.bar}
             className="size-14"
             icon={
-              <img
+              <IconArt
                 src={item.src}
-                alt=""
                 draggable={false}
                 className="size-7 object-contain"
               />
@@ -221,10 +221,10 @@ const StateSlot = ({
             bar={presetIcon.bar}
             altBar={presetIcon.alt?.bar}
             className="size-15 sm:size-19"
-            icon={<img src={presetIcon.src} alt="" className="size-8" />}
+            icon={<IconArt src={presetIcon.src} className="size-8" />}
             altIcon={
               presetIcon.alt && (
-                <img src={presetIcon.alt.src} alt="" className="size-8" />
+                <IconArt src={presetIcon.alt.src} className="size-8" />
               )
             }
           />
@@ -244,7 +244,7 @@ const StateSlot = ({
                 transition={transition}
                 className="flex size-8 items-center justify-center"
               >
-                <store.Image
+                <StoredIconArt
                   className="size-8"
                   mode={mode}
                   version={revision}
@@ -488,9 +488,8 @@ export const TrayIconEditor = ({
               className="bg-primary-container rounded-large cursor-grabbing p-3 shadow-lg"
             >
               {item && (
-                <img
+                <IconArt
                   src={item.src}
-                  alt=""
                   draggable={false}
                   className="size-9 object-contain"
                 />

@@ -2,6 +2,7 @@ import type { ComponentType } from 'react'
 import { m } from '@/paraglide/messages'
 import { usePlatform } from '@nyanpasu/platform/react'
 import { cn } from '@nyanpasu/utils'
+import { IconArt, StoredIconArt } from '../../../_modules/icon-art'
 import { IconPlate } from '../../../_modules/icon-plate'
 import {
   presetBarIcon,
@@ -96,9 +97,9 @@ export function TrayIconPreview() {
           className="size-full"
           icon={
             plate ? (
-              <img src={plate.src} alt="" className="size-1/2" />
+              <IconArt src={plate.src} className="size-1/2" />
             ) : (
-              <store.Image
+              <StoredIconArt
                 className="size-1/2"
                 mode={selectedState}
                 version={revisions[selectedState]}
@@ -106,9 +107,7 @@ export function TrayIconPreview() {
             )
           }
           altIcon={
-            plate?.alt && (
-              <img src={plate.alt.src} alt="" className="size-1/2" />
-            )
+            plate?.alt && <IconArt src={plate.alt.src} className="size-1/2" />
           }
         />
       </div>

@@ -63,6 +63,9 @@ const CAT_ICONS: Record<TrayIconStateMode, string> = {
   transparent_proxy: catTransparentProxy,
 }
 
+/** Every bundled cat icon, which share the logo's shape. */
+export const CAT_ART: string[] = [...Object.values(CAT_ICONS), catNormalBlack]
+
 // The mascot has no transparent proxy artwork of its own.
 const MASCOT_ICONS: Record<TrayIconStateMode, string> = {
   normal: mascotNormal,

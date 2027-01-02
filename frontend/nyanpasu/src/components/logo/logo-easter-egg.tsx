@@ -8,6 +8,8 @@ import PinkRemoteSvg from '@/assets/image/easter-eggs/pink-remote.svg?react'
 import PumpkinSvg from '@/assets/image/easter-eggs/pumpkin.svg?react'
 import WitchHatSvg from '@/assets/image/easter-eggs/witch-hat.svg?react'
 import type { LogoEasterEgg } from '@nyanpasu/rpc/types'
+import { cn } from '@nyanpasu/utils'
+import { catOpticalCenterVariants } from './optical-center'
 
 /**
  * The art each look draws over the cat, on the logo's own canvas.
@@ -37,7 +39,11 @@ export function LogoEasterEggAccessory({ egg }: { egg: LogoEasterEgg }) {
     <Accessory
       aria-hidden
       data-slot="app-logo-easter-egg"
-      className="logo-accessory pointer-events-none absolute inset-0 size-full overflow-visible"
+      // It moves with the cat it dresses.
+      className={cn(
+        'logo-accessory pointer-events-none absolute inset-0 size-full overflow-visible',
+        catOpticalCenterVariants(),
+      )}
     />
   )
 }

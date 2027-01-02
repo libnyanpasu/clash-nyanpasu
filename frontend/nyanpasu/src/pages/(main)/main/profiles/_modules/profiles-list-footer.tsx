@@ -32,17 +32,7 @@ export const useListOverflows = (
     }
 
     const update = () => {
-      // CSS places the current profile first without changing sortable indices.
-      const bottom =
-        Array.from(list.children).reduce(
-          (bottom, item) =>
-            Math.max(bottom, item.getBoundingClientRect().bottom),
-          list.getBoundingClientRect().top,
-        ) -
-        viewport.getBoundingClientRect().top +
-        viewport.scrollTop
-
-      setOverflows(bottom > viewport.clientHeight)
+      setOverflows(list.offsetTop + list.offsetHeight > viewport.clientHeight)
     }
 
     const observer = new ResizeObserver(update)

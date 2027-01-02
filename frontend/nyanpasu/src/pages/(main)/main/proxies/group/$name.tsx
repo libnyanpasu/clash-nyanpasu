@@ -25,6 +25,7 @@ import {
 } from '@/components/providers/context-menu-provider'
 import { DelayHistoryTooltip } from '@/components/proxies/delay-history'
 import { ProxyNodeInspectorDialog } from '@/components/proxies/node-inspector'
+import { usePageEntered } from '@/components/router/animated-outlet'
 import { m } from '@/paraglide/messages'
 import { writeClipboardText } from '@/utils/clipboard'
 import { message } from '@/utils/notification'
@@ -400,11 +401,11 @@ function RouteComponent() {
 
   const virtualItems = virtualizer.getVirtualItems()
 
-  // Mounting the node cards is the bulk of opening a group. Router updates
-  // render synchronously, so the cards mount in a deferred render instead:
-  // the page commits and starts its transition at once, and React renders
-  // the cards in interruptible chunks right after.
-  const showNodes = useDeferredValue(true, false)
+  // Mounting the node cards is the bulk of opening a group. Wait for any
+  // active page slide to finish (`usePageEntered`) so committing and laying out
+  // the grid never stalls the compositor transition, then render deferred.
+  const pageEntered = usePageEntered()
+  const showNodes = useDeferredValue(pageEntered, false)
 
   // -1 while the current node is filtered out or the group has none.
   const currentIndex = currentGroup?.now
@@ -608,31 +609,35 @@ function RouteComponent() {
                       </RegisterContextMenuTrigger>
 
                       <RegisterContextMenuContent>
-                        <ContextMenuItem
-                          onSelect={() => handleInspectProxy(proxy)}
-                        >
-                          <InfoOutlineRounded />
-                          <span>{m.proxies_node_action_inspect()}</span>
-                        </ContextMenuItem>
+                        {() => (
+                          <>
+                            <ContextMenuItem
+                              onSelect={() => handleInspectProxy(proxy)}
+                            >
+                              <InfoOutlineRounded />
+                              <span>{m.proxies_node_action_inspect()}</span>
+                            </ContextMenuItem>
 
-                        <ContextMenuItem
-                          disabled={!canProxy}
-                          onSelect={() => {
-                            handleDelayTest(proxy)
-                          }}
-                        >
-                          <FlashOnRounded />
-                          <span>{m.proxies_node_action_test_delay()}</span>
-                        </ContextMenuItem>
+                            <ContextMenuItem
+                              disabled={!canProxy}
+                              onSelect={() => {
+                                handleDelayTest(proxy)
+                              }}
+                            >
+                              <FlashOnRounded />
+                              <span>{m.proxies_node_action_test_delay()}</span>
+                            </ContextMenuItem>
 
-                        <ContextMenuItem
-                          onSelect={() => {
-                            handleCopyNodeName(proxy.name)
-                          }}
-                        >
-                          <ContentCopyRounded />
-                          <span>{m.proxies_node_action_copy_name()}</span>
-                        </ContextMenuItem>
+                            <ContextMenuItem
+                              onSelect={() => {
+                                handleCopyNodeName(proxy.name)
+                              }}
+                            >
+                              <ContentCopyRounded />
+                              <span>{m.proxies_node_action_copy_name()}</span>
+                            </ContextMenuItem>
+                          </>
+                        )}
                       </RegisterContextMenuContent>
                     </RegisterContextMenu>
                   </div>

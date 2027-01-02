@@ -2,6 +2,7 @@ import { AnimatePresence } from 'motion/react'
 import { useDeferredValue, type ComponentType, type SVGProps } from 'react'
 import { Button } from '@nyanpasu/ui/button'
 import { Card } from '@nyanpasu/ui/card'
+import { usePageEntered } from '@/components/router/animated-outlet'
 import { keepReturn } from '@/components/router/cross-navigation'
 import { m } from '@/paraglide/messages'
 import { usageAmount } from '@/utils/traffic-usage'
@@ -81,10 +82,11 @@ export default function RankingCard({
 
   const { selected, pinned, others, other } = useRankingSelection(ranking)
 
-  // The card's frame shows with the page and its rows render in the pass
-  // after, so opening a page is not one long task. Until then their place is
-  // kept at the height they take, so nothing moves when they fill in.
-  const rowsShown = useDeferredValue(true, false)
+  // The card's frame shows with the page and its rows render after the slide
+  // completes, so opening Topology never mounts 25 layout-projected rows mid-slide.
+  // Until then their place is kept at the height they take, so nothing shifts.
+  const pageEntered = usePageEntered()
+  const rowsShown = useDeferredValue(pageEntered, false)
   const rows = ranking.groups.length + (pinned ? 1 : 0)
 
   const toggle = (key: string) =>

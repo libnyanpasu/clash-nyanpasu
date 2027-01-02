@@ -1,9 +1,16 @@
 import CableRounded from '~icons/material-symbols/cable-rounded'
 import SpeedRounded from '~icons/material-symbols/speed-rounded'
 import SwapVertRounded from '~icons/material-symbols/swap-vert-rounded'
-import { useEffect, useState, type ComponentType, type SVGProps } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ComponentType,
+  type SVGProps,
+} from 'react'
 import { Sparkline } from '@nyanpasu/ui/sparkline'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nyanpasu/ui/tooltip'
+import { usePageEntered } from '@/components/router/animated-outlet'
 import { keepReturn } from '@/components/router/cross-navigation'
 import { m } from '@/paraglide/messages'
 import parseTraffic from '@/utils/parse-traffic'
@@ -112,16 +119,30 @@ function WidgetKpiCard({
   )
 }
 
+function historyFromReport(
+  prev: { total: number[]; connections: number[]; rate: number[] },
+  report?: TrafficReport,
+) {
+  if (!report) return prev
+  const nextTotal = report.total.bytes.upload + report.total.bytes.download
+  const nextConnections = report.total.connections
+  const nextRate = report.current_rate
+    ? report.current_rate.upload + report.current_rate.download
+    : 0
+
+  return {
+    total: pushSample(prev.total, nextTotal),
+    connections: pushSample(prev.connections, nextConnections),
+    rate: pushSample(prev.rate, nextRate),
+  }
+}
+
 export default function StatCards({ report }: { report?: TrafficReport }) {
-  const [history, setHistory] = useState<{
-    total: number[]
-    connections: number[]
-    rate: number[]
-  }>({
-    total: [],
-    connections: [],
-    rate: [],
-  })
+  const pageEntered = usePageEntered()
+  const [history, setHistory] = useState(() =>
+    historyFromReport({ total: [], connections: [], rate: [] }, report),
+  )
+  const seededReportRef = useRef(report)
 
   const traffic = (bytes?: number) =>
     bytes === undefined ? '—' : parseTraffic(bytes).join(' ')
@@ -136,21 +157,13 @@ export default function StatCards({ report }: { report?: TrafficReport }) {
   const totalRate = rate ? rate.upload + rate.download : undefined
 
   useEffect(() => {
-    if (!report) return
-    const nextTotal = report.total.bytes.upload + report.total.bytes.download
-    const nextConnections = report.total.connections
-    const nextRate = report.current_rate
-      ? report.current_rate.upload + report.current_rate.download
-      : 0
-
-    setHistory((prev) => ({
-      total: pushSample(prev.total, nextTotal),
-      connections: pushSample(prev.connections, nextConnections),
-      rate: pushSample(prev.rate, nextRate),
-    }))
+    if (!report || report === seededReportRef.current) return
+    seededReportRef.current = report
+    setHistory((prev) => historyFromReport(prev, report))
   }, [report])
 
   const hasData =
+    pageEntered &&
     report !== undefined &&
     (report.total.connections > 0 || (totalBytes ?? 0) > 0)
 

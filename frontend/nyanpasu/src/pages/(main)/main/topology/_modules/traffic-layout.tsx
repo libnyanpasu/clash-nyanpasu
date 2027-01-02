@@ -14,7 +14,10 @@ import {
 import { ScrollArea } from '@nyanpasu/ui/scroll-area'
 import { SidebarProvider, useSidebar } from '@nyanpasu/ui/slider-sidebar'
 import { BackButton, PageTitle } from '@/components/page-title'
-import { AnimatedOutletPreset } from '@/components/router/animated-outlet'
+import {
+  AnimatedOutletPreset,
+  usePageEntered,
+} from '@/components/router/animated-outlet'
 import { keepReturn } from '@/components/router/cross-navigation'
 import { useMockTrafficNow } from '@/hooks/use-mock-traffic'
 import { m } from '@/paraglide/messages'
@@ -72,13 +75,16 @@ function TrafficSurface({
   children,
 }: PropsWithChildren<{ header?: ReactNode }>) {
   const bottomInset = useDataPageBottomInset()
+  const pageEntered = usePageEntered()
 
   return (
     <DataPageSurface>
       {/* Radix inserts a content wrapper: carry the viewport height through it
-          so short routes fill the surface throughout the outlet transition. */}
+          so short routes fill the surface throughout the outlet transition.
+          Defer the full-viewport mask-image until after the entrance slide so
+          WebKit need not composite a Retina CALayer.mask during the slide. */}
       <ScrollArea
-        fade="bottom"
+        fade={pageEntered ? 'bottom' : 'none'}
         fadeSize={64}
         fadeBottomOffset={12}
         viewportClassName="overscroll-none"

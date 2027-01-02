@@ -107,10 +107,9 @@ export function GroupMeta({
 
     const check = () => setCompact(measure.scrollWidth > container.clientWidth)
 
-    check()
-
     const observer = new ResizeObserver(check)
     observer.observe(container)
+    observer.observe(measure)
 
     return () => observer.disconnect()
   }, [name, status])

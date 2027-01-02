@@ -26,6 +26,7 @@ import {
   RegisterContextMenuContent,
   RegisterContextMenuTrigger,
 } from '@/components/providers/context-menu-provider'
+import { usePageEntered } from '@/components/router/animated-outlet'
 import { keepReturn } from '@/components/router/cross-navigation'
 import { m } from '@/paraglide/messages'
 import { useIsMobile, useLockFn } from '@nyanpasu/hooks'
@@ -201,7 +202,8 @@ function Viewer({
     ? neverAdjust
     : undefined
   const totalSize = rowVirtualizer.getTotalSize()
-  const showRows = useDeferredValue(true, false)
+  const pageEntered = usePageEntered()
+  const showRows = useDeferredValue(pageEntered, false)
   const isEntering = useEnteringRows(rows, coreLogRowKey)
 
   useEffect(() => {

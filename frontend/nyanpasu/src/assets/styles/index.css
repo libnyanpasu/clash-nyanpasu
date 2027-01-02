@@ -1,5 +1,11 @@
 :root {
   color-scheme: light;
+  scrollbar-color: color-mix(
+      in srgb,
+      var(--color-on-surface-variant) 42%,
+      transparent
+    )
+    transparent;
 
   /*
    * The edges the system covers. The mobile shell, which draws the page behind
@@ -70,13 +76,20 @@ textarea,
   background-color: var(--color-primary-container);
 }
 
-* {
-  scrollbar-color: color-mix(
-      in srgb,
-      var(--color-on-surface-variant) 42%,
-      transparent
-    )
-    transparent;
+/*
+ * While a route page is sliding in or out over 260ms, disable `backdrop-filter`
+ * on its floating glass docks/badges (which already carry solid M3E tonal
+ * background colors) so WebKit Core Animation never re-samples moving
+ * `CABackdropLayer` Gaussian blurs per frame, without invalidating non-blur
+ * descendants via a universal `*` selector.
+ */
+[data-outlet-leaving],
+[data-outlet-leaving] [data-slot='data-page-dock'] *,
+[data-outlet-leaving] [data-slot='badge'],
+[data-outlet-leaving] [data-slot='profile-card-mask'],
+[data-outlet-entering] [data-slot='data-page-dock'] *,
+[data-outlet-entering] [data-slot='badge'] {
+  backdrop-filter: none !important;
 }
 
 *::-webkit-scrollbar {

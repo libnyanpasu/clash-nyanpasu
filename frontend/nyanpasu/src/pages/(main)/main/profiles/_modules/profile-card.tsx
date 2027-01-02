@@ -286,6 +286,10 @@ export const GridViewProfile = memo(function GridViewProfile({
     isJavaScriptProfile(profile) && hasMaterializedFile(profile)
 
   const isPending = activeProfile.isPending || deleteProfile.isPending
+  const [showDeleteMask, setShowDeleteMask] = useState(deleteProfile.isPending)
+  if (deleteProfile.isPending && !showDeleteMask) {
+    setShowDeleteMask(true)
+  }
 
   const cardRef = useRef<HTMLDivElement>(null)
 
@@ -332,29 +336,33 @@ export const GridViewProfile = memo(function GridViewProfile({
           >
             <ModalAnchor asChild>
               <div ref={cardRef}>
-                <AnimatePresence initial={false}>
-                  {deleteProfile.isPending && (
-                    <motion.div
-                      data-slot="profile-card-mask"
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      exit={{ opacity: 0 }}
-                      className={cn(
-                        'bg-primary/10 absolute inset-0 z-50 backdrop-blur-3xl',
-                        'flex flex-col items-center justify-center gap-2',
-                      )}
-                    >
-                      <LinearProgress
-                        className="w-2/3 max-w-60"
-                        indeterminate
-                      />
+                {showDeleteMask && (
+                  <AnimatePresence
+                    onExitComplete={() => setShowDeleteMask(false)}
+                  >
+                    {deleteProfile.isPending && (
+                      <motion.div
+                        data-slot="profile-card-mask"
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        className={cn(
+                          'bg-primary/10 absolute inset-0 z-50 backdrop-blur-3xl',
+                          'flex flex-col items-center justify-center gap-2',
+                        )}
+                      >
+                        <LinearProgress
+                          className="w-2/3 max-w-60"
+                          indeterminate
+                        />
 
-                      <p className="text-on-surface-variant text-xs">
-                        {m.profile_pending_mask_message()}
-                      </p>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
+                        <p className="text-on-surface-variant text-xs">
+                          {m.profile_pending_mask_message()}
+                        </p>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                )}
 
                 {featured ? (
                   <ProfileCoreViewBridge enabled>
@@ -550,53 +558,57 @@ export const GridViewProfile = memo(function GridViewProfile({
         </RegisterContextMenuTrigger>
 
         <RegisterContextMenuContent>
-          {isConfig && (
-            <ContextMenuItem
-              disabled={isPending || (inactive && !activeProfile.isActive)}
-              onClick={
-                activeProfile.isActive
-                  ? activeProfile.handleDeactivate
-                  : activeProfile.handleClick
-              }
-            >
-              {activeProfile.isActive ? (
-                <StopCircleRounded aria-hidden />
-              ) : (
-                <DragClickRounded aria-hidden />
+          {() => (
+            <>
+              {isConfig && (
+                <ContextMenuItem
+                  disabled={isPending || (inactive && !activeProfile.isActive)}
+                  onClick={
+                    activeProfile.isActive
+                      ? activeProfile.handleDeactivate
+                      : activeProfile.handleClick
+                  }
+                >
+                  {activeProfile.isActive ? (
+                    <StopCircleRounded aria-hidden />
+                  ) : (
+                    <DragClickRounded aria-hidden />
+                  )}
+                  <span>
+                    {activeProfile.isActive
+                      ? m.profile_deactivate_title()
+                      : m.profile_active_title()}
+                  </span>
+                </ContextMenuItem>
               )}
-              <span>
-                {activeProfile.isActive
-                  ? m.profile_deactivate_title()
-                  : m.profile_active_title()}
-              </span>
-            </ContextMenuItem>
-          )}
 
-          {isConfigItem(profile) && (
-            <ProfileMoveContextMenu move={move} disabled={isPending} />
-          )}
+              {isConfigItem(profile) && (
+                <ProfileMoveContextMenu move={move} disabled={isPending} />
+              )}
 
-          {isJavaScriptTransform && (
-            <ScriptOptionsContextMenuItem
-              disabled={isPending}
-              onSelect={() => setOptionsOpen(true)}
-            />
-          )}
+              {isJavaScriptTransform && (
+                <ScriptOptionsContextMenuItem
+                  disabled={isPending}
+                  onSelect={() => setOptionsOpen(true)}
+                />
+              )}
 
-          {isScriptTransform && (
-            <ScriptStorageContextMenuItem
-              disabled={isPending}
-              onSelect={() => setStorageOpen(true)}
-            />
-          )}
+              {isScriptTransform && (
+                <ScriptStorageContextMenuItem
+                  disabled={isPending}
+                  onSelect={() => setStorageOpen(true)}
+                />
+              )}
 
-          <ContextMenuItem
-            disabled={isPending}
-            onClick={deleteProfile.handleClick}
-          >
-            <DeleteForeverOutlineRounded />
-            <span>{m.profile_delete_title()}</span>
-          </ContextMenuItem>
+              <ContextMenuItem
+                disabled={isPending}
+                onClick={deleteProfile.handleClick}
+              >
+                <DeleteForeverOutlineRounded />
+                <span>{m.profile_delete_title()}</span>
+              </ContextMenuItem>
+            </>
+          )}
         </RegisterContextMenuContent>
       </RegisterContextMenu>
     </ScriptStorageCardRoot>

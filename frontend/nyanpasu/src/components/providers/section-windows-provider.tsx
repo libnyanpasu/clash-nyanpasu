@@ -1,8 +1,10 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   type PropsWithChildren,
 } from 'react'
@@ -63,14 +65,15 @@ function useNavigationRouting({
   detached,
   settings,
 }: Pick<SectionWindows, 'detached' | 'settings'>) {
-  const { history } = useRouter()
+  const router = useRouter()
+  const { history } = router
   const label = useWindowLabel()
   const windowSection = useWindowSection()
-  const current = sectionOfPath(useLocation({ select: (l) => l.pathname }))
   // A page asked for in this window, until the next navigation.
   const inPlace = useRef<NavigationSection | null>(null)
 
   const redirect = (path: string): boolean => {
+    const current = sectionOfPath(router.state.location.pathname)
     const next = sectionOfPath(path)
     const target = navigationTarget({
       next,
@@ -134,17 +137,25 @@ function useNavigationRouting({
     }
   }, [history, label])
 
-  return (section: NavigationSection) => {
-    inPlace.current = section
-    history.push(sectionPath(section))
-  }
+  return useCallback(
+    (section: NavigationSection) => {
+      inPlace.current = section
+      history.push(sectionPath(section))
+    },
+    [history],
+  )
 }
 
 /**
  * Takes the main window off a page that moved to its own window: back to where
- * the user came from, or to the first page that is left.
+ * the user came from, or to the first page that is left. Isolated into a leaf
+ * component so `useLocation` changes never re-render `SectionWindowsProvider`.
  */
-function useLeaveDetachedSection(detached: readonly NavigationSection[]) {
+function LeaveDetachedSectionEffect({
+  detached,
+}: {
+  detached: readonly NavigationSection[]
+}) {
   const { history } = useRouter()
   const isMainWindow = useMatchesAppWindow('main')
   const href = useLocation({ select: (location) => location.href })
@@ -176,6 +187,8 @@ function useLeaveDetachedSection(detached: readonly NavigationSection[]) {
     // The user already agreed to leave a draft when the page was moved.
     if (target) history.replace(target, undefined, { ignoreBlocker: true })
   }, [detached, history, isDetached])
+
+  return null
 }
 
 /** Mount once per window, inside the router and `UnsavedDraftProvider`. */
@@ -196,36 +209,42 @@ function DesktopSectionWindows({ children }: PropsWithChildren) {
   const hasUnsavedDraft = useHasUnsavedDraft()
 
   const openHere = useNavigationRouting({ detached, settings })
-  useLeaveDetachedSection(detached)
 
-  const openInWindow = async (section: NavigationSection) => {
-    const { href } = router.state.location
-    const isShown = isMainWindow && sectionOfPath(href) === section
+  const openInWindow = useCallback(
+    async (section: NavigationSection) => {
+      const { href } = router.state.location
+      const isShown = isMainWindow && sectionOfPath(href) === section
 
-    // The page leaves this window, and its draft does not go with it.
-    if (isShown && hasUnsavedDraft()) {
-      const confirmed = await ask(m.section_window_unsaved_message(), {
-        kind: 'warning',
-      })
-      if (!confirmed) return
-    }
+      // The page leaves this window, and its draft does not go with it.
+      if (isShown && hasUnsavedDraft()) {
+        const confirmed = await ask(m.section_window_unsaved_message(), {
+          kind: 'warning',
+        })
+        if (!confirmed) return
+      }
 
-    await commands
-      .openSectionWindow(section, isShown ? href : null)
-      .catch(reportOpenFailure)
-  }
+      await commands
+        .openSectionWindow(section, isShown ? href : null)
+        .catch(reportOpenFailure)
+    },
+    [router, isMainWindow, hasUnsavedDraft],
+  )
+
+  const contextValue = useMemo<SectionWindows>(
+    () => ({
+      windowSection,
+      settings,
+      detached,
+      canDetach: NAVIGATION_SECTIONS.length - detached.length > 1,
+      openInWindow,
+      openHere,
+    }),
+    [windowSection, settings, detached, openInWindow, openHere],
+  )
 
   return (
-    <SectionWindowsContext
-      value={{
-        windowSection,
-        settings,
-        detached,
-        canDetach: NAVIGATION_SECTIONS.length - detached.length > 1,
-        openInWindow,
-        openHere,
-      }}
-    >
+    <SectionWindowsContext value={contextValue}>
+      <LeaveDetachedSectionEffect detached={detached} />
       {children}
     </SectionWindowsContext>
   )

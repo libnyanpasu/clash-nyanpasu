@@ -1,3 +1,4 @@
+import '@/assets/styles/tailwind.css'
 import { useState } from 'react'
 import { expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
@@ -138,4 +139,22 @@ test('supports square resting shapes, pressed shape morphing, and toggle shape s
   expect(onToggle).toHaveBeenCalledWith(true)
   await expect.element(toggle).toHaveAttribute('aria-pressed', 'true')
   expect(toggle.element().className).toContain('rounded-large')
+})
+
+test('does not shrink icon buttons inside overflowing flex rows', async () => {
+  await render(
+    <div className="flex w-96 items-center gap-2">
+      <div className="w-full flex-auto" />
+      <div className="w-full flex-auto" />
+      <Button icon aria-label="Remove item">
+        ×
+      </Button>
+    </div>,
+  )
+
+  const button = page.getByRole('button', { name: 'Remove item' }).element()
+  const rect = button.getBoundingClientRect()
+
+  expect(rect.width).toBeCloseTo(rect.height, 1)
+  expect(rect.width).toBeCloseTo(40, 1)
 })

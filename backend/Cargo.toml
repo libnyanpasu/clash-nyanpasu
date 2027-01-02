@@ -63,7 +63,7 @@ authors = ['zzzgydi', 'keiko233']
 [workspace.dependencies]
 manifest-core = { git = 'https://github.com/libnyanpasu/resources-manifest.git', rev = 'bfca97e172270b5ed773a325ce0d53c38f5069c1', default-features = false }
 manifest-metadata = { git = 'https://github.com/libnyanpasu/resources-manifest.git', rev = 'bfca97e172270b5ed773a325ce0d53c38f5069c1', default-features = false }
-manifest-parser = { git = 'https://github.com/libnyanpasu/resources-manifest.git', rev = 'bfca97e172270b5ed773a325ce0d53c38f5069c1', default-features = false }
+manifest-parser = { git = 'https://github.com/libnyanpasu/resources-manifest.git', rev = 'a5d188c80e635388cca0ae3948d49b04c5f00f73', default-features = false }
 manifest-signature = { git = 'https://github.com/libnyanpasu/resources-manifest.git', rev = 'bfca97e172270b5ed773a325ce0d53c38f5069c1', default-features = false }
 # --- nyanpasu ---
 # These crates come from the `backend/nyanpasu-runtime` submodule; the gitlink is

@@ -6029,7 +6029,7 @@ version = "0.1.0"
 source = "git+https://github.com/libnyanpasu/resources-manifest.git?rev=bfca97e172270b5ed773a325ce0d53c38f5069c1#bfca97e172270b5ed773a325ce0d53c38f5069c1"
 dependencies = [
  "manifest-metadata",
- "manifest-parser",
+ "manifest-parser 0.1.0 (git+https://github.com/libnyanpasu/resources-manifest.git?rev=bfca97e172270b5ed773a325ce0d53c38f5069c1)",
  "serde",
  "serde_json",
  "snafu 0.8.9",
@@ -6044,13 +6044,30 @@ version = "0.1.0"
 source = "git+https://github.com/libnyanpasu/resources-manifest.git?rev=bfca97e172270b5ed773a325ce0d53c38f5069c1#bfca97e172270b5ed773a325ce0d53c38f5069c1"
 dependencies = [
  "indexmap 2.15.0",
- "manifest-parser",
+ "manifest-parser 0.1.0 (git+https://github.com/libnyanpasu/resources-manifest.git?rev=bfca97e172270b5ed773a325ce0d53c38f5069c1)",
  "schemars 1.2.2",
  "serde",
  "serde_json",
  "snafu 0.8.9",
  "specta",
  "strum",
+]
+
+[[package]]
+name = "manifest-parser"
+version = "0.1.0"
+source = "git+https://github.com/libnyanpasu/resources-manifest.git?rev=a5d188c80e635388cca0ae3948d49b04c5f00f73#a5d188c80e635388cca0ae3948d49b04c5f00f73"
+dependencies = [
+ "base64 0.22.1",
+ "percent-encoding",
+ "regex",
+ "schemars 1.2.2",
+ "serde",
+ "serde_json",
+ "snafu 0.8.9",
+ "specta",
+ "strum",
+ "tl",
 ]
 
 [[package]]
@@ -7850,7 +7867,7 @@ dependencies = [
  "hex",
  "manifest-core",
  "manifest-metadata",
- "manifest-parser",
+ "manifest-parser 0.1.0 (git+https://github.com/libnyanpasu/resources-manifest.git?rev=a5d188c80e635388cca0ae3948d49b04c5f00f73)",
  "manifest-signature",
  "nyanpasu-config",
  "nyanpasu-contracts",

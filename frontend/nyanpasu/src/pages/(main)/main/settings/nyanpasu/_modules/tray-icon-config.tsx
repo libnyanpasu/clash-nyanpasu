@@ -14,6 +14,8 @@ import type { TrayNormalIconTone } from '@nyanpasu/rpc/types'
 import { cn } from '@nyanpasu/utils'
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { SettingsLabel } from '../../../_modules/settings-card'
+import { IconArt } from './icon-art'
+import { imagePixels, isSamePixels } from './icon-pixels'
 import { IconPlate } from './icon-plate'
 import { IconReplaceDialog } from './icon-replace-dialog'
 import {
@@ -81,28 +83,6 @@ const setIconFromSelection = async (
 const IMAGE_FILTERS = [
   { name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'bmp', 'ico'] },
 ]
-
-const imagePixels = async (src: string) => {
-  const image = await new Promise<HTMLImageElement>((resolve, reject) => {
-    const image = new Image()
-    image.crossOrigin = 'anonymous'
-    image.onload = () => resolve(image)
-    image.onerror = () => reject(new Error('Failed to load icon pixels'))
-    image.src = src
-  })
-  const canvas = document.createElement('canvas')
-  canvas.width = image.naturalWidth
-  canvas.height = image.naturalHeight
-  const context = canvas.getContext('2d')!
-  context.drawImage(image, 0, 0)
-
-  return context.getImageData(0, 0, canvas.width, canvas.height)
-}
-
-const isSamePixels = (a: ImageData, b: ImageData) =>
-  a.width === b.width &&
-  a.height === b.height &&
-  a.data.every((value, index) => value === b.data[index])
 
 // With no icon stored, the bundled cats show in the configured tone. Otherwise
 // the stored icons are matched against the upload presets on decoded pixels,
@@ -177,8 +157,8 @@ const PresetPlates = ({ previews }: { previews: IconPreview[] }) => (
         bar={bar}
         altBar={alt?.bar}
         className="size-10"
-        icon={<img src={src} alt="" className="size-5" />}
-        altIcon={alt && <img src={alt.src} alt="" className="size-5" />}
+        icon={<IconArt src={src} className="size-5" />}
+        altIcon={alt && <IconArt src={alt.src} className="size-5" />}
       />
     ))}
   </span>

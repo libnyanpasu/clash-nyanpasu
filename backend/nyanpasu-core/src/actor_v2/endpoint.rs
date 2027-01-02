@@ -964,6 +964,14 @@ mod tests {
     async fn an_ipc_failure_logs_the_operation_and_os_error_in_the_message() {
         use std::io::{Read, Seek};
 
+        // Keep two dispatchers alive from the start so tracing-core leaves its
+        // single-dispatcher fast path and cannot cache this callsite against a
+        // parallel test thread's NoSubscriber.
+        let _parallel_dispatch = [
+            tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default()),
+            tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default()),
+        ];
+
         let client = nyanpasu_ipc::client::Client::new(&format!(
             "nyanpasu-log-test-{}",
             uuid::Uuid::new_v4()

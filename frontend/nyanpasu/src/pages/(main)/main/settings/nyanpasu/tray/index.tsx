@@ -1,7 +1,6 @@
 import { RequireCapability } from '@/components/auth/capabilities'
 import { ReadOnlyScope } from '@/components/auth/read-only-scope'
 import { PageTitle } from '@/components/page-title'
-import { TrayImage } from '@/components/ui/image'
 import { m } from '@/paraglide/messages'
 import {
   Platform,
@@ -10,6 +9,8 @@ import {
 } from '@nyanpasu/platform/react'
 import { useSetting } from '@nyanpasu/query'
 import { createFileRoute } from '@tanstack/react-router'
+import { StoredIconArt } from '../_modules/icon-art'
+import { IconPlate } from '../_modules/icon-plate'
 import { SettingsLinkRow } from '../../_modules/settings-link-row'
 import { SettingsGroup, SettingsLabel } from '../../../_modules/settings-card'
 import ActivityNotificationSwitch from './_modules/activity-notification-switch'
@@ -48,7 +49,12 @@ function RouteComponent() {
             <SettingsGroup>
               <SettingsLinkRow
                 to="/main/settings/nyanpasu/tray/icon"
-                leading={<TrayImage mode="normal" className="size-6" />}
+                leading={
+                  <IconPlate
+                    className="size-10"
+                    icon={<StoredIconArt mode="normal" className="size-6" />}
+                  />
+                }
                 title={m.settings_nyanpasu_tray_icon()}
                 description={m.settings_nyanpasu_tray_icon_entry_description()}
                 data-slot="tray-icon-entry"

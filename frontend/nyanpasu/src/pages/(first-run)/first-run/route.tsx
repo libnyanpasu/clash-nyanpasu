@@ -1,6 +1,8 @@
 import LogoSvg from '@/assets/image/logo.svg?react'
+import { catOpticalCenterVariants } from '@/components/logo/optical-center'
 import { DefaultHeader, MacOSHeader } from '@/components/window/system-titlebar'
 import { usePlatform } from '@nyanpasu/platform/react'
+import { cn } from '@nyanpasu/utils'
 import { createFileRoute, Navigate, Outlet } from '@tanstack/react-router'
 import { FirstRunLanguage } from './_modules/first-run-language'
 
@@ -35,7 +37,10 @@ function FirstRunLayout() {
         className="mx-auto flex w-full max-w-[520px] shrink-0 flex-wrap items-center justify-between gap-3 px-4 py-3 sm:py-4"
       >
         <div className="flex min-w-0 items-center gap-3">
-          <LogoSvg className="size-10 shrink-0" aria-hidden="true" />
+          <LogoSvg
+            className={cn('size-10 shrink-0', catOpticalCenterVariants())}
+            aria-hidden="true"
+          />
           <span className="text-base font-semibold">Clash Nyanpasu</span>
         </div>
         <FirstRunLanguage />

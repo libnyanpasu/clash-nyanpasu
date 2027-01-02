@@ -24,7 +24,7 @@
     "spdx-expression-parse": "5.0.0",
     "spdx-license-list": "6.12.0",
     "telegram": "2.26.22",
-    "undici": "8.12.2",
+    "undici": "8.14.1",
     "zod": "4.6.7"
   },
   "devDependencies": {

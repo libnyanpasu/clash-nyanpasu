@@ -245,6 +245,7 @@ export const GALLERY_PAGES: readonly GalleryPageMeta[] = [
       'count',
       'item',
       'item-group',
+      'item-split-action',
       'group',
       'settings',
       'list',

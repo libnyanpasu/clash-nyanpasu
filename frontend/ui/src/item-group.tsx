@@ -1,5 +1,6 @@
 import ChevronRightRounded from '~icons/material-symbols/chevron-right-rounded'
 import { cva, type VariantProps } from 'class-variance-authority'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { Slot } from 'radix-ui'
 import {
   cloneElement,
@@ -11,11 +12,14 @@ import {
   type MouseEventHandler,
   type PointerEvent,
   type PropsWithChildren,
+  type ReactElement,
   type ReactNode,
   type RefObject,
 } from 'react'
 import { cn } from '@nyanpasu/utils'
 import { useControllableState } from '@radix-ui/react-use-controllable-state'
+import { AnimatedItem } from './animated-item'
+import { M3E_MOTION } from './m3e-motion'
 import { Ripple, useRipple } from './ripple'
 import { Switch } from './switch'
 
@@ -137,6 +141,26 @@ export const itemSplitSwitchVariants = cva(
   },
 )
 
+export const itemSplitActionVariants = cva(
+  [
+    'relative flex min-h-18 w-full min-w-0 flex-col overflow-hidden',
+    'rounded-extra-large',
+    'bg-surface-container-lowest dark:bg-surface-container text-on-surface',
+    'transition-[background-color,color,border-radius] duration-150 motion-reduce:transition-none',
+  ],
+  {
+    variants: {
+      selected: {
+        true: 'bg-secondary-container text-on-secondary-container dark:bg-secondary-container',
+        false: '',
+      },
+    },
+    defaultVariants: {
+      selected: false,
+    },
+  },
+)
+
 export const itemSplitSwitchActionVariants = cva(
   [
     'relative z-1 flex min-w-0 flex-1 items-center gap-4 py-5 pr-4 pl-5 text-left',
@@ -151,9 +175,37 @@ export const itemSplitSwitchActionVariants = cva(
           'focus-visible:ring-primary focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset',
         ],
       },
+      interactiveSurface: {
+        true: '',
+        false: '',
+      },
+      selected: {
+        true: '',
+        false: '',
+      },
     },
+    compoundVariants: [
+      {
+        disabled: false,
+        interactiveSurface: true,
+        selected: false,
+        className: [
+          'hover:bg-surface-container-high',
+          'active:bg-surface-container-highest',
+        ],
+      },
+      {
+        disabled: false,
+        interactiveSurface: true,
+        selected: true,
+        className:
+          'hover:bg-on-secondary-container/8 active:bg-on-secondary-container/12',
+      },
+    ],
     defaultVariants: {
       disabled: false,
+      interactiveSurface: false,
+      selected: false,
     },
   },
 )
@@ -581,6 +633,162 @@ export function ItemSwitch({
   )
 }
 
+function SplitItemDetail({
+  slot,
+  leading,
+  leadingVariant,
+  title,
+  titleId,
+  description,
+  descriptionId,
+  value,
+  selected = false,
+  disabled,
+  interactiveSurface = false,
+  actionAsChild,
+  actionRef,
+  onAction,
+  ripple,
+  className,
+  children,
+}: {
+  slot: string
+  leading?: ReactNode
+  leadingVariant: ItemLeadingVariantsProps['variant']
+  title: ReactNode
+  titleId: string
+  description?: ReactNode
+  descriptionId: string
+  value?: ReactNode
+  selected?: boolean
+  disabled: boolean
+  interactiveSurface?: boolean
+  actionAsChild?: boolean
+  actionRef?: RefObject<HTMLElement | null>
+  onAction?: MouseEventHandler<HTMLButtonElement>
+  ripple?: ReturnType<typeof useRipple>
+  className?: string
+  children?: ReactNode
+}) {
+  const detailContent = (
+    <>
+      {leading != null && (
+        <ItemLeading
+          variant={leadingVariant}
+          className={cn(
+            'relative z-1',
+            selected && 'text-on-secondary-container',
+          )}
+        >
+          {leading}
+        </ItemLeading>
+      )}
+
+      <ItemContent className="relative z-1">
+        <ItemTitle id={titleId}>{title}</ItemTitle>
+
+        {description != null && (
+          <ItemDescription
+            id={descriptionId}
+            className={cn(selected && 'text-on-secondary-container/85')}
+          >
+            {description}
+          </ItemDescription>
+        )}
+      </ItemContent>
+
+      {value != null && (
+        <ItemValue
+          className={cn(
+            'relative z-1',
+            selected && 'text-on-secondary-container/85',
+          )}
+        >
+          {value}
+        </ItemValue>
+      )}
+
+      <ChevronRightRounded
+        className={cn(
+          'relative z-1 size-5 shrink-0 transition-opacity duration-150',
+          selected ? 'text-on-secondary-container' : 'text-on-surface-variant',
+          disabled && 'opacity-38',
+        )}
+        aria-hidden
+      />
+
+      {ripple && !disabled && (
+        <Ripple
+          ripples={ripple.ripples}
+          onClear={(key) => ripple.onClear(key)}
+        />
+      )}
+    </>
+  )
+
+  const handleChildActionClick = (event: MouseEvent<HTMLElement>) => {
+    if (disabled) {
+      event.preventDefault()
+      event.stopPropagation()
+      return
+    }
+
+    onAction?.(event as MouseEvent<HTMLButtonElement>)
+  }
+
+  const handlePointerDown = (event: PointerEvent<HTMLElement>) => {
+    if (ripple && !disabled) {
+      ripple.onPointerDown(event)
+    }
+  }
+
+  const detailClassName = cn(
+    itemSplitSwitchActionVariants({
+      disabled,
+      interactiveSurface,
+      selected,
+    }),
+    className,
+  )
+
+  if (
+    actionAsChild &&
+    isValidElement<PropsWithChildren<{ className?: string }>>(children)
+  ) {
+    return (
+      <Slot.Root
+        ref={actionRef}
+        data-slot={slot}
+        data-disabled={disabled ? '' : undefined}
+        aria-current={selected ? 'true' : undefined}
+        aria-disabled={disabled || undefined}
+        tabIndex={disabled ? -1 : undefined}
+        onClick={handleChildActionClick}
+        onPointerDown={ripple ? handlePointerDown : undefined}
+        className={detailClassName}
+      >
+        {cloneElement(children, {}, detailContent)}
+      </Slot.Root>
+    )
+  }
+
+  return (
+    <button
+      ref={actionRef as RefObject<HTMLButtonElement | null>}
+      type="button"
+      data-slot={slot}
+      data-disabled={disabled ? '' : undefined}
+      aria-current={selected ? 'true' : undefined}
+      disabled={disabled}
+      onClick={disabled ? undefined : onAction}
+      onPointerDown={ripple ? handlePointerDown : undefined}
+      className={detailClassName}
+    >
+      {detailContent}
+    </button>
+  )
+}
+
 export interface ItemSplitSwitchProps extends Omit<
   ComponentProps<'div'>,
   'title' | 'value'
@@ -651,42 +859,6 @@ export function ItemSplitSwitch({
     disabled || actionDisabled || (!allowActionWhenUnchecked && !isChecked),
   )
 
-  const actionContent = (
-    <>
-      {leading != null && (
-        <ItemLeading variant={leadingVariant}>{leading}</ItemLeading>
-      )}
-
-      <ItemContent>
-        <ItemTitle id={titleId}>{title}</ItemTitle>
-
-        {description != null && (
-          <ItemDescription id={descriptionId}>{description}</ItemDescription>
-        )}
-      </ItemContent>
-
-      {value != null && <ItemValue>{value}</ItemValue>}
-
-      <ChevronRightRounded
-        className={cn(
-          'text-on-surface-variant size-5 shrink-0 transition-opacity duration-150',
-          isActionDisabled && 'opacity-38',
-        )}
-        aria-hidden
-      />
-    </>
-  )
-
-  const handleChildActionClick = (event: MouseEvent<HTMLElement>) => {
-    if (isActionDisabled) {
-      event.preventDefault()
-      event.stopPropagation()
-      return
-    }
-
-    onAction?.(event as MouseEvent<HTMLButtonElement>)
-  }
-
   const handleRootClick = (event: MouseEvent<HTMLDivElement>) => {
     if (disabled) {
       event.preventDefault()
@@ -743,36 +915,22 @@ export function ItemSplitSwitch({
       )}
       {...props}
     >
-      {actionAsChild &&
-      isValidElement<PropsWithChildren<{ className?: string }>>(children) ? (
-        <Slot.Root
-          ref={actionRef}
-          data-slot="item-split-switch-action"
-          data-disabled={isActionDisabled ? '' : undefined}
-          aria-disabled={isActionDisabled || undefined}
-          tabIndex={isActionDisabled ? -1 : undefined}
-          onClick={handleChildActionClick}
-          className={itemSplitSwitchActionVariants({
-            disabled: isActionDisabled,
-          })}
-        >
-          {cloneElement(children, {}, actionContent)}
-        </Slot.Root>
-      ) : (
-        <button
-          ref={actionRef as RefObject<HTMLButtonElement | null>}
-          type="button"
-          data-slot="item-split-switch-action"
-          data-disabled={isActionDisabled ? '' : undefined}
-          disabled={isActionDisabled}
-          onClick={isActionDisabled ? undefined : onAction}
-          className={itemSplitSwitchActionVariants({
-            disabled: isActionDisabled,
-          })}
-        >
-          {actionContent}
-        </button>
-      )}
+      <SplitItemDetail
+        slot="item-split-switch-action"
+        leading={leading}
+        leadingVariant={leadingVariant}
+        title={title}
+        titleId={titleId}
+        description={description}
+        descriptionId={descriptionId}
+        value={value}
+        disabled={isActionDisabled}
+        actionAsChild={actionAsChild}
+        actionRef={actionRef}
+        onAction={onAction}
+      >
+        {children}
+      </SplitItemDetail>
 
       <div
         data-slot="item-split-switch-divider"
@@ -802,6 +960,117 @@ export function ItemSplitSwitch({
           onClear={(key) => ripple.onClear(key)}
         />
       )}
+    </div>
+  )
+}
+
+export interface ItemSplitActionProps extends Omit<
+  ComponentProps<'div'>,
+  'title' | 'children'
+> {
+  leading?: ReactNode
+  leadingVariant?: ItemLeadingVariantsProps['variant']
+  title: ReactNode
+  description?: ReactNode
+  /** The row's own control. Without one, the detail target fills the row. */
+  trailing?: ReactNode
+  /** Content that expands below the row, such as the progress of its control. */
+  footer?: ReactNode
+  selected?: boolean
+  /** The detail target, such as a router Link, which receives the row content. */
+  children: ReactElement<{ children?: ReactNode }>
+}
+
+/** A row that opens a detail page and keeps a control of its own beside that target. */
+export function ItemSplitAction({
+  leading,
+  leadingVariant = 'tonal',
+  title,
+  description,
+  trailing,
+  footer,
+  selected = false,
+  className,
+  children,
+  ...props
+}: ItemSplitActionProps) {
+  const titleId = useId()
+  const descriptionId = useId()
+  const reducedMotion = useReducedMotion()
+  const ripple = useRipple()
+
+  const hasTrailing = trailing != null && trailing !== false
+  const hasFooter = footer != null && footer !== false
+
+  return (
+    <div
+      data-slot="item-split-action"
+      data-selected={selected ? '' : undefined}
+      className={cn(itemSplitActionVariants({ selected }), className)}
+      {...props}
+    >
+      <div className="flex min-h-18 w-full min-w-0 items-stretch">
+        <SplitItemDetail
+          slot="item-split-action-detail"
+          leading={leading}
+          leadingVariant={leadingVariant}
+          title={title}
+          titleId={titleId}
+          description={description}
+          descriptionId={descriptionId}
+          selected={selected}
+          disabled={false}
+          interactiveSurface
+          actionAsChild
+          ripple={ripple}
+          className="overflow-hidden py-4"
+        >
+          {children}
+        </SplitItemDetail>
+
+        <AnimatePresence initial={false}>
+          {hasTrailing && (
+            <motion.div
+              key="control"
+              className="flex shrink-0 items-stretch justify-end overflow-hidden"
+              initial={{ width: 0, opacity: 0 }}
+              animate={{ width: 'auto', opacity: 1 }}
+              exit={{ width: 0, opacity: 0 }}
+              transition={
+                reducedMotion
+                  ? M3E_MOTION.instant
+                  : {
+                      width: M3E_MOTION.standard.defaultSpatial,
+                      opacity: M3E_MOTION.standard.defaultEffects,
+                    }
+              }
+            >
+              <div className="flex shrink-0 items-center self-stretch">
+                <div
+                  data-slot="item-split-action-divider"
+                  aria-hidden
+                  className="bg-outline-variant my-auto h-8 w-px shrink-0"
+                />
+
+                <div
+                  data-slot="item-split-action-control"
+                  className="flex shrink-0 items-center self-stretch px-4 select-none"
+                >
+                  {trailing}
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+
+      <AnimatePresence initial={false}>
+        {hasFooter && (
+          <AnimatedItem key="footer" data-slot="item-split-action-footer">
+            <div className="px-5 pb-4">{footer}</div>
+          </AnimatedItem>
+        )}
+      </AnimatePresence>
     </div>
   )
 }

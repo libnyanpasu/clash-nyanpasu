@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Button } from '@nyanpasu/ui/button'
 import { EmptyState } from '@nyanpasu/ui/empty-state'
 import { ReadOnlyScope } from '@/components/auth/read-only-scope'
+import { FeatureBetaBadge } from '@/components/feature-beta-badge'
 import { PageTitle } from '@/components/page-title'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
@@ -149,7 +150,7 @@ function SyncSettings() {
 function RouteComponent() {
   return (
     <>
-      <PageTitle />
+      <PageTitle actions={<FeatureBetaBadge />} />
 
       <div
         className="flex flex-1 flex-col px-4 pb-4"

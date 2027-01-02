@@ -487,6 +487,7 @@ export const DATA_SLOTS = [
   'fab-menu-item-icon',
   'fab-menu-item-label',
   'fab-menu-trigger',
+  'feature-beta-badge',
   'field',
   'field-control',
   'field-description',

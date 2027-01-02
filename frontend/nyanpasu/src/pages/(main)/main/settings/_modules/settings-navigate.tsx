@@ -26,6 +26,7 @@ import {
   NavigationListItem,
   NavigationListItemIcon,
   NavigationListItemText,
+  NavigationListItemTrailing,
   type NavigationListItemColor,
 } from '@nyanpasu/ui/navigation-list'
 import LogoSvg from '@/assets/image/logo.svg?react'
@@ -33,6 +34,7 @@ import {
   RequireCapability,
   useCapabilities,
 } from '@/components/auth/capabilities'
+import { FeatureBetaBadge } from '@/components/feature-beta-badge'
 import { m } from '@/paraglide/messages'
 import { Platform, useMatchesPlatform } from '@nyanpasu/platform/react'
 import { cn } from '@nyanpasu/utils'
@@ -63,6 +65,7 @@ function SettingsNavigationItem({
   color,
   label,
   description,
+  trailing,
   ref,
   ...props
 }: ComponentProps<typeof Link> & {
@@ -70,6 +73,7 @@ function SettingsNavigationItem({
   color: NavigationListItemColor
   label: string
   description: string
+  trailing?: ReactNode
 }) {
   // An item stays selected on its child pages, unless the link asks for an
   // exact match because another item lives under its path. The link tells
@@ -92,6 +96,10 @@ function SettingsNavigationItem({
         <NavigationListItemIcon color={color}>{icon}</NavigationListItemIcon>
 
         <NavigationListItemText headline={label} supporting={description} />
+
+        {trailing != null && (
+          <NavigationListItemTrailing>{trailing}</NavigationListItemTrailing>
+        )}
       </a>
     </NavigationListItem>
   )
@@ -257,6 +265,15 @@ export default function SettingsNavigate() {
             icon={<CloudSyncRounded />}
             label={m.settings_label_sync()}
             description={m.settings_label_sync_description()}
+            trailing={
+              <FeatureBetaBadge
+                className={cn(
+                  'group-data-[active=true]/navigation-list-item:ring-1',
+                  'group-data-[active=true]/navigation-list-item:ring-inset',
+                  'group-data-[active=true]/navigation-list-item:ring-on-tertiary-container/20',
+                )}
+              />
+            }
           />
         </Platform>
 

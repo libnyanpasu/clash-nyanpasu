@@ -2555,6 +2555,7 @@
   "common_off": "꺼짐",
   "common_enabled": "사용",
   "common_disabled": "사용 안 함",
+  "common_feature_beta": "Beta",
   "common_retry": "다시 시도",
   "common_clear": "지우기",
   "common_clear_search": "검색 지우기",

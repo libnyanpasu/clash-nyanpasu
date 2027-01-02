@@ -23,6 +23,8 @@ import { Route as ProxiesIndexRoute } from '../src/pages/(main)/main/proxies'
 import { Route as ProxiesRoute } from '../src/pages/(main)/main/proxies/route'
 import { Route as SettingsIndexRoute } from '../src/pages/(main)/main/settings'
 import { Route as SettingsRoute } from '../src/pages/(main)/main/settings/route'
+import { Route as SyncRoute } from '../src/pages/(main)/main/settings/sync'
+import { Route as SyncLayout } from '../src/pages/(main)/main/settings/sync/route'
 import { AllPermissions } from './all-permissions'
 
 vi.mock('@nyanpasu/query', async (importOriginal) => ({
@@ -33,6 +35,7 @@ vi.mock('@nyanpasu/query', async (importOriginal) => ({
   useClashProxies: () => ({
     proxies: { data: { groups: [{ name: 'Proxy' }] } },
   }),
+  useSync: () => ({ settings: {}, status: {} }),
 }))
 
 vi.mock('@/assets/image/logo.svg?react', () => ({ default: () => null }))
@@ -73,6 +76,12 @@ const renderAt = async (width: number, path: string) => {
     path: 'detail',
     component: () => <BackButton />,
     staticData: { crumb: { title: () => 'Detail' } },
+  })
+  const sync = createRoute({
+    getParentRoute: () => settings,
+    path: 'sync',
+    component: SyncRoute.options.component,
+    staticData: SyncLayout.options.staticData,
   })
   const profiles = createRoute({
     getParentRoute: () => root,
@@ -124,6 +133,7 @@ const renderAt = async (width: number, path: string) => {
     routeTree: root.addChildren([
       settings.addChildren([
         settingsIndex,
+        sync,
         settingsPage.addChildren([settingsDetail]),
       ]),
       profiles.addChildren([profilesTool]),
@@ -208,6 +218,64 @@ test.each([
     await expect
       .poll(() => Boolean(backLink(m.navbar_label_settings)))
       .toBe(isSubpage)
+
+    await view.unmount()
+  },
+)
+
+test.each([360, 600, 1200])(
+  'at %ipx the sync Beta badge fits the navigation row and page bar',
+  async (width) => {
+    const compact = width < 600
+    const { view, router, find } = await renderAt(
+      width,
+      compact ? '/main/settings' : '/main/settings/sync',
+    )
+
+    const badge = '[data-slot="feature-beta-badge"]'
+    const checkBadge = async (element: HTMLElement, container: Element) => {
+      expect(element).toBeVisible()
+      expect(element).toHaveTextContent(m.common_feature_beta())
+      expect(element.scrollWidth).toBeLessThanOrEqual(element.clientWidth)
+      // On compact screens the new page slides in from the right.
+      await expect
+        .poll(() => element.getBoundingClientRect().right)
+        .toBeLessThanOrEqual(width)
+
+      const rect = element.getBoundingClientRect()
+      const bounds = container.getBoundingClientRect()
+      expect(rect.left).toBeGreaterThanOrEqual(Math.max(0, bounds.left))
+      expect(rect.right).toBeLessThanOrEqual(bounds.right)
+      expect(rect.top).toBeGreaterThanOrEqual(Math.max(0, bounds.top))
+      expect(rect.bottom).toBeLessThanOrEqual(
+        Math.min(innerHeight, bounds.bottom),
+      )
+    }
+
+    const link = view.getByRole('link', {
+      name: m.settings_label_sync_description(),
+      exact: false,
+    })
+    await expect.element(link).toBeVisible()
+    const row = link.element()
+    row.scrollIntoView({ block: 'center', behavior: 'instant' })
+    const trailing = row.querySelector<HTMLElement>(
+      `[data-slot="navigation-list-item-trailing"] ${badge}`,
+    )!
+    await checkBadge(trailing, row)
+
+    if (compact) {
+      await router.navigate({ to: '/main/settings/sync' })
+    } else {
+      expect(row).toHaveAttribute('aria-current', 'page')
+      expect(getComputedStyle(trailing).boxShadow).toContain('inset')
+    }
+
+    const bar = '[data-slot="page-title"]'
+    await expect.poll(() => find(`${bar} ${badge}`)).not.toBeNull()
+    const action = find(`${bar} ${badge}`)!
+    expect(action.closest('h1')).toBeNull()
+    await checkBadge(action, action.closest(bar)!)
 
     await view.unmount()
   },

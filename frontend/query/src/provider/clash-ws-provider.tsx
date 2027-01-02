@@ -61,6 +61,9 @@ export const useClashWSHistory = <K extends keyof ClashWSHistory>(kind: K) =>
 
 export const useClashWSStatus = () => useClashWSValue(ClashWSStatusContext)
 
+export const useHasClashWSProvider = () =>
+  useContext(ClashWSStatusContext) !== null
+
 type ClashWSValues = {
   [K in keyof ClashWSHistory]: ClashWSHistory[K] | null
 } & {

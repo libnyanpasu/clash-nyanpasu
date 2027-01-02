@@ -171,6 +171,28 @@ const mountDetail = async ({
         registration_error: null,
         history_limit: 10,
       }
+    if (method === 'get_profile_sync_status_summary')
+      return {
+        scheduled: false,
+        next_run_at: nextRunAt,
+        active: [],
+        journal_degraded: false,
+        has_registration_error: false,
+        history_limit: 10,
+      }
+    if (method === 'get_core_status_summary')
+      return {
+        host: 'local',
+        connectivity: { kind: 'connected' },
+        state: { Running: {} },
+        healthy: true,
+        controller: 'UnixSocket',
+        state_changed_at: 1_700_000_000_000,
+      }
+    if (method === 'get_verge_config') return {}
+    if (method === 'get_service_status') return { status: 'not_installed' }
+    if (method === 'get_clash_config') return {}
+    if (method === 'clash_api_get_settings') return {}
     if (method === 'get_profile_sync_runs') return { items: runs, next: null }
     if (method === 'read_profile_file') return 'proxies: [{name: Node}]'
     const result = rpc?.(method, wire.params)

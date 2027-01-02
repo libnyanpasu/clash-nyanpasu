@@ -33,15 +33,15 @@ vi.mock('@/pages/(main)/main/profiles/$type/index', () => ({
   Route: { useParams: () => ({ type: 'profile' }) },
 }))
 vi.mock('@/utils/notification', () => ({ message: vi.fn(), ask: vi.fn() }))
-vi.mock('@/components/providers/theme-provider', async () => {
-  const { themeOf } = await import('./theme-backend')
-  const themePalette = themeOf('#1867C0')
-  return {
-    useExperimentalThemeContext: () => ({
-      themePalette,
-    }),
-  }
-})
+
+const RUNNING_CORE_SUMMARY = {
+  host: 'local',
+  connectivity: { kind: 'connected' },
+  state: { Running: {} },
+  healthy: true,
+  controller: 'UnixSocket',
+  state_changed_at: 1_700_000_000_000,
+}
 
 const remoteProfile = (
   subscription?: ProfileSubscriptionInfo,
@@ -73,9 +73,14 @@ const mount = async (
   folders: ProfileFolder[] = [],
   layouts: ProfileLayout[] = [],
   activations: Array<string | null> = [],
+  options: {
+    updateFailOnce?: boolean
+    updates?: string[]
+  } = {},
 ) => {
   vi.stubGlobal('isTauri', true)
   let currentUid = current
+  let failNextUpdate = Boolean(options.updateFailOnce)
   mockIPC((command, args) => {
     const wire = args as {
       method: string
@@ -90,6 +95,20 @@ const mount = async (
         valid: [],
         folders,
       }
+    if (method === 'get_core_status_summary') return RUNNING_CORE_SUMMARY
+    if (method === 'get_verge_config') return {}
+    if (method === 'get_service_status') return { status: 'not_installed' }
+    if (method === 'get_clash_config') return {}
+    if (method === 'clash_api_get_settings') return {}
+    if (method === 'get_profile_sync_status_summary')
+      return {
+        scheduled: false,
+        next_run_at: null,
+        active: [],
+        journal_degraded: false,
+        has_registration_error: false,
+        history_limit: 20,
+      }
     if (method === 'list_sync_devices')
       return [{ name: 'Studio', machine_id: 'm_0123456789abcdef' }]
     if (method === 'read_profile_file') return 'proxies: [{name: Node}]'
@@ -97,6 +116,14 @@ const mount = async (
       currentUid = wire.params.uid
       activations.push(wire.params.uid)
       return { status: 'committed', value: null, commits: [] }
+    }
+    if (method === 'update_profile') {
+      options.updates?.push(String(wire.params.uid))
+      if (failNextUpdate) {
+        failNextUpdate = false
+        throw new Error('Request timed out')
+      }
+      return { status: 'committed', value: null }
     }
     if (method === 'delete_clash_connections')
       return { status: 'committed', value: null }
@@ -107,7 +134,7 @@ const mount = async (
     throw new Error(`Unexpected RPC ${method}`)
   })
   const queries = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
   const container = document.createElement('div')
   container.style.width = '640px'
@@ -210,14 +237,15 @@ test.for<{
       expect(card()?.textContent).toContain(
         m.profile_card_total({ total: total! }),
       )
-      expect(
-        card()?.querySelector('[role="meter"]')?.getAttribute('aria-valuenow'),
-      ).toBe(String(percent))
+      const meter = card()?.querySelector('[role="meter"]')
+      expect(meter?.getAttribute('aria-valuenow')).toBe(String(percent))
+      expect(meter?.getAttribute('data-variant')).toBe('flat')
+      expect(meter?.getAttribute('data-size')).toBe('sm')
     }
   },
 )
 
-test('the overview card has no name row and marks the active profile', async ({
+test('the overview card has no name row, uses StatusShape instead of gradient, keeps edit, and omits Details', async ({
   onTestFinished,
 }) => {
   const profile = remoteProfile({ upload: 0, download: 0, total: 100 })
@@ -231,6 +259,28 @@ test('the overview card has no name row and marks the active profile', async ({
   expect(card()?.textContent).toContain(m.profile_is_active_label())
   expect(card()?.textContent).not.toContain(profile.name)
   expect(card()?.querySelector('h1, h2, h3')).toBeNull()
+  expect(card()?.querySelector('canvas')).toBeNull()
+  expect(
+    card()
+      ?.querySelector('[data-slot="status-shape"]')
+      ?.getAttribute('data-state'),
+  ).toBe('active')
+  await expect
+    .element(
+      page.getByRole('button', { name: m.profile_subscription_update() }),
+    )
+    .toBeVisible()
+  await expect
+    .element(
+      page.getByRole('button', { name: m.profile_detail_edit_content() }),
+    )
+    .toBeVisible()
+  await expect
+    .element(page.getByRole('button', { name: m.profile_card_deactivate() }))
+    .toBeVisible()
+  await expect
+    .element(page.getByRole('link', { name: m.common_details() }))
+    .not.toBeInTheDocument()
 })
 
 test('the overview card names the folder and moves the profile from its menu', async ({
@@ -322,13 +372,62 @@ test('the overview card deactivates the active profile', async ({
     )
 
   await expect.poll(() => card()?.getAttribute('data-active')).toBe('true')
-  await page.getByRole('button', { name: m.profile_deactivate_title() }).click()
+  await page.getByRole('button', { name: m.profile_card_deactivate() }).click()
 
   await expect.poll(() => activations).toEqual([null])
   await expect.poll(() => card()?.getAttribute('data-active')).toBeNull()
   await expect
-    .element(page.getByRole('button', { name: m.profile_active_title() }))
+    .element(page.getByRole('button', { name: m.profile_card_activate() }))
     .toBeVisible()
+})
+
+test('the overview card offers Retry and error StatusShape after a failed update', async ({
+  onTestFinished,
+}) => {
+  const profile = remoteProfile({ upload: 10, download: 10, total: 100 })
+  const updates: string[] = []
+  const container = await mount(
+    profile,
+    profile.uid,
+    onTestFinished,
+    [],
+    [],
+    [],
+    {
+      updateFailOnce: true,
+      updates,
+    },
+  )
+  const card = () =>
+    container.querySelector<HTMLElement>(
+      '[data-slot="profile-detail-overview"]',
+    )
+
+  await expect.poll(() => card()?.getAttribute('data-active')).toBe('true')
+  await page
+    .getByRole('button', { name: m.profile_subscription_update() })
+    .click()
+
+  await expect
+    .poll(() =>
+      card()
+        ?.querySelector('[data-slot="status-shape"]')
+        ?.getAttribute('data-state'),
+    )
+    .toBe('error')
+  await expect
+    .element(page.getByRole('button', { name: m.common_retry() }))
+    .toBeVisible()
+
+  await page.getByRole('button', { name: m.common_retry() }).click()
+  await expect.poll(() => updates).toEqual([profile.uid, profile.uid])
+  await expect
+    .poll(() =>
+      card()
+        ?.querySelector('[data-slot="status-shape"]')
+        ?.getAttribute('data-state'),
+    )
+    .toBe('active')
 })
 
 test('a foreign link shows its owner without offering activation or file access', async ({
@@ -358,9 +457,11 @@ test('a foreign link shows its owner without offering activation or file access'
     .element(page.getByText(m.profile_external_inactive({ owner: 'Studio' })))
     .toBeVisible()
   await expect
-    .element(page.getByRole('button', { name: m.profile_active_title() }))
+    .element(page.getByRole('button', { name: m.profile_card_activate() }))
     .toBeDisabled()
   await expect
-    .element(page.getByRole('button', { name: m.profile_view_content_title() }))
+    .element(
+      page.getByRole('button', { name: m.profile_detail_edit_content() }),
+    )
     .not.toBeInTheDocument()
 })

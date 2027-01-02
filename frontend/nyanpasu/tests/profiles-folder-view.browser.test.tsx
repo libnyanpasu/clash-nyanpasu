@@ -87,6 +87,20 @@ const renderFolder = async (folderId: string) => {
       if (method === 'get_storage_item') return { value: null, revision: 0 }
       if (method === 'get_profiles' || method === 'get_profiles_listing')
         return document
+      if (method === 'get_core_status_summary')
+        return {
+          host: 'local',
+          connectivity: { kind: 'connected' },
+          state: { Running: {} },
+          healthy: true,
+          controller: 'UnixSocket',
+          state_changed_at: 1_700_000_000_000,
+        }
+      if (method === 'get_verge_config') return {}
+      if (method === 'get_service_status') return { status: 'not_installed' }
+      if (method === 'get_clash_config') return {}
+      if (method === 'clash_api_get_settings') return {}
+      if (method === 'read_profile_file') return 'proxies: []'
       if (method === 'set_profile_layout') {
         const layout = wire.params.layout as ProfileLayout
         layouts.push(layout)

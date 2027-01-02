@@ -68,6 +68,11 @@ test.for(['en', 'zh-cn'] as const)(
             profile={profile}
             profiles={transforms}
             isGlobal={false}
+            leading={
+              <span data-slot="profile-card-status-badge">
+                {m.profile_is_active_label()}
+              </span>
+            }
           />
         </div>
       </TooltipProvider>,
@@ -76,6 +81,11 @@ test.for(['en', 'zh-cn'] as const)(
       await view.unmount()
       overwriteGetLocale(previousGetLocale)
     })
+
+    const chipRow = document.querySelector('[data-slot="profile-card-type"]')!
+    expect(chipRow.firstElementChild?.getAttribute('data-slot')).toBe(
+      'profile-card-status-badge',
+    )
 
     await expect
       .element(view.getByText(m.profile_source_remote()))

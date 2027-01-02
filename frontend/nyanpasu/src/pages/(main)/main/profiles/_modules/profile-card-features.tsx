@@ -3,7 +3,7 @@ import FolderCodeRounded from '~icons/material-symbols/folder-code-rounded'
 import LayersOutlineRounded from '~icons/material-symbols/layers-outline-rounded'
 import RefreshRounded from '~icons/material-symbols/refresh-rounded'
 import { useId, useState, type ComponentProps, type ReactNode } from 'react'
-import { Badge } from '@nyanpasu/ui/badge'
+import { Badge, type BadgeProps } from '@nyanpasu/ui/badge'
 import { Button } from '@nyanpasu/ui/button'
 import {
   HoverCard,
@@ -25,14 +25,15 @@ import { cn } from '@nyanpasu/utils'
 import { transformLabelOf } from './utils'
 
 export const ProfileCardChip = ({
+  variant = 'neutral',
+  size = 'md',
   className,
   ...props
-}: ComponentProps<'span'>) => (
+}: BadgeProps) => (
   <Badge
-    className={cn(
-      'h-auto gap-1 px-3 py-1 text-xs font-bold backdrop-blur-md',
-      className,
-    )}
+    variant={variant}
+    size={size}
+    className={cn('gap-1', className)}
     {...props}
   />
 )
@@ -61,11 +62,58 @@ function InactiveSourceLabel({ machineId }: { machineId: string }) {
   })
 }
 
+const compositionSourceCountOf = (profile: ProfileItem_Serialize) =>
+  isConfigItem(profile) && profile.config.type === 'composition'
+    ? new Set([
+        ...(profile.config.base ? [profile.config.base] : []),
+        ...compositionMembersOf(profile).map((member) => member.profile),
+      ]).size
+    : 0
+
 const updateIntervalLabel = (minutes: number) => {
   if (minutes % 1440 === 0) return `${minutes / 1440}d`
   if (minutes % 60 === 0) return `${minutes / 60}h`
 
   return `${minutes}min`
+}
+
+/** Calm muted kind subtitle for inactive config cards. */
+export function ProfileCardSourceLine({
+  profile,
+  className,
+  ...props
+}: ComponentProps<'p'> & {
+  profile: ProfileItem_Serialize
+}) {
+  const source = getProfileSource(profile)
+  const desktop = useMatchesPlatform('desktop')
+  const inactiveOwner =
+    desktop &&
+    source?.type === 'local' &&
+    source.binding.type === 'external' &&
+    !source.binding.target &&
+    source.binding.machine_id
+  const sourceCount = compositionSourceCountOf(profile)
+
+  return (
+    <p
+      data-slot="profile-card-kind"
+      className={cn(
+        'text-on-surface-variant truncate text-[13px] leading-5',
+        className,
+      )}
+      {...props}
+    >
+      {inactiveOwner ? (
+        <InactiveSourceLabel machineId={inactiveOwner} />
+      ) : (
+        sourceLabelOf(profile)
+      )}
+      {sourceCount > 0 && (
+        <> · {m.profile_card_source_count({ count: sourceCount })}</>
+      )}
+    </p>
+  )
 }
 
 export default function ProfileCardFeatures({
@@ -79,7 +127,7 @@ export default function ProfileCardFeatures({
   profiles: ProfileItem_Serialize[]
   isGlobal: boolean
   compact?: boolean
-  /** Chips that come before the source chip, such as the Active chip. */
+  /** Chips that come before the source chip, such as the status chip. */
   leading?: ReactNode
 }) {
   const remote = getRemoteSource(profile)
@@ -103,22 +151,16 @@ export default function ProfileCardFeatures({
         : `${index + 1}. ${uid}`
     })
     .join(', ')
-  const sourceCount =
-    isConfigItem(profile) && profile.config.type === 'composition'
-      ? new Set([
-          ...(profile.config.base ? [profile.config.base] : []),
-          ...compositionMembersOf(profile).map((member) => member.profile),
-        ]).size
-      : 0
+  const sourceCount = compositionSourceCountOf(profile)
 
   return (
     <div
-      className="z-10 flex flex-wrap items-center gap-1"
+      className="relative z-10 flex flex-wrap items-center gap-1.5"
       data-slot="profile-card-type"
     >
       {leading}
 
-      <ProfileCardChip className="bg-primary-container/60 text-primary dark:text-primary">
+      <ProfileCardChip>
         {source &&
           (source.type === 'remote' ? (
             <CloudDownloadRounded className="size-3.5" aria-hidden />
@@ -159,10 +201,15 @@ export default function ProfileCardFeatures({
             <HoverCardTrigger asChild>
               <Button
                 type="button"
+                variant="basic"
                 aria-expanded={transformsOpen}
                 aria-describedby={transformDetailsId}
                 onClick={() => setTransformsOpen((prev) => !prev)}
-                className="bg-surface-container-highest text-on-surface-variant inline-flex h-auto min-w-0 items-center gap-1 px-3 py-1 text-xs font-bold backdrop-blur-md"
+                className={cn(
+                  'bg-surface-container-highest text-on-surface-variant',
+                  'inline-flex h-6 min-w-0 items-center gap-1 rounded-full px-2.5 text-xs leading-4 font-medium',
+                  'hover:bg-on-surface/12',
+                )}
               >
                 <LayersOutlineRounded className="size-3.5" aria-hidden />
                 {m.profile_card_transform_count({ count: transforms.length })}

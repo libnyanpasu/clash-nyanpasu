@@ -102,13 +102,6 @@ pub enum CheckSupport {
 /// read and deliberately not routed through the actor mailbox.
 #[async_trait::async_trait]
 pub trait ControlEndpoint: Send + Sync {
-    async fn verify_enrollment(
-        &self,
-        _identity: &nyanpasu_contracts::core_compat::CoreIdentity,
-    ) -> Result<(), CoreError> {
-        Err(store::unavailable())
-    }
-
     /// A service may reuse a matching private record without a new transaction.
     async fn stage_core(
         &self,
@@ -503,15 +496,6 @@ fn map_client_error(error: nyanpasu_ipc::client::ClientError) -> CoreError {
 
 #[async_trait::async_trait]
 impl ControlEndpoint for ServiceEndpoint {
-    async fn verify_enrollment(
-        &self,
-        identity: &nyanpasu_contracts::core_compat::CoreIdentity,
-    ) -> Result<(), CoreError> {
-        self.require_store().await?;
-        self.match_current(&(&identity.slot()).into(), identity.binary_sha256())
-            .await
-            .map(|_| ())
-    }
     async fn stage_core(
         &self,
         artifact: &nyanpasu_updater::PreparedCoreBinary,

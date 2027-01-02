@@ -534,12 +534,6 @@ impl TestControlEndpoint {
 
 #[async_trait::async_trait]
 impl crate::actor_v2::endpoint::ControlEndpoint for TestControlEndpoint {
-    async fn verify_enrollment(
-        &self,
-        _identity: &nyanpasu_contracts::core_compat::CoreIdentity,
-    ) -> std::result::Result<(), nyanpasu_core_manager::CoreError> {
-        Ok(())
-    }
     fn host(&self) -> ExecutionHost {
         self.host
     }
@@ -687,12 +681,6 @@ impl HostTransitionEndpoint {
 #[cfg(test)]
 #[async_trait::async_trait]
 impl crate::actor_v2::endpoint::ControlEndpoint for HostTransitionEndpoint {
-    async fn verify_enrollment(
-        &self,
-        _identity: &nyanpasu_contracts::core_compat::CoreIdentity,
-    ) -> std::result::Result<(), nyanpasu_core_manager::CoreError> {
-        Ok(())
-    }
     fn host(&self) -> ExecutionHost {
         self.host
     }

@@ -404,12 +404,6 @@ struct ParkedEndpoint {
 
 #[async_trait::async_trait]
 impl crate::actor_v2::endpoint::ControlEndpoint for ParkedEndpoint {
-    async fn verify_enrollment(
-        &self,
-        identity: &nyanpasu_contracts::core_compat::CoreIdentity,
-    ) -> Result<(), CoreError> {
-        self.delegate.verify_enrollment(identity).await
-    }
     fn host(&self) -> ExecutionHost {
         self.delegate.host()
     }

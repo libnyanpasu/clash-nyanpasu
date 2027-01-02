@@ -2555,6 +2555,7 @@
   "common_off": "オフ",
   "common_enabled": "有効",
   "common_disabled": "無効",
+  "common_feature_beta": "Beta",
   "common_retry": "再試行",
   "common_clear": "クリア",
   "common_clear_search": "検索をクリア",

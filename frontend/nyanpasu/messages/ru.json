@@ -2731,6 +2731,7 @@
   "common_off": "Выкл",
   "common_enabled": "Включено",
   "common_disabled": "Отключено",
+  "common_feature_beta": "Beta",
   "common_retry": "Повторить",
   "common_clear": "Очистить",
   "common_clear_search": "Очистить поиск",

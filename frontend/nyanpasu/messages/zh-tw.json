@@ -2555,6 +2555,7 @@
   "common_off": "關",
   "common_enabled": "已啟用",
   "common_disabled": "已停用",
+  "common_feature_beta": "Beta",
   "common_retry": "重試",
   "common_clear": "清除",
   "common_clear_search": "清除搜尋",

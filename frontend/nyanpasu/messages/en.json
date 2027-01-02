@@ -2725,6 +2725,7 @@
   "common_off": "Off",
   "common_enabled": "Enabled",
   "common_disabled": "Disabled",
+  "common_feature_beta": "Beta",
   "common_retry": "Retry",
   "common_clear": "Clear",
   "common_clear_search": "Clear search",

@@ -12,11 +12,11 @@ import { isNotFound } from '../shared/errors.ts'
 import { downloadFile, sha256File } from './download.ts'
 import type { ResolveOptions } from './types.ts'
 
-const VERSION = 'v0.1.0-rc.1'
+const VERSION = 'v0.1.0-rc.2'
 const RELEASE = `https://github.com/libnyanpasu/nyanpasu-installer/releases/download/${VERSION}`
 // Pin the exact SHA256SUMS bytes too, including when reusing the local cache.
 const SUMS_SHA256 =
-  'f23c015b93f64d1e473ee60b1833a50380df6787315a9e044a8c1dd43aa51357'
+  'e2fe796b3b7a7f2b323b5bf7c427e44e062a74437addd3bf4ed9237cefc82c99'
 
 // Final Microsoft redirect of https://go.microsoft.com/fwlink/p/?LinkId=2124703
 const BOOTSTRAPPER = 'MicrosoftEdgeWebview2Setup.exe'

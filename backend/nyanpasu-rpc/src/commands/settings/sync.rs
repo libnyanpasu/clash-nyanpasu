@@ -7,7 +7,9 @@
 
 nyanpasu_rpc::namespace!(expose = []);
 
-use nyanpasu_contracts::sync::{ProviderKind, ProviderSecrets, SyncSettings};
+use nyanpasu_contracts::sync::{
+    ProviderConfig, ProviderKind, ProviderSecrets, ReplicaRole, SyncNetwork, SyncSettings,
+};
 use nyanpasu_core::{
     client::NyanpasuClient,
     sync::{SettingsReply, SnapshotSummary},
@@ -89,6 +91,45 @@ pub async fn test_sync_connection(
         .await?)
 }
 
+/// Add a replica or update its role, endpoint and write-only credential.
+#[nyanpasu_rpc::rpc(no_ubus = "the headless server has no sync adapter")]
+pub async fn save_sync_replica(
+    client: RpcState<'_, NyanpasuClient>,
+    id: Option<String>,
+    provider: ProviderConfig,
+    role: ReplicaRole,
+    network: SyncNetwork,
+    secrets: Option<SyncSecrets>,
+) -> Result<()> {
+    Ok(client
+        .save_sync_replica(id, provider, role, network, secrets.map(Into::into))
+        .await?)
+}
+
+/// Forget a replica on this device, leaving its remote files intact.
+#[nyanpasu_rpc::rpc(no_ubus = "the headless server has no sync adapter")]
+pub async fn remove_sync_replica(client: RpcState<'_, NyanpasuClient>, id: String) -> Result<()> {
+    Ok(client.remove_sync_replica(id).await?)
+}
+
+/// Check a saved replica with its own credentials.
+#[nyanpasu_rpc::rpc(no_ubus = "the headless server has no sync adapter")]
+pub async fn test_sync_replica(client: RpcState<'_, NyanpasuClient>, id: String) -> Result<()> {
+    Ok(client.test_sync_replica(id).await?)
+}
+
+/// Copy the confirmed primary head to a mirror or standby.
+#[nyanpasu_rpc::rpc(no_ubus = "the headless server has no sync adapter")]
+pub async fn mirror_sync_replica(client: RpcState<'_, NyanpasuClient>, id: String) -> Result<()> {
+    Ok(client.mirror_sync_replica(id).await?)
+}
+
+/// Promote a verified target and retain the previous primary as a standby.
+#[nyanpasu_rpc::rpc(no_ubus = "the headless server has no sync adapter")]
+pub async fn promote_sync_replica(client: RpcState<'_, NyanpasuClient>, id: String) -> Result<()> {
+    Ok(client.promote_sync_replica(id).await?)
+}
+
 /// Runs the first cycle and keeps syncing.
 #[nyanpasu_rpc::rpc(no_ubus = "the headless server has no sync adapter")]
 pub async fn enable_sync(
@@ -138,6 +179,7 @@ pub async fn restore_sync_snapshot(
 pub struct SyncSettingsView {
     pub settings: SyncSettings,
     pub credentials_present: bool,
+    pub replica_credentials: Vec<String>,
     pub provider_kinds: Vec<ProviderKind>,
 }
 
@@ -146,6 +188,7 @@ impl From<SettingsReply> for SyncSettingsView {
         Self {
             settings: reply.settings,
             credentials_present: reply.credentials_present,
+            replica_credentials: reply.replica_credentials,
             provider_kinds: reply.provider_kinds,
         }
     }

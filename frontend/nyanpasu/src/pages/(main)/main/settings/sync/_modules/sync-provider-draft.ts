@@ -7,6 +7,7 @@ import type {
   SyncSecrets,
   SyncSettingsView,
 } from '@nyanpasu/rpc/types'
+import { displayEndpoint } from './sync-location'
 
 export type SyncProviderValues = {
   kind: ProviderKind
@@ -36,6 +37,7 @@ export function useSyncProviderDraft(
   initial?: SyncProviderValues | null,
 ) {
   const saved = settings.provider
+  const requiresRepair = settings.primary_requires_repair === true
   const webdav = saved?.kind === 'webdav' ? saved : undefined
   const s3 = saved?.kind === 's3' ? saved : undefined
 
@@ -46,7 +48,10 @@ export function useSyncProviderDraft(
         : (kinds[0] ?? 'webdav')),
   )
   const [endpoint, setEndpoint] = useState(
-    initial?.endpoint ?? webdav?.endpoint ?? s3?.endpoint ?? '',
+    initial?.endpoint ??
+      (requiresRepair && webdav
+        ? ''
+        : displayEndpoint(webdav?.endpoint ?? s3?.endpoint)),
   )
   const [root, setRoot] = useState(initial?.root ?? saved?.root ?? '')
   const [username, setUsername] = useState(
@@ -77,7 +82,9 @@ export function useSyncProviderDraft(
         : { kind, root }
 
   const credentialsPresent =
-    viewCredentialsPresent && matchesSavedCredentials(provider, saved)
+    !requiresRepair &&
+    viewCredentialsPresent &&
+    matchesSavedCredentials(provider, saved)
   const webdavPassword = kind === 'webdav' && username ? password || null : null
   const s3Secret = kind === 's3' ? secretKey || null : null
   const secrets: SyncSecrets | null =
@@ -121,6 +128,11 @@ export function useSyncProviderDraft(
     network,
     setNetwork,
     credentialsPresent,
+    requiresRepair,
+    needsCredentials:
+      requiresRepair &&
+      ((kind === 'webdav' && !!username && !password) ||
+        (kind === 's3' && !secretKey)),
     provider,
     secrets,
   }
@@ -137,8 +149,16 @@ export type SyncProviderProblems = Partial<
   Record<SyncProblemField, SyncFieldProblem>
 >
 
-const isHttpAddress = (value: string) =>
-  /^https?:\/\//i.test(value) && URL.canParse(value)
+const isHttpAddress = (value: string) => {
+  if (!/^https?:\/\//i.test(value) || !URL.canParse(value)) return false
+  const url = new URL(value)
+  return (
+    !url.username &&
+    !url.password &&
+    !url.href.includes('?') &&
+    !url.href.includes('#')
+  )
+}
 
 /**
  * What the chosen kind still lacks to be able to connect. A blank secret is

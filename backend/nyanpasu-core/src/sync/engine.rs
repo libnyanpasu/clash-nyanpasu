@@ -27,7 +27,7 @@ use snafu::ResultExt as _;
 
 use super::{
     commit::{
-        ChangedAt, CommitCodec, CommitDevice, CommitError, CommitItem, CommitManifest,
+        ChangedAt, CommitCodec, CommitDevice, CommitError, CommitId, CommitItem, CommitManifest,
         CommitNaming, DeviceId, LiveItem, VaultEncryption, VaultFormat, VaultId,
     },
     plan::{self, ItemAction, Plan, PortableState, SideItem, remote_state},
@@ -40,7 +40,9 @@ use super::{
 
 mod error;
 mod local;
+mod replica;
 mod restore;
+pub(super) use replica::{check_promotion, copy_head};
 
 pub use error::{
     ApplySnafu, CancelledSnafu, CommitSnafu, CycleError, DocumentSnafu, ObjectIdSnafu, PlanSnafu,
@@ -67,6 +69,7 @@ pub struct CycleReport {
     pub blocked: Vec<BlockedItem>,
     pub conflicts: Vec<SyncConflict>,
     pub head: Option<nyanpasu_runtime_values::sync::SyncHead>,
+    pub(super) confirmed: Option<(VaultId, super::commit::CommitId)>,
     /// Another device wrote this generation first; the cycle must replan.
     pub contended: bool,
     /// The head diverged from this device's baseline; the two were merged.
@@ -142,6 +145,11 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
         loaded.meta.device_id = Some(DeviceId::new(&nanoid::nanoid!()));
     }
     loaded.meta.machine_id = Some(machine.id.clone());
+    loaded.meta.primary_id.clone_from(&settings.primary_id);
+    loaded.meta.primary_fingerprint = settings
+        .provider
+        .as_ref()
+        .and_then(|provider| super::settings::fingerprint(provider, settings.network));
     let rebuild = rejoin.is_some() && loaded.meta.vault_id.is_none();
     let diverged =
         resolve_base_documents(store.as_ref(), &mut loaded, &history.commits, &scan).await?;
@@ -409,6 +417,11 @@ pub async fn run_cycle(input: CycleInput<'_>) -> Result<CycleReport, CycleError>
         &blocked,
     )
     .await?;
+    report.confirmed = loaded
+        .meta
+        .vault_id
+        .clone()
+        .zip(loaded.meta.baseline_commit.clone());
     status.last_success_at = loaded.meta.last_success_at;
     // The status carries the refusals and unavailable checks this cycle found.
     status.blocked_items.clone_from(&report.blocked);
@@ -545,6 +558,11 @@ async fn finish_unchanged(
 ) -> Result<(), CycleError> {
     if let Some(head) = head {
         persist_cycle(ports, loaded, previous, head, report, &[]).await?;
+        report.confirmed = loaded
+            .meta
+            .vault_id
+            .clone()
+            .zip(loaded.meta.baseline_commit.clone());
         status.last_success_at = loaded.meta.last_success_at;
     }
     report.diverged = false;
@@ -743,6 +761,13 @@ async fn fetch_for_cycle(
     // Plan against a fresh baseline without losing the state that is
     // still on disk until the replacement vault commits successfully.
     let previous = reset.then(|| std::mem::take(loaded));
+    if let Some(previous) = &previous {
+        loaded.meta.targets.clone_from(&previous.meta.targets);
+        loaded
+            .meta
+            .target_fingerprints
+            .clone_from(&previous.meta.target_fingerprints);
+    }
     loaded.meta.vault_id = id;
     Ok((history, previous))
 }
@@ -878,6 +903,24 @@ async fn store_snapshot(
     )
 }
 
+/// Only follow links from the selected head. A manifest merely appearing in the
+/// listing may belong to a competing branch at the same generation.
+fn history_includes(history: &[CommitManifest], ancestor: &CommitId) -> bool {
+    let Some(head) = history.first() else {
+        return false;
+    };
+    let mut reachable = std::collections::BTreeSet::from([&head.id]);
+    for commit in history {
+        if reachable.remove(&commit.id) {
+            if commit.is_ancestor_of(ancestor) {
+                return true;
+            }
+            reachable.extend(&commit.ancestors);
+        }
+    }
+    false
+}
+
 async fn resolve_base_documents(
     store: &dyn RemoteStore,
     loaded: &mut super::state::LoadedState,
@@ -889,7 +932,7 @@ async fn resolve_base_documents(
         loaded.baseline_documents.clear();
         return Ok(false);
     };
-    if head.is_ancestor_of(baseline) {
+    if history_includes(history, baseline) {
         return Ok(false);
     }
 
@@ -1840,6 +1883,19 @@ async fn commit(
         items,
     )
     .context(CommitSnafu)?;
+    if publish_manifest(store, &manifest, naming).await? {
+        Ok(Some(manifest))
+    } else {
+        Ok(None)
+    }
+}
+
+async fn publish_manifest(
+    store: &dyn RemoteStore,
+    manifest: &CommitManifest,
+    naming: CommitNaming,
+) -> Result<bool, CycleError> {
+    let generation = manifest.generation;
     let bytes = manifest.to_bytes().context(CommitSnafu)?.into();
     // `content` names the commit after its id, so a fork is visible; `exclusive`
     // claims the generation with a conditional create, so exactly one device
@@ -1852,8 +1908,8 @@ async fn commit(
         CommitNaming::Exclusive => (exclusive_key(generation), PutCondition::IfAbsent),
     };
     match store.put(&key, bytes, condition).await {
-        Ok(()) => Ok(Some(manifest)),
-        Err(RemoteError::AlreadyExists { .. }) if condition == PutCondition::IfAbsent => Ok(None),
+        Ok(()) => Ok(true),
+        Err(RemoteError::AlreadyExists { .. }) if condition == PutCondition::IfAbsent => Ok(false),
         Err(source) => Err(CycleError::Remote { source }),
     }
 }
@@ -2041,6 +2097,7 @@ async fn persist_cycle(
     report: &CycleReport,
     blocked: &[super::state::BlockedRecord],
 ) -> Result<(), CycleError> {
+    loaded.meta.last_head = Some(super::status::summarize_head(head));
     loaded.meta.baseline_generation = head.generation;
     loaded.meta.baseline_commit = Some(head.id.clone());
     loaded.meta.baseline_ancestors = head.child_ancestors();

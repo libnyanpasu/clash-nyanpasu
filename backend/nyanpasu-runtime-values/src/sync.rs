@@ -66,6 +66,10 @@ pub enum SyncError {
         shared: bool,
     },
     PlanChanged,
+    UnsafeEndpoint,
+    DuplicateStorage,
+    ReplicaIncomplete,
+    ReplicaDiverged,
     VaultMismatch {
         found: String,
     },
@@ -191,9 +195,23 @@ pub struct SyncChanges {
     pub merged: u32,
 }
 
+/// Last observation of a storage target, keyed by its durable credential slot.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct SyncTargetStatus {
+    pub head: Option<SyncHead>,
+    pub last_success_at: Option<i64>,
+    pub last_error: Option<SyncError>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connection_error: Option<SyncError>,
+    /// Identity of the last verified copy, independent of a connection test.
+    pub copied_commit: Option<String>,
+}
+
 /// The full sync status, published as `SyncStatusChanged`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct SyncStatus {
+    #[serde(default)]
+    pub targets: std::collections::BTreeMap<String, SyncTargetStatus>,
     /// Increases with every change, so a delayed read cannot replace a newer value.
     pub revision: u64,
     pub availability: SyncAvailability,
@@ -217,6 +235,7 @@ pub struct SyncStatus {
 impl Default for SyncStatus {
     fn default() -> Self {
         Self {
+            targets: Default::default(),
             revision: 0,
             availability: SyncAvailability::Disabled,
             phase: SyncPhase::Idle,

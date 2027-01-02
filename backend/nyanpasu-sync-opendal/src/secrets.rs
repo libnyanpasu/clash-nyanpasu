@@ -38,6 +38,55 @@ impl FileSecretStore {
 }
 
 impl SecretStore for FileSecretStore {
+    fn for_target(&self, id: &str) -> Result<std::sync::Arc<dyn SecretStore>, SecretStoreError> {
+        if id.is_empty()
+            || !id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+        {
+            return Err(io_error(io::Error::other("invalid sync target ID")));
+        }
+        Ok(std::sync::Arc::new(Self::new(
+            self.directory()?
+                .join("credentials")
+                .join(format!("target-{id}.json")),
+        )))
+    }
+
+    fn retain_targets(&self, active: &[String]) -> Result<(), SecretStoreError> {
+        let mut result = Ok(());
+        if !active.iter().any(String::is_empty) {
+            result = self.clear();
+        }
+        let directory = self.directory()?.join("credentials");
+        match fs::symlink_metadata(&directory) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return result,
+            Err(error) => return Err(io_error(error)),
+            Ok(meta) if !meta.is_dir() || meta.is_symlink() => {
+                return Err(SecretStoreError::NotRegularFile);
+            }
+            Ok(_) => {}
+        }
+        for entry in fs::read_dir(directory).map_err(io_error)? {
+            let entry = entry.map_err(io_error)?;
+            let name = entry.file_name();
+            let Some(id) = name
+                .to_str()
+                .and_then(|n| n.strip_prefix("target-"))
+                .and_then(|n| n.strip_suffix(".json"))
+            else {
+                continue;
+            };
+            if !active.iter().any(|current| current == id)
+                && let Ok(slot) = self.for_target(id)
+                && let Err(error) = slot.clear()
+            {
+                result = Err(error);
+            }
+        }
+        result
+    }
+
     fn load(&self) -> Result<Option<ProviderSecrets>, SecretStoreError> {
         let metadata = match fs::symlink_metadata(&self.path) {
             Ok(metadata) => metadata,

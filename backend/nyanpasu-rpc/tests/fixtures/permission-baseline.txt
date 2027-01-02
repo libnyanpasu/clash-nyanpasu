@@ -164,6 +164,7 @@ command | list_sync_devices | settings:read | sensitive | query | desktop |  |
 command | list_sync_snapshots | settings:read |  | query | desktop |  |
 command | mark_activity_read | system:write |  | mutation | desktop,ubus |  |
 command | measure_storage_usage | system:read | sensitive | query | desktop | caller_webview |
+command | mirror_sync_replica | settings:write |  | mutation | desktop |  |
 command | mutate_proxies | proxy:write |  | mutation | desktop,http,local,ubus |  | presentation
 command | open_app_config_dir | system:write |  | mutation | desktop | opener |
 command | open_app_data_dir | system:write |  | mutation | desktop | opener |
@@ -192,6 +193,7 @@ command | patch_runtime_overrides | settings:write |  | mutation | desktop,http,
 command | patch_system_settings | system:write |  | mutation | desktop,http,local |  | os_integration,presentation,elevation
 command | probe_direct_egress | settings:write |  | mutation | desktop,http,local,ubus |  |
 command | probe_profile_url | profile:read | sensitive | query | desktop,ubus |  |
+command | promote_sync_replica | settings:write |  | mutation | desktop |  |
 command | query_core_logs | logs:read | sensitive | query | desktop,http,local,ubus |  |
 command | query_core_logs_summary | logs:read |  | query | desktop,http,local,ubus |  |
 command | query_logs | logs:read | sensitive | mutation | desktop,http,local,ubus |  |
@@ -208,6 +210,7 @@ command | read_clipboard_text | system:read | sensitive | query | desktop | clip
 command | read_profile_file | profile:read | sensitive | query | desktop,http,local,ubus |  |
 command | refresh_core_catalog | system:write |  | mutation | desktop,ubus |  |
 command | remove_storage_item | settings:write |  | mutation | desktop,http,local,ubus |  |
+command | remove_sync_replica | settings:write |  | mutation | desktop |  |
 command | reorder_profile | profile:write |  | mutation | desktop,http,local,ubus |  | presentation
 command | reorder_profiles_by_list | profile:write |  | mutation | desktop,http,local,ubus |  | presentation
 command | replace_profile_definition | profile:write |  | mutation | desktop,http,local,ubus |  | elevation,os_integration,presentation
@@ -232,6 +235,7 @@ command | revoke_remote_browser_session | remote:write |  | mutation | desktop,l
 command | rpc_describe | meta:read |  | query | desktop,http,local,ubus |  |
 command | run_proxy_node_probe | proxy:write |  | mutation | desktop,http,ubus |  |
 command | save_profile_file | profile:write |  | mutation | desktop,http,local,ubus |  | elevation,os_integration,presentation
+command | save_sync_replica | settings:write |  | mutation | desktop |  |
 command | save_window_size_state | system:write |  | mutation | desktop | window |
 command | schedule_storage_relocation | system:write |  | mutation | desktop | lifecycle |
 command | select_proxy | proxy:write |  | mutation | desktop,http,local,ubus |  | presentation
@@ -271,6 +275,7 @@ command | take_over_profile | profile:write | sensitive | mutation | desktop |  
 command | take_pending_deep_links | system:write |  | mutation | desktop | deep_link |
 command | test_stun_server | settings:write |  | mutation | desktop,ubus |  |
 command | test_sync_connection | settings:write |  | mutation | desktop |  |
+command | test_sync_replica | settings:write |  | mutation | desktop |  |
 command | uninstall_service | system:write |  | mutation | desktop | elevation | presentation
 command | unsubscribe_clash_connection_details | traffic:read |  | mutation | desktop | caller_webview |
 command | update_core | system:write |  | mutation | desktop,ubus |  | presentation

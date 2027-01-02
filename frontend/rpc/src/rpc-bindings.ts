@@ -1815,6 +1815,32 @@ export function createRpcClient(
       secrets: SyncSecrets_Deserialize | null,
       options?: InvokeOptions,
     ) => __RPC_INVOKE<null>('configure_sync', { settings, secrets }, options),
+    /**  Add a replica or update its role, endpoint and write-only credential. */
+    saveSyncReplica: (
+      id: string | null,
+      provider: ProviderConfig_Deserialize,
+      role: ReplicaRole,
+      network: SyncNetwork,
+      secrets: SyncSecrets_Deserialize | null,
+      options?: InvokeOptions,
+    ) =>
+      __RPC_INVOKE<null>(
+        'save_sync_replica',
+        { id, provider, role, network, secrets },
+        options,
+      ),
+    /**  Forget a replica on this device, leaving its remote files intact. */
+    removeSyncReplica: (id: string, options?: InvokeOptions) =>
+      __RPC_INVOKE<null>('remove_sync_replica', { id }, options),
+    /**  Check a saved replica with its own credentials. */
+    testSyncReplica: (id: string, options?: InvokeOptions) =>
+      __RPC_INVOKE<null>('test_sync_replica', { id }, options),
+    /**  Copy the confirmed primary head to a mirror or standby. */
+    mirrorSyncReplica: (id: string, options?: InvokeOptions) =>
+      __RPC_INVOKE<null>('mirror_sync_replica', { id }, options),
+    /**  Promote a verified target and retain the previous primary as a standby. */
+    promoteSyncReplica: (id: string, options?: InvokeOptions) =>
+      __RPC_INVOKE<null>('promote_sync_replica', { id }, options),
     /**
      *  Checks reachability and credentials without saving anything, and reports
      *  the vault the endpoint already holds.
@@ -8356,6 +8382,7 @@ export type IpcErrorKind_Deserialize =
   | { domain: 'clash_read'; error: ClashReadError }
   | { domain: 'core_log_read'; error: CoreLogReadError }
   | { domain: 'profile_sync_read'; error: ProfileSyncReadError }
+  | { domain: 'sync'; error: SyncError_Deserialize }
   | { domain: 'first_run'; error: FirstRunCommandError }
   /**  Exhaustive public classification for redacted responses. */
   | { domain: 'public'; error: PublicFailure_Deserialize }
@@ -8376,6 +8403,7 @@ export type IpcErrorKind_Serialize =
   | { domain: 'clash_read'; error: ClashReadError }
   | { domain: 'core_log_read'; error: CoreLogReadError }
   | { domain: 'profile_sync_read'; error: ProfileSyncReadError }
+  | { domain: 'sync'; error: SyncError_Serialize }
   | { domain: 'first_run'; error: FirstRunCommandError }
   /**  Exhaustive public classification for redacted responses. */
   | { domain: 'public'; error: PublicFailure_Serialize }
@@ -13763,6 +13791,9 @@ export type RemoteProfileOptionsPatch_Serialize = {
  */
 export type RemoteSyncInterval = number
 
+/**  Only mirrors receive automatic copies. Both roles may be promoted. */
+export type ReplicaRole = 'mirror' | 'standby'
+
 export type ReportRequest = ReportRequest_Serialize | ReportRequest_Deserialize
 
 export type ReportRequest_Deserialize = {
@@ -16264,6 +16295,10 @@ export type SyncError_Deserialize =
   | { kind: 'vault_too_new'; found: number; supported: number }
   | { kind: 'vault_cleared'; head?: string | null; shared: boolean }
   | { kind: 'plan_changed' }
+  | { kind: 'unsafe_endpoint' }
+  | { kind: 'duplicate_storage' }
+  | { kind: 'replica_incomplete' }
+  | { kind: 'replica_diverged' }
   | { kind: 'vault_mismatch'; found: string }
   | {
       kind: 'mass_deletion'
@@ -16282,6 +16317,10 @@ export type SyncError_Serialize =
   | { kind: 'vault_too_new'; found: number; supported: number }
   | { kind: 'vault_cleared'; head: string | null; shared: boolean }
   | { kind: 'plan_changed' }
+  | { kind: 'unsafe_endpoint' }
+  | { kind: 'duplicate_storage' }
+  | { kind: 'replica_incomplete' }
+  | { kind: 'replica_diverged' }
   | { kind: 'vault_mismatch'; found: string }
   | {
       kind: 'mass_deletion'
@@ -16330,6 +16369,25 @@ export type SyncPhase =
 export type SyncProgress = {
   done: number
   total: number
+}
+
+/**  A secondary endpoint. Its credential slot follows the ID across role changes. */
+export type SyncReplica = SyncReplica_Serialize | SyncReplica_Deserialize
+
+/**  A secondary endpoint. Its credential slot follows the ID across role changes. */
+export type SyncReplica_Deserialize = {
+  id: string
+  provider: ProviderConfig_Deserialize
+  role: ReplicaRole
+  network: SyncNetwork
+}
+
+/**  A secondary endpoint. Its credential slot follows the ID across role changes. */
+export type SyncReplica_Serialize = {
+  id: string
+  provider: ProviderConfig_Serialize
+  role: ReplicaRole
+  network: SyncNetwork
 }
 
 /**  A recorded decision the next cycle consumes. */
@@ -16433,6 +16491,7 @@ export type SyncSettingsView =
 export type SyncSettingsView_Deserialize = {
   settings: SyncSettings_Deserialize
   credentials_present: boolean
+  replica_credentials: string[]
   provider_kinds: ProviderKind[]
 }
 
@@ -16440,6 +16499,7 @@ export type SyncSettingsView_Deserialize = {
 export type SyncSettingsView_Serialize = {
   settings: SyncSettings_Serialize
   credentials_present: boolean
+  replica_credentials: string[]
   provider_kinds: ProviderKind[]
 }
 
@@ -16447,6 +16507,11 @@ export type SyncSettingsView_Serialize = {
 export type SyncSettings_Deserialize = {
   enabled: boolean
   provider?: ProviderConfig_Deserialize | null
+  /**  The original single provider keeps the empty ID and its original credential file. */
+  primary_id?: string
+  /**  A legacy address was redacted. Its stored credentials cannot be reused until repaired. */
+  primary_requires_repair?: boolean
+  replicas?: SyncReplica_Deserialize[]
   device_name: string
   conflict_policy: ConflictPolicy
   /**  `0` means manual only, as for remote profile refresh. */
@@ -16460,6 +16525,11 @@ export type SyncSettings_Deserialize = {
 export type SyncSettings_Serialize = {
   enabled: boolean
   provider: ProviderConfig_Serialize | null
+  /**  The original single provider keeps the empty ID and its original credential file. */
+  primary_id: string
+  /**  A legacy address was redacted. Its stored credentials cannot be reused until repaired. */
+  primary_requires_repair: boolean
+  replicas: SyncReplica_Serialize[]
   device_name: string
   conflict_policy: ConflictPolicy
   /**  `0` means manual only, as for remote profile refresh. */
@@ -16484,6 +16554,7 @@ export type SyncStatusChanged_Serialize = SyncStatus_Serialize
 
 /**  The full sync status, published as `SyncStatusChanged`. */
 export type SyncStatus_Deserialize = {
+  targets?: { [key in string]: SyncTargetStatus_Deserialize }
   /**  Increases with every change, so a delayed read cannot replace a newer value. */
   revision: number
   availability: SyncAvailability
@@ -16506,6 +16577,7 @@ export type SyncStatus_Deserialize = {
 
 /**  The full sync status, published as `SyncStatusChanged`. */
 export type SyncStatus_Serialize = {
+  targets: { [key in string]: SyncTargetStatus_Serialize }
   /**  Increases with every change, so a delayed read cannot replace a newer value. */
   revision: number
   availability: SyncAvailability
@@ -16524,6 +16596,30 @@ export type SyncStatus_Serialize = {
    *  absent until a cycle completes after the application starts.
    */
   last_changes: SyncChanges | null
+}
+
+/**  Last observation of a storage target, keyed by its durable credential slot. */
+export type SyncTargetStatus =
+  SyncTargetStatus_Serialize | SyncTargetStatus_Deserialize
+
+/**  Last observation of a storage target, keyed by its durable credential slot. */
+export type SyncTargetStatus_Deserialize = {
+  head?: SyncHead | null
+  last_success_at?: number | null
+  last_error?: SyncError_Deserialize | null
+  connection_error?: SyncError_Deserialize | null
+  /**  Identity of the last verified copy, independent of a connection test. */
+  copied_commit?: string | null
+}
+
+/**  Last observation of a storage target, keyed by its durable credential slot. */
+export type SyncTargetStatus_Serialize = {
+  head: SyncHead | null
+  last_success_at: number | null
+  last_error: SyncError_Serialize | null
+  connection_error?: SyncError_Serialize
+  /**  Identity of the last verified copy, independent of a connection test. */
+  copied_commit: string | null
 }
 
 /**  The colors code is highlighted in. */

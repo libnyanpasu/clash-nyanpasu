@@ -15,6 +15,7 @@ import { getLocale } from '@/paraglide/runtime'
 import { formatError } from '@/utils'
 import { formatRelativeTime } from '@/utils/date'
 import { message } from '@/utils/notification'
+import { describeSyncError } from '@/utils/sync-error'
 import { useLockFn } from '@nyanpasu/hooks'
 import { useSync } from '@nyanpasu/query'
 import type { SyncStatus } from '@nyanpasu/rpc/types'
@@ -27,7 +28,6 @@ import {
   SettingsCard,
   SettingsCardContent,
 } from '../../../_modules/settings-card'
-import { describeSyncError } from './sync-labels'
 import SyncReview, { requiresReview } from './sync-review'
 
 type SyncState =

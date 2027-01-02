@@ -55,6 +55,7 @@ const SETUP: SyncSettingsView = {
     network: 'direct',
   },
   credentials_present: false,
+  replica_credentials: [],
   provider_kinds: ['webdav', 's3', 'fs'],
 }
 
@@ -1016,4 +1017,361 @@ test('setup locks the device name and conflict policy while saving', async ({
     saving.resolve(null)
   }
   await expect.poll(() => calls(testRpc, 'enable_sync')).toHaveLength(1)
+})
+
+const WITH_REPLICAS: SyncSettingsView = {
+  ...RUNNING,
+  settings: {
+    ...RUNNING.settings,
+    replicas: [
+      { id: 'mirror', role: 'mirror', provider: WEBDAV, network: 'system' },
+      {
+        id: 'backup',
+        role: 'standby',
+        provider: { kind: 'fs', root: '/mnt/backup' },
+        network: 'direct',
+      },
+    ],
+  },
+}
+
+const MIRROR_FAILED: SyncStatus = {
+  ...SYNCED,
+  head: {
+    device_name: 'desk',
+    generation: 8,
+    created_at: '2026-12-31T05:00:00Z',
+  },
+  targets: {
+    mirror: {
+      head: {
+        device_name: 'laptop',
+        generation: 7,
+        created_at: '2026-12-30T05:00:00Z',
+      },
+      last_success_at: Math.floor(Date.now() / 1000) - 3600,
+      connection_error: { kind: 'unreachable' },
+      last_error: { kind: 'unreachable' },
+      copied_commit: 'previous',
+    },
+  },
+}
+
+test('a delayed mirror reports its own failure and retries without changing primary status', async ({
+  onTestFinished,
+}) => {
+  const { view, testRpc } = await mount(onTestFinished, {
+    get_sync_settings: () => WITH_REPLICAS,
+    get_sync_status: () => MIRROR_FAILED,
+    mirror_sync_replica: () => null,
+  })
+  await expect.element(view.getByText(m.settings_sync_primary())).toBeVisible()
+  await expect.element(view.getByText(m.settings_sync_mirror())).toBeVisible()
+  await expect.element(view.getByText(m.settings_sync_standby())).toBeVisible()
+  await expect.element(view.getByText(m.settings_sync_behind())).toBeVisible()
+  await expect
+    .element(view.getByText(m.settings_sync_error_unreachable()))
+    .toBeVisible()
+  expect(
+    view.container.querySelector('[data-slot="sync-status-section"]')
+      ?.textContent,
+  ).not.toContain(m.settings_sync_error_unreachable())
+  const deviceReads = calls(testRpc, 'list_sync_devices').length
+  await view
+    .getByRole('button', { name: m.settings_sync_copy_now() })
+    .first()
+    .click()
+  await expect.poll(() => calls(testRpc, 'mirror_sync_replica')).toHaveLength(1)
+  expect(calls(testRpc, 'mirror_sync_replica')[0][1]).toMatchObject({
+    id: 'mirror',
+  })
+  expect(calls(testRpc, 'sync_now')).toHaveLength(0)
+  await expect
+    .element(
+      view.getByRole('button', { name: m.settings_sync_copy_now() }).first(),
+    )
+    .toBeEnabled()
+  expect(calls(testRpc, 'list_sync_devices')).toHaveLength(deviceReads)
+})
+
+for (const role of ['mirror', 'standby']) {
+  test(`adds a ${role} with its own endpoint`, async ({ onTestFinished }) => {
+    const { view, testRpc } = await mount(onTestFinished, {
+      get_sync_settings: () => RUNNING,
+      get_sync_status: () => SYNCED,
+      save_sync_replica: () => null,
+    })
+    await view
+      .getByRole('button', { name: m.settings_sync_add_target() })
+      .click()
+    const dialog = view.getByRole('dialog')
+    if (role === 'standby') {
+      await dialog
+        .getByRole('combobox', { name: m.settings_sync_role() })
+        .click()
+      await view
+        .getByRole('option', { name: m.settings_sync_standby() })
+        .click()
+    }
+    await dialog
+      .getByRole('radio', { name: m.settings_sync_provider_fs(), exact: false })
+      .click()
+    await dialog
+      .getByRole('textbox', { name: m.settings_sync_root() })
+      .fill('/mnt/backup')
+    await dialog.getByRole('button', { name: m.settings_sync_save() }).click()
+    await expect.poll(() => calls(testRpc, 'save_sync_replica')).toHaveLength(1)
+    expect(calls(testRpc, 'save_sync_replica')[0][1]).toMatchObject({
+      id: null,
+      role,
+      provider: { kind: 'fs', root: '/mnt/backup' },
+      secrets: null,
+    })
+    expect(calls(testRpc, 'configure_sync')).toHaveLength(0)
+    await expect.element(dialog).not.toBeInTheDocument()
+    await view
+      .getByRole('button', { name: m.settings_sync_add_target() })
+      .click()
+    await expect
+      .element(dialog.getByRole('textbox', { name: m.settings_sync_root() }))
+      .toHaveValue('')
+    await expect
+      .element(dialog.getByRole('combobox', { name: m.settings_sync_role() }))
+      .toHaveTextContent(m.settings_sync_mirror())
+  })
+}
+
+test('promotion needs confirmation and refreshes the primary connection', async ({
+  onTestFinished,
+}) => {
+  let viewData = WITH_REPLICAS
+  const { view, testRpc } = await mount(onTestFinished, {
+    get_sync_settings: () => viewData,
+    get_sync_status: () => SYNCED,
+    promote_sync_replica: () => {
+      viewData = {
+        ...RUNNING,
+        settings: {
+          ...RUNNING.settings,
+          provider: { kind: 'fs', root: '/mnt/backup' },
+          primary_id: 'backup',
+        },
+      }
+      return null
+    },
+  })
+  const promote = view
+    .getByRole('button', { name: m.settings_sync_promote() })
+    .last()
+  await promote.click()
+  await expect
+    .element(view.getByRole('dialog').getByText('/mnt/backup'))
+    .toBeVisible()
+  await view.getByRole('button', { name: m.common_cancel() }).click()
+  await expect.element(view.getByRole('dialog')).not.toBeInTheDocument()
+  expect(calls(testRpc, 'promote_sync_replica')).toHaveLength(0)
+  await promote.click()
+  await view
+    .getByRole('dialog')
+    .getByRole('button', { name: m.settings_sync_promote() })
+    .click()
+  await expect
+    .poll(
+      () =>
+        view.container.querySelector('[data-slot="sync-storage-provider"]')
+          ?.textContent,
+    )
+    .toContain('/mnt/backup')
+  expect(calls(testRpc, 'promote_sync_replica')[0][1]).toMatchObject({
+    id: 'backup',
+  })
+})
+
+test('disabled sync can switch the initial primary and remove a saved replica', async ({
+  onTestFinished,
+}) => {
+  let settings = { ...WITH_REPLICAS.settings, enabled: false }
+  const { view, testRpc } = await mount(onTestFinished, {
+    get_sync_settings: () => ({ ...WITH_REPLICAS, settings }),
+    promote_sync_replica: () => {
+      settings = {
+        ...settings,
+        primary_id: 'backup',
+        provider: { kind: 'fs', root: '/mnt/backup' },
+        replicas: settings.replicas?.slice(0, 1),
+      }
+      return null
+    },
+    remove_sync_replica: () => {
+      settings = { ...settings, replicas: [] }
+      return null
+    },
+  })
+  const root = view.getByRole('textbox', { name: m.settings_sync_root() })
+  await expect.element(root).toHaveValue('/mnt/vault')
+  expect(
+    view.container.querySelectorAll('[data-slot="sync-unencrypted-notice"]'),
+  ).toHaveLength(1)
+  expect(
+    view.container.querySelector(
+      '[data-slot="sync-setup-section"] [data-slot="sync-unencrypted-notice"]',
+    ),
+  ).not.toBeNull()
+  await root.fill('/stale-draft')
+  await view
+    .getByRole('group', { name: /backup/ })
+    .getByRole('button', { name: m.settings_sync_promote() })
+    .click()
+  await view
+    .getByRole('dialog')
+    .getByRole('button', { name: m.settings_sync_promote() })
+    .click()
+  await expect.element(root).toHaveValue('/mnt/backup')
+  await view
+    .getByRole('button', { name: m.settings_sync_remove_target() })
+    .click()
+  await view
+    .getByRole('dialog')
+    .getByRole('button', { name: m.settings_sync_remove_target() })
+    .click()
+  await expect
+    .element(view.getByText(m.settings_sync_mirror()))
+    .not.toBeInTheDocument()
+  expect(calls(testRpc, 'enable_sync')).toHaveLength(0)
+  expect(calls(testRpc, 'list_sync_devices')).toHaveLength(0)
+})
+
+test('replica editor rejects credential URLs and hides legacy credentials in labels and confirmations', async ({
+  onTestFinished,
+}) => {
+  const { view, testRpc } = await mount(onTestFinished, {
+    get_sync_settings: () => ({
+      ...RUNNING,
+      settings: {
+        ...RUNNING.settings,
+        replicas: [
+          {
+            id: 'mirror',
+            role: 'mirror',
+            network: 'system',
+            provider: {
+              ...WEBDAV,
+              endpoint: 'https://sentinel@dav.example.com/?signature=sentinel',
+            },
+          },
+        ],
+      },
+    }),
+    get_sync_status: () => SYNCED,
+  })
+  const row = view.getByRole('group', { name: /dav.example.com/ })
+  await expect.element(row).toBeVisible()
+  expect(view.container.textContent).not.toContain('sentinel')
+  await row.getByRole('button', { name: m.settings_sync_promote() }).click()
+  const dialog = view.getByRole('dialog')
+  await expect.element(dialog).not.toHaveTextContent('sentinel')
+  await dialog.getByRole('button', { name: m.common_cancel() }).click()
+  await expect.element(dialog).not.toBeInTheDocument()
+  const edit = row.getByRole('button', { name: m.settings_sync_storage_edit() })
+  await edit.click()
+  const endpoint = dialog.getByRole('textbox', {
+    name: m.settings_sync_endpoint(),
+  })
+  await expect.element(endpoint).toHaveValue('https://dav.example.com/')
+  for (const url of [
+    'https://sentinel@dav.example.com/',
+    'https://dav.example.com/?signature=sentinel',
+  ]) {
+    await endpoint.fill(url)
+    await dialog.getByRole('button', { name: m.settings_sync_save() }).click()
+    await expect
+      .element(dialog.getByText(m.settings_sync_field_address()))
+      .toBeVisible()
+  }
+  expect(calls(testRpc, 'save_sync_replica')).toHaveLength(0)
+  await dialog.getByRole('button', { name: m.common_cancel() }).click()
+  await expect.element(edit).toHaveFocus()
+  await edit.click()
+  await expect.element(endpoint).toHaveValue('https://dav.example.com/')
+})
+
+test('a pending manual copy leaves failover available', async ({
+  onTestFinished,
+}) => {
+  const copy = Promise.withResolvers<null>()
+  const { view, testRpc } = await mount(onTestFinished, {
+    get_sync_settings: () => WITH_REPLICAS,
+    get_sync_status: () => SYNCED,
+    mirror_sync_replica: () => copy.promise,
+    promote_sync_replica: () => null,
+  })
+  try {
+    await view
+      .getByRole('button', { name: m.settings_sync_copy_now() })
+      .first()
+      .click()
+    await expect
+      .poll(() => calls(testRpc, 'mirror_sync_replica'))
+      .toHaveLength(1)
+    await view
+      .getByRole('button', { name: m.settings_sync_promote() })
+      .last()
+      .click()
+    await view
+      .getByRole('dialog')
+      .getByRole('button', { name: m.settings_sync_promote() })
+      .click()
+    await expect
+      .poll(() => calls(testRpc, 'promote_sync_replica'))
+      .toHaveLength(1)
+  } finally {
+    copy.resolve(null)
+  }
+})
+
+test('a redacted primary locks options until repaired but can still be disabled', async ({
+  onTestFinished,
+}) => {
+  let enabled = true
+  const { view, testRpc } = await mount(onTestFinished, {
+    get_sync_settings: () => ({
+      ...RUNNING,
+      settings: {
+        ...RUNNING.settings,
+        provider: WEBDAV,
+        enabled,
+        primary_requires_repair: true,
+      },
+    }),
+    get_sync_status: () => (enabled ? SYNCED : STATUS),
+    disable_sync: () => {
+      enabled = false
+      return null
+    },
+  })
+  await expect
+    .element(view.getByText(m.settings_sync_repair_endpoint()))
+    .toBeVisible()
+  await expect
+    .element(
+      view.getByRole('combobox', { name: m.settings_sync_interval_title() }),
+    )
+    .toBeDisabled()
+  await view
+    .getByRole('button', { name: m.settings_sync_disable(), exact: false })
+    .click()
+  await expect
+    .element(view.getByRole('button', { name: m.settings_sync_enable() }))
+    .toBeDisabled()
+  expect(calls(testRpc, 'configure_sync')).toHaveLength(0)
+  const address = view.getByLabelText(m.settings_sync_endpoint())
+  await expect.element(address).toHaveValue('')
+  await address.fill('https://updated.example.org/')
+  await expect
+    .element(view.getByRole('button', { name: m.settings_sync_enable() }))
+    .toBeDisabled()
+  await view.getByLabelText(m.settings_sync_password()).fill('replacement')
+  await expect
+    .element(view.getByRole('button', { name: m.settings_sync_enable() }))
+    .toBeEnabled()
 })

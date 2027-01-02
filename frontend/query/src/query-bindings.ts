@@ -2222,6 +2222,52 @@ export function createQueryBindings(rpc: RpcClient) {
           secrets: Parameters<typeof commands.configureSync>[1]
         }) => commands.configureSync(input.settings, input.secrets),
       }),
+    saveSyncReplica: () =>
+      mutationOptions({
+        mutationKey: ['saveSyncReplica'],
+        mutationFn: (input: {
+          id: Parameters<typeof commands.saveSyncReplica>[0]
+          provider: Parameters<typeof commands.saveSyncReplica>[1]
+          role: Parameters<typeof commands.saveSyncReplica>[2]
+          network: Parameters<typeof commands.saveSyncReplica>[3]
+          secrets: Parameters<typeof commands.saveSyncReplica>[4]
+        }) =>
+          commands.saveSyncReplica(
+            input.id,
+            input.provider,
+            input.role,
+            input.network,
+            input.secrets,
+          ),
+      }),
+    removeSyncReplica: () =>
+      mutationOptions({
+        mutationKey: ['removeSyncReplica'],
+        mutationFn: (input: {
+          id: Parameters<typeof commands.removeSyncReplica>[0]
+        }) => commands.removeSyncReplica(input.id),
+      }),
+    testSyncReplica: () =>
+      mutationOptions({
+        mutationKey: ['testSyncReplica'],
+        mutationFn: (input: {
+          id: Parameters<typeof commands.testSyncReplica>[0]
+        }) => commands.testSyncReplica(input.id),
+      }),
+    mirrorSyncReplica: () =>
+      mutationOptions({
+        mutationKey: ['mirrorSyncReplica'],
+        mutationFn: (input: {
+          id: Parameters<typeof commands.mirrorSyncReplica>[0]
+        }) => commands.mirrorSyncReplica(input.id),
+      }),
+    promoteSyncReplica: () =>
+      mutationOptions({
+        mutationKey: ['promoteSyncReplica'],
+        mutationFn: (input: {
+          id: Parameters<typeof commands.promoteSyncReplica>[0]
+        }) => commands.promoteSyncReplica(input.id),
+      }),
     testSyncConnection: () =>
       mutationOptions({
         mutationKey: ['testSyncConnection'],
@@ -2419,6 +2465,11 @@ export function createQueryBindings(rpc: RpcClient) {
     copyClashEnv: () => ['copyClashEnv'],
     quitApplication: () => ['quitApplication'],
     configureSync: () => ['configureSync'],
+    saveSyncReplica: () => ['saveSyncReplica'],
+    removeSyncReplica: () => ['removeSyncReplica'],
+    testSyncReplica: () => ['testSyncReplica'],
+    mirrorSyncReplica: () => ['mirrorSyncReplica'],
+    promoteSyncReplica: () => ['promoteSyncReplica'],
     testSyncConnection: () => ['testSyncConnection'],
     enableSync: () => ['enableSync'],
     disableSync: () => ['disableSync'],

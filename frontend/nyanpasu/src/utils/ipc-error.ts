@@ -58,6 +58,7 @@ import type {
 } from '@nyanpasu/rpc/types'
 import { coreBlockMessage } from './core-compatibility'
 import { stepParts, type ProfileLabel } from './profile-label'
+import { describeSyncError } from './sync-error'
 
 /** The candidate a failed runtime operation kept for inspection, if any. */
 export function runtimeCandidateId(error: RuntimeError): string | undefined {
@@ -157,6 +158,8 @@ export function ipcErrorMessage(
       return clashReadErrorMessage(error.kind.error)
     case 'core_log_read':
       return coreLogReadErrorMessage(error.kind.error)
+    case 'sync':
+      return describeSyncError(error.kind.error)
     case 'profile_sync_read':
       return profileSyncReadErrorMessage(error.kind.error)
     case 'first_run':

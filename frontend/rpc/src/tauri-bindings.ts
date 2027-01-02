@@ -2290,6 +2290,10 @@ export type SyncError_Deserialize =
   | { kind: 'vault_too_new'; found: number; supported: number }
   | { kind: 'vault_cleared'; head?: string | null; shared: boolean }
   | { kind: 'plan_changed' }
+  | { kind: 'unsafe_endpoint' }
+  | { kind: 'duplicate_storage' }
+  | { kind: 'replica_incomplete' }
+  | { kind: 'replica_diverged' }
   | { kind: 'vault_mismatch'; found: string }
   | {
       kind: 'mass_deletion'
@@ -2308,6 +2312,10 @@ export type SyncError_Serialize =
   | { kind: 'vault_too_new'; found: number; supported: number }
   | { kind: 'vault_cleared'; head: string | null; shared: boolean }
   | { kind: 'plan_changed' }
+  | { kind: 'unsafe_endpoint' }
+  | { kind: 'duplicate_storage' }
+  | { kind: 'replica_incomplete' }
+  | { kind: 'replica_diverged' }
   | { kind: 'vault_mismatch'; found: string }
   | {
       kind: 'mass_deletion'
@@ -2362,6 +2370,7 @@ export type SyncStatusChanged_Serialize = SyncStatus_Serialize
 
 /**  The full sync status, published as `SyncStatusChanged`. */
 export type SyncStatus_Deserialize = {
+  targets?: { [key in string]: SyncTargetStatus_Deserialize }
   /**  Increases with every change, so a delayed read cannot replace a newer value. */
   revision: number
   availability: SyncAvailability
@@ -2384,6 +2393,7 @@ export type SyncStatus_Deserialize = {
 
 /**  The full sync status, published as `SyncStatusChanged`. */
 export type SyncStatus_Serialize = {
+  targets: { [key in string]: SyncTargetStatus_Serialize }
   /**  Increases with every change, so a delayed read cannot replace a newer value. */
   revision: number
   availability: SyncAvailability
@@ -2402,6 +2412,30 @@ export type SyncStatus_Serialize = {
    *  absent until a cycle completes after the application starts.
    */
   last_changes: SyncChanges | null
+}
+
+/**  Last observation of a storage target, keyed by its durable credential slot. */
+export type SyncTargetStatus =
+  SyncTargetStatus_Serialize | SyncTargetStatus_Deserialize
+
+/**  Last observation of a storage target, keyed by its durable credential slot. */
+export type SyncTargetStatus_Deserialize = {
+  head?: SyncHead | null
+  last_success_at?: number | null
+  last_error?: SyncError_Deserialize | null
+  connection_error?: SyncError_Deserialize | null
+  /**  Identity of the last verified copy, independent of a connection test. */
+  copied_commit?: string | null
+}
+
+/**  Last observation of a storage target, keyed by its durable credential slot. */
+export type SyncTargetStatus_Serialize = {
+  head: SyncHead | null
+  last_success_at: number | null
+  last_error: SyncError_Serialize | null
+  connection_error?: SyncError_Serialize
+  /**  Identity of the last verified copy, independent of a connection test. */
+  copied_commit: string | null
 }
 
 /**  One execution. Children remain with their parent until the group terminates. */

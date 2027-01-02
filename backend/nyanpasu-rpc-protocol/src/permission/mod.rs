@@ -419,16 +419,21 @@ mod tests {
                 "list_sync_conflicts",
                 "list_sync_devices",
                 "list_sync_snapshots",
+                "mirror_sync_replica",
                 "patch_system_settings",
+                "promote_sync_replica",
+                "remove_sync_replica",
                 "request_wifi_name_access",
                 "resolve_sync_conflicts",
                 "restore_sync_snapshot",
+                "save_sync_replica",
                 "set_hotkeys",
                 "set_service_mode",
                 "status_service",
                 "sync_now",
                 "take_over_profile",
                 "test_sync_connection",
+                "test_sync_replica",
             ]
         );
         for resource in RESOURCES {

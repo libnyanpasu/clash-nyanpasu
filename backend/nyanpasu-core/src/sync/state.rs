@@ -104,6 +104,16 @@ pub struct SyncMeta {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub unapplied: BTreeMap<LogicalPath, Vec<String>>,
     pub last_success_at: Option<i64>,
+    #[serde(default)]
+    pub primary_id: String,
+    #[serde(default)]
+    pub primary_fingerprint: Option<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub target_fingerprints: BTreeMap<String, String>,
+    #[serde(default)]
+    pub last_head: Option<nyanpasu_runtime_values::sync::SyncHead>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub targets: BTreeMap<String, nyanpasu_runtime_values::sync::SyncTargetStatus>,
 }
 
 /// What the actor needs back from the store.

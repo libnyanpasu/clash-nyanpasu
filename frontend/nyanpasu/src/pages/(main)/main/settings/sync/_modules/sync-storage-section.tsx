@@ -1,6 +1,7 @@
 import LinkOffRounded from '~icons/material-symbols/link-off-rounded'
 import LockOpenRightOutlineRounded from '~icons/material-symbols/lock-open-right-outline-rounded'
 import { Alert } from '@nyanpasu/ui/alert'
+import { Badge } from '@nyanpasu/ui/badge'
 import { Button } from '@nyanpasu/ui/button'
 import {
   DialogBody,
@@ -23,7 +24,7 @@ import { formatError } from '@/utils'
 import { message } from '@/utils/notification'
 import { useLockFn } from '@nyanpasu/hooks'
 import { useSync } from '@nyanpasu/query'
-import type { ProviderConfig, SyncSettingsView } from '@nyanpasu/rpc/types'
+import type { SyncSettingsView } from '@nyanpasu/rpc/types'
 import {
   SYNC_PROVIDER_ICONS,
   SyncConnectionFields,
@@ -32,25 +33,20 @@ import {
   SyncProviderChoice,
   useSyncConnectionTest,
 } from './sync-connection'
-import { SYNC_NETWORK_LABELS, SYNC_PROVIDER_LABELS } from './sync-labels'
-import { useSyncProviderDraft } from './sync-provider-draft'
-
-const describeLocation = (provider: ProviderConfig) => {
-  switch (provider.kind) {
-    case 'webdav':
-      return [provider.endpoint, provider.root].filter(Boolean).join(' · ')
-    case 's3':
-      return [provider.bucket, provider.root].filter(Boolean).join(' · ')
-    case 'fs':
-      return provider.root
-  }
-}
+import { SYNC_PROVIDER_LABELS } from './sync-labels'
+import {
+  findProviderProblems,
+  useSyncProviderDraft,
+} from './sync-provider-draft'
+import { ReplicaEditor, ReplicaRow, TargetDetails } from './sync-replicas'
 
 /** The connection form in a dialog; its draft starts over at each opening. */
 function SyncConnectionDialog({ view }: { view: SyncSettingsView }) {
   const sync = useSync()
   const { setOpen } = useModal()
   const draft = useSyncProviderDraft(view)
+  const problems = findProviderProblems(draft)
+  const invalid = draft.needsCredentials || Object.keys(problems).length > 0
   const test = useSyncConnectionTest(view.settings, draft)
 
   const saving = sync.configure.isPending
@@ -82,14 +78,14 @@ function SyncConnectionDialog({ view }: { view: SyncSettingsView }) {
         <SyncProviderChoice draft={draft} kinds={view.provider_kinds} />
 
         <ItemGroup>
-          <SyncConnectionFields draft={draft} />
+          <SyncConnectionFields draft={draft} problems={problems} />
         </ItemGroup>
 
         <SyncConnectionTestResult result={test.result} />
       </DialogBody>
 
       <DialogFooter>
-        <SyncConnectionTestButton test={test} />
+        <SyncConnectionTestButton test={test} disabled={invalid} />
 
         <div className="flex-1" />
 
@@ -98,7 +94,7 @@ function SyncConnectionDialog({ view }: { view: SyncSettingsView }) {
         <Button
           variant="flat"
           loading={saving}
-          disabled={saving}
+          disabled={saving || invalid}
           onClick={handleSave}
           data-slot="sync-connection-save"
         >
@@ -123,31 +119,39 @@ export default function SyncStorageSection({
 }: {
   view: SyncSettingsView
 }) {
-  const { disable } = useSync()
+  const { disable, status, replicaAction, saveReplica } = useSync()
   const handleDisable = useDisableSync(disable)
   const provider = view.settings.provider
+  const enabled = view.settings.enabled
   const ProviderIcon = provider ? SYNC_PROVIDER_ICONS[provider.kind] : null
 
   return (
     <ItemSection data-slot="sync-storage-section">
       <ItemSectionHeader>
         <ItemSectionTitle>{m.settings_sync_storage_label()}</ItemSectionTitle>
+        {enabled && provider && (
+          <ReplicaEditor view={view} save={saveReplica} />
+        )}
       </ItemSectionHeader>
 
       <ItemGroup>
-        {provider && ProviderIcon && (
-          <Modal>
+        {enabled && provider && ProviderIcon && (
+          <Modal key={view.settings.primary_id}>
             <ModalTrigger asChild>
               <ItemAction
                 leading={<ProviderIcon />}
                 leadingVariant="tonal"
                 title={SYNC_PROVIDER_LABELS[provider.kind]()}
                 description={
-                  <span className="block truncate font-mono text-xs">
-                    {describeLocation(provider)}
-                  </span>
+                  <TargetDetails
+                    provider={provider}
+                    network={view.settings.network}
+                    status={status.data}
+                  />
                 }
-                value={SYNC_NETWORK_LABELS[view.settings.network]()}
+                value={
+                  <Badge variant="primary">{m.settings_sync_primary()}</Badge>
+                }
                 data-slot="sync-storage-provider"
               />
             </ModalTrigger>
@@ -156,27 +160,42 @@ export default function SyncStorageSection({
           </Modal>
         )}
 
-        <ItemAction
-          leading={<LinkOffRounded />}
-          leadingVariant="tonal"
-          title={m.settings_sync_disable()}
-          description={m.settings_sync_disable_description()}
-          destructive
-          showChevron={false}
-          disabled={disable.isPending}
-          onClick={handleDisable}
-          data-slot="sync-disable"
-        />
+        {view.settings.replicas?.map((target) => (
+          <ReplicaRow
+            key={target.id}
+            target={target}
+            view={view}
+            status={status.data}
+            action={replicaAction}
+            save={saveReplica}
+          />
+        ))}
+
+        {enabled && (
+          <ItemAction
+            leading={<LinkOffRounded />}
+            leadingVariant="tonal"
+            title={m.settings_sync_disable()}
+            description={m.settings_sync_disable_description()}
+            destructive
+            showChevron={false}
+            disabled={disable.isPending}
+            onClick={handleDisable}
+            data-slot="sync-disable"
+          />
+        )}
       </ItemGroup>
 
-      <Alert
-        tone="warning"
-        className="mt-3"
-        icon={<LockOpenRightOutlineRounded />}
-        data-slot="sync-unencrypted-notice"
-      >
-        {m.settings_sync_unencrypted_notice()}
-      </Alert>
+      {enabled && (
+        <Alert
+          tone="warning"
+          className="mt-3"
+          icon={<LockOpenRightOutlineRounded />}
+          data-slot="sync-unencrypted-notice"
+        >
+          {m.settings_sync_unencrypted_notice()}
+        </Alert>
+      )}
     </ItemSection>
   )
 }

@@ -1,3 +1,4 @@
+import { Alert } from '@nyanpasu/ui/alert'
 import {
   ItemGroup,
   ItemSection,
@@ -43,7 +44,7 @@ export default function SyncOptionsSection({
 }) {
   const sync = useSync()
 
-  const locked = sync.configure.isPending
+  const locked = sync.configure.isPending || settings.primary_requires_repair
   // A value set elsewhere stays selectable rather than silently changing.
   const intervals = INTERVAL_CHOICES.includes(settings.interval_minutes)
     ? INTERVAL_CHOICES
@@ -62,6 +63,10 @@ export default function SyncOptionsSection({
       <ItemSectionHeader>
         <ItemSectionTitle>{m.settings_sync_options_label()}</ItemSectionTitle>
       </ItemSectionHeader>
+
+      {settings.primary_requires_repair && (
+        <Alert tone="warning">{m.settings_sync_repair_endpoint()}</Alert>
+      )}
 
       <ItemGroup>
         <SettingsCard>

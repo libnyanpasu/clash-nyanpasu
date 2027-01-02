@@ -836,6 +836,12 @@ mod tests {
             &paths.app_data_dir().join("sync/credentials.json"),
             "secret",
         );
+        write(
+            &paths
+                .app_data_dir()
+                .join("sync/credentials/target-test.json"),
+            "secret",
+        );
 
         let storage = paths.storage_path();
         let first =

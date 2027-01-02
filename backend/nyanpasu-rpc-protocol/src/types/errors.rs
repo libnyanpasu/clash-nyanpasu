@@ -846,6 +846,7 @@ pub enum IpcErrorKind {
     ClashRead(Box<ClashReadError>),
     CoreLogRead(Box<CoreLogReadError>),
     ProfileSyncRead(Box<ProfileSyncReadError>),
+    Sync(Box<nyanpasu_runtime_values::sync::SyncError>),
     FirstRun(Box<super::FirstRunCommandError>),
     Public(Box<super::public_errors::PublicFailure>),
 }

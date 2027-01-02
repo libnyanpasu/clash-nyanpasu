@@ -1,5 +1,9 @@
 # Cross-platform configuration sync over Apache OpenDAL
 
+**Local configuration integrity comes first, ahead of sync availability.**
+Sync must never replace or delete local configuration without the user's explicit confirmation.
+Enabling sync confirms the selected policies for automatic changes. When a change requires separate approval, pause sync and preserve the local data until the user confirms the proposed change.
+
 **Date:** 2026-11-14
 **Status:** Implemented with deviations. The desktop join, confirmation and conflict rules below describe the first data protection release.
 **Baseline:** `main @ 253e2ee6d`
@@ -1017,6 +1021,46 @@ A "Sync" section under settings, using `@nyanpasu/rpc` and `@nyanpasu/query` onl
 Text goes through the existing i18n workflow for all shipped locales.
 
 ---
+
+### 8.4 Multiple storage targets (implemented in phase 2)
+
+Each device has one bidirectional primary and a list of one-way replicas. The
+existing provider and network fields remain the primary. A missing `primary_id`
+selects the original credential record and a missing `replicas` list is empty.
+The device keeps its original redb baseline. New credential slots live under
+`sync/credentials/` in the data root and follow their target across promotions.
+Neither the local connection settings nor those credentials enter a vault.
+Provider base URLs exclude user information, query parameters and fragments.
+The settings view redacts legacy URLs. On startup the owner checks saved
+settings before pruning unreferenced credential slots, including the original
+slot after the former primary has been removed.
+
+After a confirmed cycle, the sync owner starts tracked copies for mirrors that
+have not copied that commit. A standby is copied on demand only. Copies verify
+the source against the agreed vault and commit, check the destination lineage,
+follow recorded ancestor links across at most 1,024 verified manifests within
+the history byte budget, transfer missing or corrupt live objects, verify
+new writes by reading back each digest and publish the manifest
+last using the destination's own naming mode. They preserve the vault and
+commit IDs. Replication copies the latest state, not every historical commit
+or local recovery snapshot. Target receipts, timestamps and failures are
+independent. They cannot turn primary success into failure. A receipt is
+bound to its provider and network fingerprint. Failed copies invalidate it.
+Connection tests report their own errors. Manual copies share the tracked
+worker for the same target and head and await its completion outside the
+owner mailbox. Unverified or diverged histories require a new empty target.
+
+The desktop settings mutations `save_sync_replica`, `remove_sync_replica`,
+`test_sync_replica`, `mirror_sync_replica` and `promote_sync_replica` use the
+same settings permission as primary configuration. Promotion checks only the
+candidate, verifies its live objects and refuses same-vault rollback or
+divergence outside the verified ancestry window. One atomic settings replacement
+swaps the providers, networks and credential IDs, demoting the former primary
+to standby. The next sync retains the existing vault-change and deletion
+reviews. This is an explicit per-device choice. Other devices must be switched
+separately. With sync disabled the saved targets remain visible for tests,
+removal and promotion. Promotion refreshes initial setup without re-enabling
+sync. Automatic election and remote fencing are outside this phase.
 
 ## 9. Implementation roadmap
 

@@ -40,6 +40,84 @@ pub enum ProviderKind {
 }
 
 impl ProviderConfig {
+    /// A provider endpoint is a base URL, never a signed request or an authentication channel.
+    pub fn has_safe_endpoint(&self) -> bool {
+        match self {
+            Self::Webdav { endpoint, .. }
+            | Self::S3 {
+                endpoint: Some(endpoint),
+                ..
+            } => {
+                matches!(endpoint.scheme(), "http" | "https")
+                    && endpoint.username().is_empty()
+                    && endpoint.password().is_none()
+                    && endpoint.query().is_none()
+                    && endpoint.fragment().is_none()
+            }
+            _ => true,
+        }
+    }
+
+    pub fn redact_endpoint(&mut self) {
+        if let Self::Webdav { endpoint, .. }
+        | Self::S3 {
+            endpoint: Some(endpoint),
+            ..
+        } = self
+        {
+            let _ = endpoint.set_username("");
+            let _ = endpoint.set_password(None);
+            endpoint.set_query(None);
+            endpoint.set_fragment(None);
+        }
+    }
+
+    /// Compare the location OpenDAL addresses, independently of credentials and proxies.
+    pub fn same_location(&self, other: &Self) -> bool {
+        fn base(url: &Url) -> &str {
+            url.as_str().trim_end_matches('/')
+        }
+        match (self, other) {
+            (Self::Fs { root: a }, Self::Fs { root: b }) => {
+                std::path::Path::new(a) == std::path::Path::new(b)
+            }
+            (
+                Self::Webdav {
+                    endpoint: a,
+                    root: x,
+                    ..
+                },
+                Self::Webdav {
+                    endpoint: b,
+                    root: y,
+                    ..
+                },
+            ) => base(a) == base(b) && x.trim_matches('/') == y.trim_matches('/'),
+            (
+                Self::S3 {
+                    endpoint: a,
+                    region: ra,
+                    bucket: ba,
+                    root: x,
+                    ..
+                },
+                Self::S3 {
+                    endpoint: b,
+                    region: rb,
+                    bucket: bb,
+                    root: y,
+                    ..
+                },
+            ) => {
+                a.as_ref().map(base) == b.as_ref().map(base)
+                    && (a.is_some() || ra == rb)
+                    && ba == bb
+                    && x.trim_matches('/') == y.trim_matches('/')
+            }
+            _ => false,
+        }
+    }
+
     pub fn kind(&self) -> ProviderKind {
         match self {
             Self::Webdav { .. } => ProviderKind::Webdav,

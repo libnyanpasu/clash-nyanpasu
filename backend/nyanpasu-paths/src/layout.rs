@@ -307,6 +307,12 @@ pub const MANIFEST: &[PathEntry] = &[
         Root::Data,
         "sync/credentials.json",
     ),
+    PathEntry::other(
+        "sync_target_credentials",
+        PathClass::Secret,
+        Root::Data,
+        "sync/credentials",
+    ),
     PathEntry::other("sync_staging", PathClass::Cache, Root::Data, "sync/staging"),
     PathEntry::other(
         "sync_snapshots",

@@ -23,6 +23,7 @@ use nyanpasu_runtime_values::sync::{
 };
 use nyanpasu_state_engine::Version;
 
+mod replicas;
 mod webdav;
 
 use super::{
@@ -424,8 +425,8 @@ impl RemoteStoreFactory for FixedFactory {
 struct NoSettings;
 
 impl super::settings::SyncSettingsStore for NoSettings {
-    fn load(&self) -> Result<SyncSettings, super::settings::SettingsError> {
-        Ok(SyncSettings::default())
+    fn load(&self) -> Result<Option<SyncSettings>, super::settings::SettingsError> {
+        Ok(None)
     }
 
     fn save(&self, _settings: &SyncSettings) -> Result<(), super::settings::SettingsError> {

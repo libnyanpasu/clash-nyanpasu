@@ -35,11 +35,36 @@ pub enum JoinStrategy {
     Review,
 }
 
+/// Only mirrors receive automatic copies. Both roles may be promoted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type, strum::EnumIter)]
+#[serde(rename_all = "snake_case")]
+pub enum ReplicaRole {
+    Mirror,
+    Standby,
+}
+
+/// A secondary endpoint. Its credential slot follows the ID across role changes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct SyncReplica {
+    pub id: String,
+    pub provider: ProviderConfig,
+    pub role: ReplicaRole,
+    pub network: SyncNetwork,
+}
+
 /// The sync settings of one device, stored without secrets.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct SyncSettings {
     pub enabled: bool,
     pub provider: Option<ProviderConfig>,
+    /// The original single provider keeps the empty ID and its original credential file.
+    #[serde(default)]
+    pub primary_id: String,
+    /// A legacy address was redacted. Its stored credentials cannot be reused until repaired.
+    #[serde(default)]
+    pub primary_requires_repair: bool,
+    #[serde(default)]
+    pub replicas: Vec<SyncReplica>,
     pub device_name: String,
     pub conflict_policy: ConflictPolicy,
     /// `0` means manual only, as for remote profile refresh.
@@ -55,6 +80,9 @@ impl Default for SyncSettings {
         Self {
             enabled: false,
             provider: None,
+            primary_id: String::new(),
+            primary_requires_repair: false,
+            replicas: Vec::new(),
             device_name: String::new(),
             conflict_policy: ConflictPolicy::Manual,
             interval_minutes: 15,
@@ -66,6 +94,16 @@ impl Default for SyncSettings {
 }
 
 impl SyncSettings {
+    pub fn has_safe_endpoints(&self) -> bool {
+        self.provider
+            .as_ref()
+            .is_none_or(ProviderConfig::has_safe_endpoint)
+            && self
+                .replicas
+                .iter()
+                .all(|target| target.provider.has_safe_endpoint())
+    }
+
     /// Whether a provider is configured; sync cannot run without one.
     #[must_use]
     pub fn has_provider(&self) -> bool {

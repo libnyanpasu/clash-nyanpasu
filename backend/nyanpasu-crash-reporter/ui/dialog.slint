@@ -1,4 +1,4 @@
-import { Button, ButtonKind, IconName, StatusKind, Theme } from "@nyanpasu-material";
+import { Button, ButtonKind, Icons, StatusIconKind, Theme } from "@nyanpasu-material";
 import { Header } from "parts.slint";
 
 // A question with two answers. Rust sizes the window to `opening-width` and
@@ -42,8 +42,8 @@ export component DialogWindow inherits Window {
             spacing: 16px;
 
             Header {
-                kind: StatusKind.warning;
-                symbol: IconName.folder-open;
+                kind: StatusIconKind.warning;
+                symbol: Icons.folder-open;
                 heading: root.heading;
             }
 
@@ -60,7 +60,7 @@ export component DialogWindow inherits Window {
 
                 Button {
                     text: root.dismiss-label;
-                    kind: ButtonKind.text;
+                    kind: ButtonKind.basic;
                     clicked => {
                         root.dismiss();
                     }

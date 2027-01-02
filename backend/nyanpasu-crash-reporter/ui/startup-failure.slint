@@ -1,4 +1,4 @@
-import { Button, ButtonKind, IconName, StatusKind, Theme } from "@nyanpasu-material";
+import { Button, ButtonKind, Icons, StatusIconKind, Theme } from "@nyanpasu-material";
 import { Caption, Header, Path, Report } from "parts.slint";
 
 export component StartupFailureWindow inherits Window {
@@ -53,7 +53,7 @@ export component StartupFailureWindow inherits Window {
         VerticalLayout {
             padding: 24px;
             spacing: 16px;
-            Header { kind: StatusKind.error; symbol: IconName.priority-high; heading: root.heading; description: root.description; }
+            Header { kind: StatusIconKind.error; symbol: Icons.priority-high; heading: root.heading; description: root.description; }
             if root.recovery != "": Text { text: root.recovery; color: Theme.colors.on-surface; wrap: word-wrap; }
             Caption { text: root.version; }
             if root.path != "": VerticalLayout {
@@ -77,7 +77,7 @@ export component StartupFailureWindow inherits Window {
                 spacing: 8px;
                 copy-button := Button { text: root.copy-label; clicked => { root.copy-details(); } }
                 Text { text: root.status; color: root.status-is-error ? Theme.colors.error : Theme.colors.on-surface-variant; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; font-size: 12px; }
-                Button { text: root.exit-label; kind: ButtonKind.text; clicked => { root.exit(); } }
+                Button { text: root.exit-label; kind: ButtonKind.basic; clicked => { root.exit(); } }
             }
         }
     }

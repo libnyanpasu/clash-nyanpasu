@@ -84,6 +84,7 @@ describe('runtime helpers', () => {
       show: vi.fn().mockResolvedValue(undefined),
       minimize: vi.fn().mockResolvedValue(undefined),
       maximize: vi.fn().mockResolvedValue(undefined),
+      isAlwaysOnTop: vi.fn().mockResolvedValue(true),
       setAlwaysOnTop: vi.fn().mockResolvedValue(undefined),
       isMaximized: vi.fn().mockResolvedValue(true),
       isFullscreen: vi.fn().mockResolvedValue(false),
@@ -100,6 +101,7 @@ describe('runtime helpers', () => {
     expect(mocks.getCurrentWebviewWindow).toHaveBeenCalledOnce()
     expect(adapter?.label()).toBe('main')
     await expect(adapter?.isMaximized()).resolves.toBe(true)
+    await expect(adapter?.isAlwaysOnTop()).resolves.toBe(true)
     await adapter?.setAlwaysOnTop(true)
     expect(nativeWindow.setAlwaysOnTop).toHaveBeenCalledWith(true)
   })

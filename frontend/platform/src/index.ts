@@ -335,6 +335,7 @@ export interface WindowAdapter {
   show: () => Promise<void>
   minimize: () => Promise<void>
   maximize: () => Promise<void>
+  isAlwaysOnTop: () => Promise<boolean>
   setAlwaysOnTop: (value: boolean) => Promise<void>
   isMaximized: () => Promise<boolean>
   isFullscreen: () => Promise<boolean>
@@ -362,6 +363,7 @@ export function createWindowAdapter(
     show: () => appWindow.show(),
     minimize: () => appWindow.minimize(),
     maximize: () => appWindow.maximize(),
+    isAlwaysOnTop: () => appWindow.isAlwaysOnTop(),
     setAlwaysOnTop: (value) => appWindow.setAlwaysOnTop(value),
     isMaximized: () => appWindow.isMaximized(),
     isFullscreen: () => appWindow.isFullscreen(),

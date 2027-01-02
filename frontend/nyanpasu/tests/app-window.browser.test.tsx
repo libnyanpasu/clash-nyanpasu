@@ -25,6 +25,7 @@ const createWindow = (label: string): WindowAdapter => ({
   show: vi.fn().mockResolvedValue(undefined),
   minimize: vi.fn().mockResolvedValue(undefined),
   maximize: vi.fn().mockResolvedValue(undefined),
+  isAlwaysOnTop: vi.fn().mockResolvedValue(false),
   setAlwaysOnTop: vi.fn().mockResolvedValue(undefined),
   isMaximized: vi.fn().mockResolvedValue(false),
   isFullscreen: vi.fn().mockResolvedValue(false),

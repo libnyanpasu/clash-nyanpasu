@@ -6,13 +6,13 @@ import PushPin from '~icons/material-symbols/push-pin'
 import PushPinOutline from '~icons/material-symbols/push-pin-outline'
 import { cva } from 'class-variance-authority'
 import { AnimatePresence, motion } from 'motion/react'
-import { ComponentProps, useCallback, useState } from 'react'
+import { ComponentProps, useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Button, ButtonProps } from '@nyanpasu/ui/button'
 import useWindowMaximized from '@/hooks/use-window-maximized'
+import { useLockFn } from '@nyanpasu/hooks'
 import { createEmbedHostAdapter } from '@nyanpasu/platform'
 import { PlatformDesktop, useWindowAdapter } from '@nyanpasu/platform/react'
-import { useSetting } from '@nyanpasu/query'
 import { cn } from '@nyanpasu/utils'
 
 export const ctrlButtonVariants = cva([
@@ -27,30 +27,53 @@ const CtrlButton = ({ className, ...props }: ButtonProps) => {
 }
 
 const AlwaysOnTopButton = () => {
-  const { value: alwaysOnTop, upsert: upsertAlwaysOnTop } =
-    useSetting('always_on_top')
   const appWindow = useWindowAdapter()
+  const [pinned, setPinned] = useState(false)
+  const toggledRef = useRef(false)
 
-  const handleToggleAlwaysOnTop = useCallback(async () => {
-    await upsertAlwaysOnTop(!alwaysOnTop)
-    await appWindow?.setAlwaysOnTop(!alwaysOnTop)
-  }, [alwaysOnTop, appWindow, upsertAlwaysOnTop])
+  useEffect(() => {
+    if (!appWindow) return
+    let active = true
+    toggledRef.current = false
+    appWindow
+      .isAlwaysOnTop()
+      .then((value) => {
+        if (active && !toggledRef.current) setPinned(value)
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [appWindow])
+
+  const handleToggleAlwaysOnTop = useLockFn(async () => {
+    if (!appWindow) return
+    const next = !pinned
+    try {
+      await appWindow.setAlwaysOnTop(next)
+      toggledRef.current = true
+      setPinned(next)
+    } catch {
+      // Keep the icon matching the window's confirmed state.
+    }
+  })
 
   return (
     <CtrlButton
       onClick={handleToggleAlwaysOnTop}
+      aria-pressed={pinned}
       data-slot="window-control-always-on-top-button"
     >
       <AnimatePresence mode="wait">
         <motion.span
-          key={alwaysOnTop ? 'pinned' : 'unpinned'}
+          key={pinned ? 'pinned' : 'unpinned'}
           className="flex items-center justify-center"
           initial={{ opacity: 0, scale: 0.7 }}
           animate={{ opacity: 1, scale: 1 }}
           exit={{ opacity: 0, rotate: 35, scale: 0.8 }}
           transition={{ duration: 0.2 }}
         >
-          {alwaysOnTop ? (
+          {pinned ? (
             <PushPin className="size-5 rotate-15" />
           ) : (
             <PushPinOutline className="size-5 rotate-15" />

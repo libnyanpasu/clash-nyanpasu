@@ -11,14 +11,15 @@ const native = vi.hoisted(() => {
   const minimize = vi.fn()
   const toggleMaximize = vi.fn()
   const close = vi.fn()
-  const setAlwaysOnTop = vi.fn()
-  const upsert = vi.fn()
+  const isAlwaysOnTop = vi.fn().mockResolvedValue(false)
+  const setAlwaysOnTop = vi.fn().mockResolvedValue(undefined)
   const window: WindowAdapter = {
     label: () => 'main',
     close,
     show: vi.fn().mockResolvedValue(undefined),
     minimize,
     maximize: vi.fn().mockResolvedValue(undefined),
+    isAlwaysOnTop,
     setAlwaysOnTop,
     isMaximized: vi.fn().mockResolvedValue(false),
     isFullscreen: vi.fn().mockResolvedValue(false),
@@ -33,15 +34,12 @@ const native = vi.hoisted(() => {
     minimize,
     toggleMaximize,
     close,
+    isAlwaysOnTop,
     setAlwaysOnTop,
-    upsert,
     window,
   }
 })
 
-vi.mock('@nyanpasu/query', () => ({
-  useSetting: () => ({ value: false, upsert: native.upsert }),
-}))
 vi.mock('@/hooks/use-window-maximized', () => ({
   default: () => ({
     isMaximized: false,
@@ -95,13 +93,99 @@ test('window controls stay clickable above a modal without dismissing it or stea
     expect(document.activeElement).toBe(input.element())
   }
 
-  expect(native.upsert).toHaveBeenCalledWith(true)
+  expect(native.isAlwaysOnTop).toHaveBeenCalledOnce()
   expect(native.setAlwaysOnTop).toHaveBeenCalledWith(true)
   expect(native.minimize).toHaveBeenCalledOnce()
   expect(native.toggleMaximize).toHaveBeenCalledOnce()
   expect(native.close).toHaveBeenCalledOnce()
   expect(onOpenChange).not.toHaveBeenCalled()
   await expect.element(page.getByRole('dialog')).toBeVisible()
+})
+
+test('tracks always-on-top state independently per window and keeps the icon on failure', async ({
+  onTestFinished,
+}) => {
+  const makeWindow = (label: string, initial: boolean): WindowAdapter => {
+    let state = initial
+    return {
+      label: () => label,
+      close: vi.fn().mockResolvedValue(undefined),
+      show: vi.fn().mockResolvedValue(undefined),
+      minimize: vi.fn().mockResolvedValue(undefined),
+      maximize: vi.fn().mockResolvedValue(undefined),
+      isAlwaysOnTop: vi.fn(async () => state),
+      setAlwaysOnTop: vi.fn(async (value: boolean) => {
+        state = value
+      }),
+      isMaximized: vi.fn().mockResolvedValue(false),
+      isFullscreen: vi.fn().mockResolvedValue(false),
+      toggleMaximize: vi.fn().mockResolvedValue(undefined),
+      isMinimized: vi.fn().mockResolvedValue(false),
+      theme: vi.fn().mockResolvedValue(null),
+      setTheme: vi.fn().mockResolvedValue(undefined),
+      onThemeChanged: vi.fn().mockResolvedValue(() => {}),
+    }
+  }
+  const mainWindow = makeWindow('main', false)
+  const editorWindow = makeWindow('editor-1', false)
+  const view = await render(
+    <>
+      <div data-testid="main-controls">
+        <PlatformProvider
+          platform={{ surface: 'desktop', clientOs: 'windows' }}
+          bridge="tauri"
+          window={mainWindow}
+        >
+          <WindowControl />
+        </PlatformProvider>
+      </div>
+      <div data-testid="editor-controls">
+        <PlatformProvider
+          platform={{ surface: 'desktop', clientOs: 'windows' }}
+          bridge="tauri"
+          window={editorWindow}
+        >
+          <WindowControl />
+        </PlatformProvider>
+      </div>
+    </>,
+  )
+  onTestFinished(async () => {
+    await view.unmount()
+    vi.clearAllMocks()
+  })
+
+  const pins = Array.from(
+    document.querySelectorAll<HTMLButtonElement>(
+      '[data-slot="window-control-always-on-top-button"]',
+    ),
+  )
+  expect(pins).toHaveLength(2)
+  const [mainPin, editorPin] = pins
+  await expect.poll(() => mainPin.getAttribute('aria-pressed')).toBe('false')
+  await expect.poll(() => editorPin.getAttribute('aria-pressed')).toBe('false')
+
+  // Both portals default to fixed top-right; offset the first so Playwright
+  // clicks each button through real hit-testing.
+  mainPin.closest<HTMLElement>('[data-slot="window-control"]')!.style.right =
+    '200px'
+  await page.elementLocator(mainPin).click()
+  await expect.poll(() => mainPin.getAttribute('aria-pressed')).toBe('true')
+  expect(editorPin.getAttribute('aria-pressed')).toBe('false')
+  expect(mainWindow.setAlwaysOnTop).toHaveBeenCalledWith(true)
+  expect(editorWindow.setAlwaysOnTop).not.toHaveBeenCalled()
+
+  await page.elementLocator(editorPin).click()
+  await expect.poll(() => editorPin.getAttribute('aria-pressed')).toBe('true')
+  expect(mainPin.getAttribute('aria-pressed')).toBe('true')
+  expect(editorWindow.setAlwaysOnTop).toHaveBeenCalledWith(true)
+
+  vi.mocked(mainWindow.setAlwaysOnTop).mockRejectedValueOnce(
+    new Error('denied'),
+  )
+  await page.elementLocator(mainPin).click()
+  await expect.poll(() => mainWindow.setAlwaysOnTop).toHaveBeenCalledTimes(2)
+  expect(mainPin.getAttribute('aria-pressed')).toBe('true')
 })
 
 test('window controls work safely on a simulated desktop surface without a native bridge', async ({
@@ -129,7 +213,8 @@ test('window controls work safely on a simulated desktop surface without a nativ
     await page.elementLocator(button).click()
   }
 
-  expect(native.upsert).toHaveBeenCalledWith(true)
+  expect(native.isAlwaysOnTop).not.toHaveBeenCalled()
+  expect(native.setAlwaysOnTop).not.toHaveBeenCalled()
   expect(native.minimize).not.toHaveBeenCalled()
   expect(native.close).not.toHaveBeenCalled()
   expect(onClose).toHaveBeenCalledOnce()

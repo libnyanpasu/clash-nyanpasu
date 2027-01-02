@@ -584,8 +584,8 @@ importers:
         specifier: 3.52.0
         version: 3.52.0
       filesize:
-        specifier: 11.0.45
-        version: 11.0.45
+        specifier: 11.0.46
+        version: 11.0.46
       meta-json-schema:
         specifier: 1.19.36
         version: 1.19.36
@@ -5428,8 +5428,8 @@ packages:
     engines: {node: '>= 17.0.0'}
     hasBin: true
 
-  filesize@11.0.45:
-    resolution: {integrity: sha512-+b3miWAGVjBbPK4FRjRU4tNbqMiRPeWqAKgvZAFHm9GDUJQlFPilIve4Rlz3XBybE5OXnjLnnY5Rzo0eyWlh2A==}
+  filesize@11.0.46:
+    resolution: {integrity: sha512-ETwZeHVzaz0ZiB3SsMycJy2tOQb3OVb7fN8lDKkUBi/ZZNeoe6rTa7xSb9PWXen6NmKftyZb8SNFdH7381mEMw==}
     engines: {node: '>= 10.8.0'}
 
   fill-range@7.1.1:
@@ -11524,7 +11524,7 @@ snapshots:
     dependencies:
       commander: 14.0.3
 
-  filesize@11.0.45: {}
+  filesize@11.0.46: {}
 
   fill-range@7.1.1:
     dependencies:

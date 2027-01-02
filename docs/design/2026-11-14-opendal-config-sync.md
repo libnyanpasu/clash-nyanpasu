@@ -1,5 +1,9 @@
 # Cross-platform configuration sync over Apache OpenDAL
 
+**Local configuration integrity comes first, ahead of sync availability.**
+Sync must never replace or delete local configuration without the user's explicit confirmation.
+Enabling sync confirms the selected policies for automatic changes. When a change requires separate approval, pause sync and preserve the local data until the user confirms the proposed change.
+
 **Date:** 2026-11-14
 **Status:** Implemented with deviations. The desktop join, confirmation and conflict rules below describe the first data protection release.
 **Baseline:** `main @ 253e2ee6d`

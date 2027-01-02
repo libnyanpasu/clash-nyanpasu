@@ -1,26 +1,18 @@
 import { useState } from 'react'
-import { createPortal } from 'react-dom'
 import { EmptyState } from '@nyanpasu/ui/empty-state'
 import { ScrollArea } from '@nyanpasu/ui/scroll-area'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@nyanpasu/ui/select'
 import { m } from '@/paraglide/messages'
-import { useIsMobile } from '@nyanpasu/hooks'
 import { useMeowLogbook, type MeowCore } from '@nyanpasu/query'
 import type { MeowLogbookEntry } from '@nyanpasu/rpc/types'
-import { Button } from '@nyanpasu/ui'
 import { useDataPageBottomInset } from '../../../_modules/data-page'
 import {
-  FilterRadioSection,
-  useFilterSlot,
-} from '../../../_modules/filter-drawer'
-import { logPanelVariants, LogRecord } from './log-viewer'
-import { LogsLayout, LogsPageTitle } from './logs-layout'
+  LogErrorState,
+  logPanelVariants,
+  LogRecord,
+  useSlowLoading,
+} from './log-viewer'
+import { useRegisterLogsChrome } from './logs-chrome'
+import { LogsPageTitle } from './logs-layout'
 
 // The API accepts a category prefix, so new events in these categories are included.
 const eventCategories = [
@@ -34,15 +26,9 @@ const eventCategories = [
   'network',
   'dialer-proxy',
   'logbook',
-]
+] as const
 
-export default function MeowLogbook({
-  core,
-  showFiles,
-}: {
-  core: MeowCore
-  showFiles: boolean
-}) {
+export default function MeowLogbook({ core }: { core: MeowCore }) {
   const [kind, setKind] = useState('all')
   const [history, setHistory] = useState<number[]>([])
   const before = history.at(-1) ?? null
@@ -60,115 +46,81 @@ export default function MeowLogbook({
       : page?.enabled === false
         ? m.logs_logbook_disabled()
         : undefined
+  const slowLoading = useSlowLoading(logbook.isPending)
+
   const selectKind = (next: string) => {
     setKind(next)
     setHistory([])
   }
-  // A narrow window has the event type in the filter drawer.
-  const isCompact = useIsMobile()
-  const filterSlot = useFilterSlot()
+
   const kindName = kind === 'all' ? m.logs_logbook_all_events() : kind
-  // Shown in place of the rows.
+
+  useRegisterLogsChrome({
+    searchPlaceholder: '',
+    loading: slowLoading,
+    loadingMessage: slowLoading ? m.logs_loading() : undefined,
+    searchError: null,
+    tools: {
+      kind: 'logbook',
+      eventKind: kind,
+      categories: eventCategories,
+      canNewer: before !== null,
+      canOlder: cursor !== undefined && !logbook.isError,
+      onEventKindChange: selectKind,
+      onNewer: () => setHistory((previous) => previous.slice(0, -1)),
+      onOlder: () => {
+        if (cursor !== undefined) {
+          setHistory((previous) => [...previous, cursor])
+        }
+      },
+    },
+    follow: null,
+    clear: {
+      disabled: true,
+      label: m.logs_clear_display(),
+      onClick: () => {},
+    },
+    filtered: kind !== 'all',
+    detail: kindName,
+  })
+
   const status = logbook.isPending ? (
-    <p className="p-4 text-sm" role="status">
-      {m.logs_loading()}
-    </p>
+    slowLoading ? (
+      <p className="text-on-surface-variant p-4 text-sm" role="status">
+        {m.logs_loading()}
+      </p>
+    ) : null
   ) : unavailable ? (
-    <div className="flex items-center gap-2 p-4 text-sm" role="status">
-      <span>{unavailable}</span>
-      {logbook.isError && (
-        <Button disabled={logbook.isFetching} onClick={() => logbook.refetch()}>
-          {m.logs_retry()}
-        </Button>
-      )}
-    </div>
+    <LogErrorState
+      title={m.logs_source_unavailable_title()}
+      message={unavailable}
+      retrying={logbook.isFetching}
+      onRetry={logbook.isError ? () => logbook.refetch() : undefined}
+    />
   ) : (
     <EmptyState
+      className="py-16"
       message={kind === 'all' ? m.logs_empty_message() : m.logs_no_match()}
     />
   )
 
   return (
-    <LogsLayout
-      source="logbook"
-      showLogbook
-      showFiles={showFiles}
-      filtered={kind !== 'all'}
-      detail={kindName}
-      search={
-        !isCompact && (
-          <Select variant="chip" value={kind} onValueChange={selectKind}>
-            <SelectTrigger aria-label={m.logs_logbook_event_type()}>
-              <SelectValue>{kindName}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">{m.logs_logbook_all_events()}</SelectItem>
-              {eventCategories.map((category) => (
-                <SelectItem key={category} value={category}>
-                  {category}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )
-      }
-      actions={
-        <>
-          <Button
-            disabled={before === null}
-            onClick={() => setHistory((previous) => previous.slice(0, -1))}
-          >
-            {m.logs_logbook_newer()}
-          </Button>
-          <Button
-            disabled={cursor === undefined || logbook.isError}
-            onClick={() => {
-              if (cursor !== undefined)
-                setHistory((previous) => [...previous, cursor])
-            }}
-          >
-            {m.logs_load_older()}
-          </Button>
-        </>
-      }
-    >
-      {filterSlot &&
-        createPortal(
-          <FilterRadioSection
-            heading={m.logs_logbook_event_type()}
-            value={kind}
-            choices={[
-              { value: 'all', label: m.logs_logbook_all_events() },
-              ...eventCategories.map((category) => ({
-                value: category,
-                label: category,
-              })),
-            ]}
-            onValueChange={selectKind}
-          />,
-          filterSlot,
-        )}
-
-      <div className={logPanelVariants()}>
-        {page?.entries.length && !unavailable ? (
-          <LogbookRows key={`${kind}:${before}`} entries={page.entries} />
-        ) : isCompact ? (
-          // The rows' scroll area has the page title; without rows it needs
-          // one of its own, which keeps the filter button on screen.
-          <ScrollArea className="min-h-0 flex-1">
-            <LogsPageTitle />
-            {status}
-          </ScrollArea>
-        ) : (
-          status
-        )}
-      </div>
-    </LogsLayout>
+    <div className={logPanelVariants()} data-slot="meow-logbook">
+      {page?.entries.length && !unavailable ? (
+        <LogbookRows key={`${kind}:${before}`} entries={page.entries} />
+      ) : (
+        <ScrollArea className="min-h-0 flex-1">
+          <LogsPageTitle />
+          {status}
+        </ScrollArea>
+      )}
+    </div>
   )
 }
 
 function LogbookRows({ entries }: { entries: MeowLogbookEntry[] }) {
   const paddingBottom = useDataPageBottomInset()
+
   return (
     <ScrollArea className="min-h-0 flex-1">
       <LogsPageTitle />

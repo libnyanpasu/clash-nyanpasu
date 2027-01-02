@@ -22,6 +22,7 @@ import {
 } from '../src/pages/(main)/main/logs/_modules/consts'
 import { type LogsSource } from '../src/pages/(main)/main/logs/_modules/log-sources'
 import { Route as LogsListRoute } from '../src/pages/(main)/main/logs/list'
+import { LogsChromeProvider } from '../src/pages/(main)/main/logs/list/_modules/logs-chrome'
 import {
   LogsLayout,
   LogsPageTitle,
@@ -211,18 +212,16 @@ test('the viewer back link returns to the hub with its source', async ({
     getParentRoute: () => root,
   } as never)
   const Viewer = () => (
-    <LogsLayout
-      source="core"
-      search={<span>search</span>}
-      actions={<span>actions</span>}
-    >
-      {/* A narrow window has the way back in the page title, which each
+    <LogsChromeProvider tab="core">
+      <LogsLayout source="core">
+        {/* A narrow window has the way back in the page title, which each
           source places at the top of its scroll area. */}
-      <ScrollArea>
-        <LogsPageTitle />
-        <p>viewer</p>
-      </ScrollArea>
-    </LogsLayout>
+        <ScrollArea>
+          <LogsPageTitle />
+          <p>viewer</p>
+        </ScrollArea>
+      </LogsLayout>
+    </LogsChromeProvider>
   )
   const list = LogsListRoute.update({
     id: '/main/logs/list/',
@@ -296,14 +295,11 @@ test('the app and service tabs are offered only where log files can be opened', 
       path: 'list/',
       getParentRoute: () => logs,
       component: () => (
-        <LogsLayout
-          source="core"
-          showFiles={showFiles}
-          search={null}
-          actions={null}
-        >
-          <div />
-        </LogsLayout>
+        <LogsChromeProvider tab="core">
+          <LogsLayout source="core" showFiles={showFiles}>
+            <div />
+          </LogsLayout>
+        </LogsChromeProvider>
       ),
     } as never)
     const router = createRouter({
@@ -326,6 +322,7 @@ test('the app and service tabs are offered only where log files can be opened', 
 
   expect(await tabLabels(true)).toEqual([
     m.logs_source_core(),
+    m.logs_process(),
     m.logs_source_app(),
     m.logs_source_service(),
   ])

@@ -134,9 +134,9 @@ test.for(['app', 'service'] as const)(
     onTestFinished(() => view.unmount())
     await expect.poll(() => mocked.openLogSession.mock.calls.length).toBe(1)
     const select = view.getByRole('button', { name: m.logs_file_label() })
-    expect(select.element().textContent).toContain(m.logs_current_file())
+    expect(select.element().textContent).toContain(m.logs_current_file_short())
     await select.click()
-    await view.getByRole('menuitemradio', { name: 'archive.log' }).click()
+    await view.getByRole('menuitemradio', { name: /archive\.log/ }).click()
     await expect
       .poll(() => mocked.openLogSession.mock.lastCall)
       .toEqual([
@@ -146,7 +146,9 @@ test.for(['app', 'service'] as const)(
     await expect.element(select).toHaveTextContent('archive.log')
     await select.click()
     await view
-      .getByRole('menuitemradio', { name: m.logs_current_file() })
+      .getByRole('menuitemradio', {
+        name: new RegExp(m.logs_current_file().replace(/[()]/g, '\\$&')),
+      })
       .click()
     await expect
       .poll(() => mocked.openLogSession.mock.lastCall)

@@ -1,7 +1,11 @@
 import ArrowDownwardRounded from '~icons/material-symbols/arrow-downward-rounded'
 import DataObjectRounded from '~icons/material-symbols/data-object-rounded'
 import DeleteSweepRounded from '~icons/material-symbols/delete-sweep-rounded'
+import ErrorOutlineRounded from '~icons/material-symbols/error-outline-rounded'
+import ErrorRounded from '~icons/material-symbols/error-rounded'
+import SearchRounded from '~icons/material-symbols/search-rounded'
 import { cva } from 'class-variance-authority'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import {
   memo,
   useEffect,
@@ -9,40 +13,61 @@ import {
   useRef,
   useState,
   type ComponentProps,
+  type ReactNode,
 } from 'react'
-import { Badge } from '@nyanpasu/ui/badge'
 import { Button, buttonVariants } from '@nyanpasu/ui/button'
 import { CopyButton } from '@nyanpasu/ui/copy-button'
+import { EmptyState } from '@nyanpasu/ui/empty-state'
 import HighlightText from '@nyanpasu/ui/highlight-text'
+import { CircularProgress } from '@nyanpasu/ui/progress'
 import { SearchField } from '@nyanpasu/ui/search-field'
 import { m } from '@/paraglide/messages'
 import { writeClipboardText } from '@/utils/clipboard'
+import { M3E_MOTION } from '@nyanpasu/ui'
 import { cn } from '@nyanpasu/utils'
 import LogLevelBadge from '../../_modules/log-level-badge'
-import { useDataPageBottomInset } from '../../../_modules/data-page'
 import LogJson from './log-json'
+import { LogsDockLabel } from './logs-chrome'
 
 export const logPanelVariants = cva(
   'relative flex min-h-0 min-w-0 flex-1 flex-col',
 )
 
-const logFollowButtonVariants = cva(
-  'bg-secondary-container text-on-secondary-container hover:bg-secondary-container dark:bg-secondary-container dark:text-on-secondary-container dark:hover:bg-secondary-container focus-visible:ring-primary size-12 rounded-full shadow-sm hover:brightness-95 focus-visible:ring-2 dark:hover:brightness-105',
-)
+const logFollowButtonVariants = cva([
+  'bg-secondary-container text-on-secondary-container border-outline-variant/40',
+  'hover:bg-secondary-container hover:brightness-95 dark:hover:brightness-105',
+  'focus-visible:ring-primary focus-visible:ring-2',
+  'h-11 min-w-11 shrink-0 gap-0 rounded-full border px-3 text-xs font-semibold shadow-lg',
+  'shadow-shadow/15 dark:shadow-shadow/40',
+])
+
+export interface LogSearchError {
+  title: string
+  message: string
+  onRetry: () => void
+}
 
 export function LogSearch({
   value,
   onChange,
   placeholder,
+  loading = false,
+  loadingMessage,
+  error = null,
 }: {
   value: string
   onChange: (value: string) => void
   placeholder: string
+  loading?: boolean
+  loadingMessage?: string
+  error?: LogSearchError | null
 }) {
+  const reducedMotion = Boolean(useReducedMotion())
+
   return (
     <SearchField
       variant="glass"
-      className="min-w-32 flex-1"
+      className="@container/field min-w-0 flex-1"
       data-slot="logs-search"
       aria-label={placeholder}
       placeholder={placeholder}
@@ -50,7 +75,173 @@ export function LogSearch({
       maxLength={256}
       onValueChange={onChange}
       clearLabel={m.common_clear()}
+      leading={
+        <span
+          className="relative grid size-5 place-items-center"
+          title={loading ? loadingMessage : undefined}
+        >
+          <AnimatePresence initial={false} mode="popLayout">
+            {loading ? (
+              <motion.span
+                key="loading"
+                data-slot="logs-search-loading"
+                className="text-primary flex items-center justify-center"
+                initial={
+                  reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.6 }
+                }
+                animate={
+                  reducedMotion ? { opacity: 1 } : { opacity: 1, scale: 1 }
+                }
+                exit={
+                  reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.6 }
+                }
+                transition={
+                  reducedMotion
+                    ? { opacity: M3E_MOTION.expressive.fastEffects }
+                    : {
+                        scale: M3E_MOTION.expressive.fastSpatial,
+                        opacity: M3E_MOTION.expressive.fastEffects,
+                      }
+                }
+              >
+                <CircularProgress
+                  indeterminate
+                  size="sm"
+                  showTrack={false}
+                  className="size-5"
+                  aria-hidden
+                />
+              </motion.span>
+            ) : (
+              <motion.span
+                key="idle"
+                className="text-on-surface-variant flex items-center justify-center"
+                initial={
+                  reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.6 }
+                }
+                animate={
+                  reducedMotion ? { opacity: 1 } : { opacity: 1, scale: 1 }
+                }
+                exit={
+                  reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.6 }
+                }
+                transition={
+                  reducedMotion
+                    ? { opacity: M3E_MOTION.expressive.fastEffects }
+                    : {
+                        scale: M3E_MOTION.expressive.fastSpatial,
+                        opacity: M3E_MOTION.expressive.fastEffects,
+                      }
+                }
+              >
+                <SearchRounded aria-hidden className="size-5" />
+              </motion.span>
+            )}
+          </AnimatePresence>
+
+          {loading && loadingMessage && (
+            <span role="status" className="sr-only">
+              {loadingMessage}
+            </span>
+          )}
+        </span>
+      }
+      trailing={
+        <AnimatePresence initial={false}>
+          {error && (
+            <motion.div
+              key="error"
+              data-slot="logs-search-error"
+              className="flex shrink-0 items-center overflow-hidden"
+              initial={
+                reducedMotion
+                  ? { opacity: 0, width: 'auto' }
+                  : { opacity: 0, width: 0 }
+              }
+              animate={{ opacity: 1, width: 'auto' }}
+              exit={reducedMotion ? { opacity: 0 } : { opacity: 0, width: 0 }}
+              transition={
+                reducedMotion
+                  ? { opacity: M3E_MOTION.expressive.fastEffects }
+                  : {
+                      width: M3E_MOTION.expressive.defaultSpatial,
+                      opacity: M3E_MOTION.expressive.defaultEffects,
+                    }
+              }
+            >
+              <div
+                role="status"
+                title={error.message}
+                className={cn(
+                  'bg-error-container text-on-error-container',
+                  'flex h-9 items-center gap-2 rounded-full pr-0.5 pl-2.5 text-xs whitespace-nowrap',
+                )}
+              >
+                <ErrorRounded aria-hidden className="size-4.5 shrink-0" />
+                <span className="@max-[330px]/field:hidden">{error.title}</span>
+                {error.message !== error.title && (
+                  <span className="sr-only">{error.message}</span>
+                )}
+                <Button
+                  size="xs"
+                  variant="basic"
+                  className={cn(
+                    'bg-on-error-container text-error-container',
+                    'hover:bg-on-error-container h-8 min-w-0 rounded-full px-3 text-xs font-semibold',
+                    'hover:brightness-95 dark:hover:brightness-105',
+                  )}
+                  onClick={() => error.onRetry()}
+                >
+                  {m.logs_retry()}
+                </Button>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      }
     />
+  )
+}
+
+export function LogErrorState({
+  title,
+  message,
+  onRetry,
+  retrying = false,
+  actions,
+}: {
+  title: string
+  message: string
+  onRetry?: () => void
+  retrying?: boolean
+  actions?: ReactNode
+}) {
+  return (
+    <div
+      data-slot="logs-error-state"
+      className="flex min-h-0 flex-1 items-center justify-center p-6 pb-20"
+    >
+      <EmptyState
+        icon={ErrorOutlineRounded}
+        message={
+          <span className="text-on-surface text-base font-semibold">
+            {title}
+          </span>
+        }
+        description={
+          <span className="block max-w-sm text-sm leading-relaxed">
+            {message}
+          </span>
+        }
+      >
+        {onRetry && (
+          <Button variant="tonal" disabled={retrying} onClick={onRetry}>
+            {m.logs_retry()}
+          </Button>
+        )}
+        {actions}
+      </EmptyState>
+    </div>
   )
 }
 
@@ -85,33 +276,25 @@ export function LogFollowButton({
   onClick: () => void
   unseen?: number
 }) {
-  const bottomInset = useDataPageBottomInset()
-
   return (
-    <div
+    <Button
+      variant="tonal"
       data-slot="logs-follow-button"
-      className="absolute right-3 z-20"
-      style={{ bottom: bottomInset + 12 }}
+      onClick={onClick}
+      aria-label={m.logs_follow_latest()}
+      title={m.logs_follow_latest()}
+      className={logFollowButtonVariants()}
     >
-      <Button
-        icon
-        onClick={onClick}
-        aria-label={m.logs_follow_latest()}
-        title={m.logs_follow_latest()}
-        className={logFollowButtonVariants()}
+      <ArrowDownwardRounded aria-hidden className="size-5 shrink-0" />
+      <LogsDockLabel
+        labelKey={unseen > 0 ? 'unseen' : null}
+        data-slot="logs-follow-unseen"
       >
-        <ArrowDownwardRounded aria-hidden className="size-6" />
-      </Button>
-      {unseen > 0 && (
-        <Badge
-          size="count"
-          variant="primary"
-          className="pointer-events-none absolute -top-1 -right-1 px-2 text-xs"
-        >
+        <span className="pr-0.5 pl-1.5 tabular-nums">
           {unseen > 99 ? '99+' : unseen}
-        </Badge>
-      )}
-    </div>
+        </span>
+      </LogsDockLabel>
+    </Button>
   )
 }
 

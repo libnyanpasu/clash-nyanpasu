@@ -9,12 +9,22 @@ const SPIN_RAMP_TIME_S = 0.24
 const SPIN_RAMP_DURATION_S = 0.35
 const SPIN_SETTLE_MIN_COAST_DEG = 15
 
+const polygonCache = new Map<string, string>()
+
 function cookiePolygon(depth: number, petals = DEFAULT_PETALS) {
-  return `polygon(${Array.from({ length: 96 }, (_, index) => {
+  const key = `${depth}:${petals}`
+  const cached = polygonCache.get(key)
+  if (cached !== undefined) {
+    return cached
+  }
+
+  const polygon = `polygon(${Array.from({ length: 96 }, (_, index) => {
     const angle = (index / 96) * Math.PI * 2
     const radius = 47 - (depth * (1 - Math.cos(petals * angle))) / 2
     return `${50 + radius * Math.cos(angle)}% ${50 + radius * Math.sin(angle)}%`
   }).join(',')})`
+  polygonCache.set(key, polygon)
+  return polygon
 }
 
 const COOKIE = cookiePolygon(8)

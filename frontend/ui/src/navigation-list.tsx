@@ -4,6 +4,7 @@ import {
   useContext,
   useDeferredValue,
   useId,
+  useState,
   type ComponentProps,
   type ReactNode,
 } from 'react'
@@ -176,6 +177,10 @@ export function NavigationListItemIcon({
   // renders a new page in the same update, and the frames that work blocks
   // would consume most of the morph, so it starts in a deferred render after.
   const morphActive = useDeferredValue(active)
+  const [everActive, setEverActive] = useState(active)
+  if (active && !everActive) {
+    setEverActive(true)
+  }
 
   return (
     <span
@@ -191,7 +196,7 @@ export function NavigationListItemIcon({
     >
       {image ? (
         children
-      ) : (
+      ) : everActive ? (
         <MaterialShape
           className={navigationListItemIconVariants({ color })}
           // A circle at rest; the selected item morphs it into a cookie.
@@ -199,6 +204,16 @@ export function NavigationListItemIcon({
         >
           {children}
         </MaterialShape>
+      ) : (
+        <span
+          data-slot="material-shape"
+          className={cn(
+            'relative inline-flex items-center justify-center rounded-full',
+            navigationListItemIconVariants({ color }),
+          )}
+        >
+          {children}
+        </span>
       )}
     </span>
   )

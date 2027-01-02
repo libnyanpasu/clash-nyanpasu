@@ -1,5 +1,5 @@
 import { cva, type VariantProps } from 'class-variance-authority'
-import { motion, useReducedMotion } from 'motion/react'
+import { useReducedMotion } from 'motion/react'
 import { Slot } from 'radix-ui'
 import {
   cloneElement,
@@ -8,10 +8,14 @@ import {
   isValidElement,
   use,
   useCallback,
+  useEffect,
   useId,
+  useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
+  type Ref,
 } from 'react'
 import { cn } from '@nyanpasu/utils'
 
@@ -23,6 +27,7 @@ const containerVariants = cva('relative inline-flex items-stretch', {
         'rounded-full overflow-hidden',
         'border border-outline-variant',
         'divide-x divide-outline-variant',
+        '[&>[data-slot=animated-tabs-indicator]]:border-0!',
         'bg-surface-container',
       ],
     },
@@ -76,7 +81,13 @@ const tabVariants = cva(
 )
 
 const activeIndicatorVariants = cva(
-  ['absolute inset-0 z-1', 'bg-secondary-container'],
+  [
+    'pointer-events-none absolute top-0 left-0 z-1',
+    'bg-secondary-container',
+    // M3E Standard fast spatial cubic-bezier fallback runs off the main thread
+    // on WebKit Core Animation without Motion `layoutId` projection thrashing.
+    'duration-350 ease-[cubic-bezier(0.27,1.06,0.18,1)] motion-reduce:transition-none',
+  ],
   {
     variants: {
       variant: {
@@ -90,12 +101,21 @@ const activeIndicatorVariants = cva(
   },
 )
 
+function assignRef<T>(ref: Ref<T> | undefined, value: T | null) {
+  if (!ref) return
+  if (typeof ref === 'function') {
+    ref(value)
+  } else {
+    ;(ref as { current: T | null }).current = value
+  }
+}
+
 const AnimatedTabsContext = createContext<{
   activeTab: string
   layoutId: string
   onKeyDown: (event: React.KeyboardEvent, tabId?: string) => void
   onTabChange: (tabId?: string) => void
-  shouldReduceMotion: boolean | null
+  reportActiveTab: (element: HTMLElement) => () => void
   variant: AnimatedTabContainer['variant']
 } | null>(null)
 
@@ -109,18 +129,13 @@ function useAnimatedTabsContext() {
   return ctx
 }
 
-const SPRING = {
-  type: 'spring' as const,
-  duration: 0.35,
-  bounce: 0.15,
-}
-
 export function AnimatedTabsItem({
   value,
   isActive: isActiveProp,
   className,
   children,
   asChild,
+  ref: forwardedRef,
   ...props
 }: ComponentProps<'button'> & {
   value?: string
@@ -131,18 +146,28 @@ export function AnimatedTabsItem({
     activeTab,
     variant,
     layoutId,
-    shouldReduceMotion,
     onTabChange,
     onKeyDown,
+    reportActiveTab,
   } = useAnimatedTabsContext()
 
   const isActive = isActiveProp ?? activeTab === value
 
-  // Unique per item and constant, so the indicator is measured only when it
-  // moves to another item rather than on every re-render. Motion hands a
-  // shared layout over only between members whose dependencies differ, and
-  // items selected through `isActive` share neither `value` nor `activeTab`.
-  const indicatorDependency = useId()
+  const itemRef = useRef<HTMLButtonElement>(null)
+
+  const setItemRef = useCallback(
+    (element: HTMLButtonElement | null) => {
+      itemRef.current = element
+      assignRef(forwardedRef, element)
+    },
+    [forwardedRef],
+  )
+
+  useLayoutEffect(() => {
+    if (isActive && itemRef.current) {
+      return reportActiveTab(itemRef.current)
+    }
+  }, [isActive, reportActiveTab])
 
   const Comp = asChild ? Slot.Root : 'button'
 
@@ -199,6 +224,7 @@ export function AnimatedTabsItem({
 
   return (
     <Comp
+      ref={setItemRef}
       aria-selected={isActive}
       className={cn(tabVariants({ variant }), className)}
       data-slot="animated-tabs-item"
@@ -211,21 +237,6 @@ export function AnimatedTabsItem({
       type={asChild ? undefined : (type ?? 'button')}
       {...restProps}
     >
-      {/* Sliding pill indicator — rendered first so it sits at the bottom of the stack */}
-      {isActive && (
-        <motion.span
-          aria-hidden
-          className={activeIndicatorVariants({
-            variant,
-          })}
-          layoutDependency={indicatorDependency}
-          layout
-          layoutId={layoutId}
-          transition={shouldReduceMotion ? { duration: 0 } : SPRING}
-          data-slot="animated-tabs-indicator"
-        />
-      )}
-
       {/* Hover state layer for pill — sits above the indicator */}
       {variant === 'pill' && (
         <span
@@ -263,16 +274,106 @@ export default function AnimatedTabs({
   size?: AnimatedTabContainer['size']
 }) {
   const shouldReduceMotion = useReducedMotion()
+  const reduceMotionRef = useRef(Boolean(shouldReduceMotion))
 
   const layoutId = useId()
 
   const containerRef = useRef<HTMLDivElement>(null)
+  const indicatorRef = useRef<HTMLSpanElement>(null)
+  const activeElRef = useRef<HTMLElement | null>(null)
+  const hasPositionedRef = useRef(false)
+  const resizeObserverRef = useRef<ResizeObserver | null>(null)
 
   const [internalActiveTab, setInternalActiveTab] = useState(defaultTab ?? '')
 
   const isControlled = controlledActiveTab !== undefined
 
   const activeTab = isControlled ? controlledActiveTab : internalActiveTab
+
+  useLayoutEffect(() => {
+    reduceMotionRef.current = Boolean(shouldReduceMotion)
+  }, [shouldReduceMotion])
+
+  const syncIndicator = useCallback((animate: boolean) => {
+    const indicator = indicatorRef.current
+    const activeEl = activeElRef.current
+    if (!indicator) return
+
+    if (!activeEl) {
+      indicator.style.transitionProperty = 'none'
+      indicator.style.opacity = '0'
+      hasPositionedRef.current = false
+      return
+    }
+
+    const left = activeEl.offsetLeft
+    const top = activeEl.offsetTop
+    const width = activeEl.offsetWidth
+    const height = activeEl.offsetHeight
+
+    if (width === 0 && height === 0) {
+      return
+    }
+
+    const canAnimate =
+      animate && hasPositionedRef.current && !reduceMotionRef.current
+    indicator.style.transitionProperty = canAnimate
+      ? 'transform, width, height'
+      : 'none'
+    indicator.style.opacity = '1'
+    indicator.style.width = `${width}px`
+    indicator.style.height = `${height}px`
+    indicator.style.transform = `translate3d(${left}px, ${top}px, 0)`
+    hasPositionedRef.current = true
+  }, [])
+
+  useEffect(() => {
+    const container = containerRef.current
+    if (!container) return
+
+    const resizeObserver = new ResizeObserver(() => {
+      syncIndicator(false)
+    })
+    resizeObserverRef.current = resizeObserver
+    resizeObserver.observe(container)
+    if (activeElRef.current) {
+      resizeObserver.observe(activeElRef.current)
+    }
+
+    const mutationObserver = new MutationObserver(() => {
+      syncIndicator(false)
+    })
+    mutationObserver.observe(container, { childList: true })
+
+    return () => {
+      resizeObserver.disconnect()
+      resizeObserverRef.current = null
+      mutationObserver.disconnect()
+    }
+  }, [syncIndicator])
+
+  const reportActiveTab = useCallback(
+    (element: HTMLElement) => {
+      activeElRef.current = element
+      resizeObserverRef.current?.observe(element)
+      syncIndicator(true)
+
+      return () => {
+        resizeObserverRef.current?.unobserve(element)
+        if (activeElRef.current === element) {
+          activeElRef.current = null
+          // Defer hiding until after sibling layout effects in the same commit
+          // have reported the newly selected tab, preserving `hasPositionedRef`.
+          queueMicrotask(() => {
+            if (!activeElRef.current) {
+              syncIndicator(false)
+            }
+          })
+        }
+      }
+    },
+    [syncIndicator],
+  )
 
   const handleTabChange = useCallback(
     (tabId?: string) => {
@@ -321,17 +422,27 @@ export default function AnimatedTabs({
     [handleTabChange],
   )
 
+  const contextValue = useMemo(
+    () => ({
+      activeTab,
+      layoutId,
+      onKeyDown: handleKeyDown,
+      onTabChange: handleTabChange,
+      reportActiveTab,
+      variant,
+    }),
+    [
+      activeTab,
+      layoutId,
+      handleKeyDown,
+      handleTabChange,
+      reportActiveTab,
+      variant,
+    ],
+  )
+
   return (
-    <AnimatedTabsContext.Provider
-      value={{
-        activeTab,
-        layoutId,
-        onKeyDown: handleKeyDown,
-        onTabChange: handleTabChange,
-        shouldReduceMotion,
-        variant,
-      }}
-    >
+    <AnimatedTabsContext.Provider value={contextValue}>
       <div
         aria-label="Tabs"
         className={cn(
@@ -345,6 +456,23 @@ export default function AnimatedTabs({
         ref={containerRef}
         role="tablist"
       >
+        <span
+          ref={indicatorRef}
+          aria-hidden
+          className={activeIndicatorVariants({ variant })}
+          data-slot="animated-tabs-indicator"
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            opacity: 0,
+            pointerEvents: 'none',
+            contain: 'layout paint style',
+            transitionDuration: '350ms',
+            transitionTimingFunction: 'cubic-bezier(0.27, 1.06, 0.18, 1)',
+            transitionProperty: 'none',
+          }}
+        />
         {children}
       </div>
     </AnimatedTabsContext.Provider>

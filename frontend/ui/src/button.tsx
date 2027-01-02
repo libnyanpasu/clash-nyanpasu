@@ -4,17 +4,16 @@ import { Slot } from 'radix-ui'
 import {
   cloneElement,
   isValidElement,
-  lazy,
   PropsWithChildren,
-  Suspense,
   useCallback,
   useContext,
+  useState,
   type ReactNode,
 } from 'react'
 import { chains, cn } from '@nyanpasu/utils'
 import { GlassControlGroupContext, glassSurfaceVariants } from './glass-surface'
 import { CircularProgress } from './progress'
-import { useRipple } from './ripple'
+import { Ripple, useRipple } from './ripple'
 
 export const buttonVariants = cva(
   [
@@ -286,10 +285,6 @@ const glassGroupButtonVariants = cva('', {
   },
 })
 
-const LazyRipple = lazy(() =>
-  import('./ripple').then((mod) => ({ default: mod.Ripple })),
-)
-
 export interface ButtonProps
   extends
     Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'disabled'>,
@@ -330,6 +325,14 @@ export const Button = ({
     asChild && isValidElement<PropsWithChildren>(children)
       ? cloneElement(children, {}, content(children.props.children))
       : content(children)
+
+  const [initialLoading] = useState(Boolean(loading))
+  const [showLoadingPresence, setShowLoadingPresence] = useState(
+    Boolean(loading),
+  )
+  if (loading && !showLoadingPresence) {
+    setShowLoadingPresence(true)
+  }
 
   const ripple = useRipple()
   const rippleEnabled = !disableRipple && !loading && !disabled
@@ -384,31 +387,34 @@ export const Button = ({
     >
       <Slot.Slottable>{buttonChildren}</Slot.Slottable>
 
-      <AnimatePresence initial={false}>
-        {loading && (
-          <motion.span
-            className={cn(
-              'absolute inset-0 z-10 flex h-full w-full cursor-wait items-center justify-center',
-              'bg-inherit-allow-fallback',
-            )}
-            data-slot="button-loading"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-          >
-            <CircularProgress className="size-3/5" indeterminate />
-          </motion.span>
-        )}
-      </AnimatePresence>
+      {showLoadingPresence && (
+        <AnimatePresence
+          initial={!initialLoading}
+          onExitComplete={() => setShowLoadingPresence(false)}
+        >
+          {loading && (
+            <motion.span
+              className={cn(
+                'absolute inset-0 z-10 flex h-full w-full cursor-wait items-center justify-center',
+                'bg-inherit-allow-fallback',
+              )}
+              data-slot="button-loading"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+            >
+              <CircularProgress className="size-3/5" indeterminate />
+            </motion.span>
+          )}
+        </AnimatePresence>
+      )}
 
-      {rippleEnabled && (
+      {rippleEnabled && ripple.ripples.length > 0 && (
         <span
           aria-hidden
           className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit] [corner-shape:inherit]"
         >
-          <Suspense>
-            <LazyRipple ripples={ripple.ripples} onClear={handleClear} />
-          </Suspense>
+          <Ripple ripples={ripple.ripples} onClear={handleClear} />
         </span>
       )}
     </Comp>

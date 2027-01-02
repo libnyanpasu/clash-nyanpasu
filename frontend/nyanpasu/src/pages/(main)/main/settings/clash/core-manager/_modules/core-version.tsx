@@ -47,12 +47,15 @@ export function CoreVersion({
     return <span className="text-ok font-medium">{updaterStateLabel}</span>
   }
 
-  if (isLoading) {
+  // A known version stays while it is checked again: a placeholder of another
+  // size would move the rows below it.
+  if (isLoading && !item?.slot) {
     return (
       <>
         <Skeleton
           variant="rounded"
-          className={cn('inline-block h-4', skeletonClassName)}
+          // On the baseline an empty inline block makes the text line taller.
+          className={cn('inline-block h-4 align-middle', skeletonClassName)}
           data-slot="core-manager-skeleton"
         />
         <span className="sr-only">

@@ -41,6 +41,7 @@ import type {
   ClashCore_Serialize as ClashCore,
   CoreSource,
 } from '@nyanpasu/rpc/types'
+import { cn } from '@nyanpasu/utils'
 import { Link } from '@tanstack/react-router'
 import {
   SettingsCard,
@@ -377,7 +378,13 @@ export function CurrentCoreCard({
                 />
               </div>
 
-              <p className="text-on-surface-variant text-sm leading-snug wrap-anywhere tabular-nums">
+              <p
+                className={cn(
+                  'text-on-surface-variant text-sm leading-snug wrap-anywhere tabular-nums',
+                  'transition-opacity motion-reduce:transition-none',
+                  isLoading && 'opacity-60',
+                )}
+              >
                 <CoreVersion
                   core={coreKey}
                   item={item}

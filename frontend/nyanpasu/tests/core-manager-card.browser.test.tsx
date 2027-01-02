@@ -272,51 +272,102 @@ test('a pending core operation disables every core action until it settles', asy
     .toBeGreaterThan(0)
 })
 
-test.for(['pending', 'fetching'])(
-  '%s shows every core family and icon with only version skeletons',
-  async (phase, { onTestFinished }) => {
-    state.queryPending = phase === 'pending'
-    state.queryFetching = phase === 'fetching'
-    const view = await render(
-      <TooltipProvider>
-        <ToastProvider>
-          <BlockTaskProvider>
-            <ActivityProvider>
-              <CoreDownloads>
-                <CoreManagerCard />
-              </CoreDownloads>
-            </ActivityProvider>
-          </BlockTaskProvider>
-        </ToastProvider>
-      </TooltipProvider>,
-      { wrapper: AllPermissions },
-    )
-    onTestFinished(async () => {
-      state.queryPending = false
-      state.queryFetching = false
-      await view.unmount()
-    })
+test('the first load shows every core family and icon with only version skeletons', async ({
+  onTestFinished,
+}) => {
+  state.queryPending = true
+  const view = await render(
+    <TooltipProvider>
+      <ToastProvider>
+        <BlockTaskProvider>
+          <ActivityProvider>
+            <CoreDownloads>
+              <CoreManagerCard />
+            </CoreDownloads>
+          </ActivityProvider>
+        </BlockTaskProvider>
+      </ToastProvider>
+    </TooltipProvider>,
+    { wrapper: AllPermissions },
+  )
+  onTestFinished(async () => {
+    state.queryPending = false
+    await view.unmount()
+  })
 
-    // One skeleton per core entry, plus the current core panel.
-    expect(
-      view.container.querySelectorAll('[data-slot="core-manager-skeleton"]'),
-    ).toHaveLength(Object.keys(ClashCores).length + 1)
-    expect(
-      view.container.querySelectorAll('[data-slot="core-manager-core"]'),
-    ).toHaveLength(Object.keys(ClashCores).length)
-    for (const name of ['Mihomo', 'ClashRS', 'Meow']) {
-      await expect
-        .element(view.getByRole('group', { name, exact: true }))
-        .toBeVisible()
-    }
+  // One skeleton per core entry, plus the current core panel.
+  expect(
+    view.container.querySelectorAll('[data-slot="core-manager-skeleton"]'),
+  ).toHaveLength(Object.keys(ClashCores).length + 1)
+  expect(
+    view.container.querySelectorAll('[data-slot="core-manager-core"]'),
+  ).toHaveLength(Object.keys(ClashCores).length)
+  for (const name of ['Mihomo', 'ClashRS', 'Meow']) {
     await expect
-      .element(view.getByAltText('Mihomo', { exact: true }))
+      .element(view.getByRole('group', { name, exact: true }))
       .toBeVisible()
-    expect(
-      view.container.querySelector('[data-slot="core-manager-card"]'),
-    ).toHaveAttribute('aria-busy', phase === 'pending' ? 'true' : 'false')
-  },
-)
+  }
+  await expect
+    .element(view.getByAltText('Mihomo', { exact: true }))
+    .toBeVisible()
+  expect(
+    view.container.querySelector('[data-slot="core-manager-card"]'),
+  ).toHaveAttribute('aria-busy', 'true')
+})
+
+test('checking for updates keeps every row at its settled height', async ({
+  onTestFinished,
+}) => {
+  const previous = state.cores
+  const missing = { version: null, source: 'missing', blocked: 'missing' }
+  const cores = {
+    mihomo: {
+      name: 'Mihomo',
+      slot: { version: '1.19.36', source: 'bundled' },
+      offer: { version: 'v1.19.36' },
+    },
+    'mihomo-alpha': { name: 'Mihomo Alpha', slot: missing },
+    'clash-rs': {
+      name: 'ClashRS',
+      slot: { version: '0.9.4', source: 'managed' },
+      offer: { version: '0.9.6' },
+      installedTags: ['channel:stable', 'cpu:v3'],
+    },
+    'clash-rs-alpha': { name: 'ClashRS Alpha', slot: missing },
+    meow: { name: 'Meow', slot: { version: null, source: 'invalid' } },
+    'meow-alpha': {
+      name: 'Meow Alpha',
+      slot: missing,
+      offer: { version: 'alpha-3c27aca' },
+    },
+  }
+  state.currentCore = 'mihomo'
+  state.cores = cores
+  const view = await renderSlots(true, false)
+  onTestFinished(async () => {
+    state.cores = previous
+    state.queryFetching = false
+    await view.unmount()
+  })
+
+  const heights = () =>
+    Array.from(
+      view.container.querySelectorAll(
+        '[data-slot="core-manager-current-core"], [data-slot="core-manager-slot"]',
+      ),
+      (row) => row.getBoundingClientRect().height,
+    )
+  const settled = heights()
+  expect(settled).toHaveLength(Object.keys(ClashCores).length + 1)
+
+  state.queryFetching = true
+  await view.rerender(slotsTree(false))
+
+  expect(heights()).toEqual(settled)
+  expect(
+    view.container.querySelector('[data-slot="core-manager-skeleton"]'),
+  ).toBeNull()
+})
 
 test('the remaining cores can be selected', async ({ onTestFinished }) => {
   state.currentCore = 'mihomo'
@@ -669,10 +720,8 @@ function slotView(
   return renderSlots(desktop, !blocked)
 }
 
-function renderSlots(desktop: boolean, repair: boolean) {
-  state.setVariant.mockClear()
-
-  return render(
+function slotsTree(repair: boolean) {
+  return (
     <TooltipProvider>
       <ToastProvider>
         <BlockTaskProvider>
@@ -683,13 +732,18 @@ function renderSlots(desktop: boolean, repair: boolean) {
           </ActivityProvider>
         </BlockTaskProvider>
       </ToastProvider>
-    </TooltipProvider>,
-    {
-      wrapper: desktop
-        ? AllPermissions
-        : withCapabilities(DEFAULT_TEST_CAPABILITIES),
-    },
+    </TooltipProvider>
   )
+}
+
+function renderSlots(desktop: boolean, repair: boolean) {
+  state.setVariant.mockClear()
+
+  return render(slotsTree(repair), {
+    wrapper: desktop
+      ? AllPermissions
+      : withCapabilities(DEFAULT_TEST_CAPABILITIES),
+  })
 }
 
 test('repair opens the selected slot dialog and saving a replacement never installs or switches it', async ({

@@ -227,6 +227,8 @@ function CoreSlotRow({
           <p
             className={cn(
               'text-sm leading-snug wrap-anywhere tabular-nums',
+              'transition-opacity motion-reduce:transition-none',
+              isLoading && 'opacity-60',
               isSelected
                 ? 'text-on-secondary-container/85'
                 : 'text-on-surface-variant',
@@ -241,7 +243,7 @@ function CoreSlotRow({
               }
               skeletonClassName="w-24"
             />
-            {extraVariants.length > 0 && !isLoading && (
+            {extraVariants.length > 0 && (
               <span> · {extraVariants.join(' · ')}</span>
             )}
           </p>

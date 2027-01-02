@@ -24,7 +24,7 @@
     "@dnd-kit/react": "0.5.4",
     "@fontsource-variable/inter": "6.0.3",
     "@hookform/resolvers": "7.1.2",
-    "@inlang/paraglide-js": "3.5.2",
+    "@inlang/paraglide-js": "3.5.3",
     "@juggle/resize-observer": "3.4.0",
     "@nyanpasu/constants": "workspace:^",
     "@nyanpasu/hooks": "workspace:^",

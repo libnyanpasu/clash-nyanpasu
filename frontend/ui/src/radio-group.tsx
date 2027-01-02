@@ -120,7 +120,7 @@ export const radioCardVariants = cva([
   'group relative flex min-h-14 w-full cursor-pointer items-center gap-3',
   'rounded-large border px-4 py-3 text-left',
   'bg-surface-container-lowest dark:bg-surface-container text-on-surface border-outline-variant',
-  'hover:bg-surface-container dark:hover:bg-surface-container-high',
+  'hover:bg-surface-container-high',
   'transition-colors motion-reduce:transition-none',
   'data-[state=checked]:border-primary data-[state=checked]:bg-secondary-container',
   'data-[state=checked]:text-on-secondary-container',

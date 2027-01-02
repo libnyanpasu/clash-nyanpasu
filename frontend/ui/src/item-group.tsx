@@ -11,6 +11,7 @@ import {
   type MouseEventHandler,
   type PointerEvent,
   type PropsWithChildren,
+  type ReactElement,
   type ReactNode,
   type RefObject,
 } from 'react'
@@ -802,6 +803,106 @@ export function ItemSplitSwitch({
           onClear={(key) => ripple.onClear(key)}
         />
       )}
+    </div>
+  )
+}
+
+export interface ItemSplitActionProps extends Omit<
+  ComponentProps<'div'>,
+  'title' | 'children'
+> {
+  leading?: ReactNode
+  leadingVariant?: ItemLeadingVariantsProps['variant']
+  title: ReactNode
+  description?: ReactNode
+  /** The row's own control. Without one, the detail target fills the row. */
+  trailing?: ReactNode
+  /** The detail target, such as a router Link, which receives the row content. */
+  children: ReactElement<{ children?: ReactNode }>
+}
+
+/** A row that opens a detail page and keeps a control of its own beside that target. */
+export function ItemSplitAction({
+  leading,
+  leadingVariant = 'tonal',
+  title,
+  description,
+  trailing,
+  children,
+  className,
+  onPointerDown,
+  ...props
+}: ItemSplitActionProps) {
+  const ripple = useRipple()
+
+  const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    const target = event.target instanceof Element ? event.target : null
+
+    if (!target?.closest('[data-slot="item-split-action-control"]')) {
+      ripple.onPointerDown(event)
+    }
+
+    onPointerDown?.(event)
+  }
+
+  return (
+    <div
+      data-slot="item-split-action"
+      onPointerDown={handlePointerDown}
+      className={cn(
+        itemSplitSwitchVariants({ actionInteractive: true }),
+        className,
+      )}
+      {...props}
+    >
+      <Slot.Root
+        data-slot="item-split-action-detail"
+        className={itemSplitSwitchActionVariants()}
+      >
+        {cloneElement(
+          children,
+          {},
+          <>
+            {leading != null && (
+              <ItemLeading variant={leadingVariant}>{leading}</ItemLeading>
+            )}
+
+            <ItemContent>
+              <ItemTitle>{title}</ItemTitle>
+
+              {description != null && (
+                <ItemDescription className="wrap-anywhere">
+                  {description}
+                </ItemDescription>
+              )}
+            </ItemContent>
+
+            <ChevronRightRounded
+              className="text-on-surface-variant size-5 shrink-0"
+              aria-hidden
+            />
+          </>,
+        )}
+      </Slot.Root>
+
+      {trailing != null && (
+        <>
+          <div
+            data-slot="item-split-action-divider"
+            aria-hidden
+            className="bg-outline-variant relative z-1 my-auto h-8 w-px shrink-0"
+          />
+
+          <div
+            data-slot="item-split-action-control"
+            className="relative z-1 flex shrink-0 cursor-default items-center self-stretch pr-5 pl-4"
+          >
+            {trailing}
+          </div>
+        </>
+      )}
+
+      <Ripple ripples={ripple.ripples} onClear={(key) => ripple.onClear(key)} />
     </div>
   )
 }

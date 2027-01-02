@@ -40,30 +40,29 @@ import type {
   CoreLogRecord,
   CoreLogRow,
 } from '@nyanpasu/rpc/types'
-import { Button } from '@nyanpasu/ui'
 import { createFileRoute } from '@tanstack/react-router'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { LogLevel, logLevelLabel } from '../_modules/consts'
-import { type LogsSource } from '../_modules/log-sources'
+import { resolveLogsTab, type LogsSource } from '../_modules/log-sources'
 import { useDataPageBottomInset } from '../../_modules/data-page'
-import {
-  FilterSlotProvider,
-  useFilterDrawer,
-} from '../../_modules/filter-drawer'
+import { useFilterDrawer } from '../../_modules/filter-drawer'
 import NoMatchState from '../../_modules/no-match-state'
 import { useScrollMargin } from '../../_modules/use-scroll-margin'
 import { Route as LogsRoute } from '../route'
 import FileLogs from './_modules/file-logs'
 import {
-  LogClearButton,
-  LogFollowButton,
+  LogErrorState,
   logPanelVariants,
   LogRecord,
-  LogSearch,
   LogVirtualItem,
   useEnteringRows,
   useSlowLoading,
 } from './_modules/log-viewer'
+import {
+  LogsChromeProvider,
+  useLogsSearch,
+  useRegisterLogsChrome,
+} from './_modules/logs-chrome'
 import LogsFilterDrawer from './_modules/logs-filter-drawer'
 import {
   LogsFilterContext,
@@ -71,7 +70,7 @@ import {
   LogsPageTitle,
 } from './_modules/logs-layout'
 import MeowLogbook from './_modules/meow-logbook'
-import { CoreLogViews, ProcessGuide } from './_modules/process-output'
+import { ProcessGuide } from './_modules/process-output'
 
 export const Route = createFileRoute('/(main)/main/logs/list/')({
   component: RouteComponent,
@@ -88,6 +87,7 @@ export const Route = createFileRoute('/(main)/main/logs/list/')({
     },
   },
 })
+
 type CoreLogs = ReturnType<typeof useClashLogs>
 
 const coreLogRowKey = (row: CoreLogRow) =>
@@ -143,6 +143,7 @@ function Viewer({
   onClearSearch,
   following,
   setFollowing,
+  errorDetail,
 }: {
   logs: CoreLogs
   search: string
@@ -152,6 +153,7 @@ function Viewer({
   onClearSearch: () => void
   following: boolean
   setFollowing: (value: boolean) => void
+  errorDetail: string | null
 }) {
   const { loadOlder } = logs
   const { at, level } = LogsRoute.useSearch()
@@ -329,26 +331,38 @@ function Viewer({
     !level &&
     !logs.isLoading &&
     ((!logs.more && !logs.data.length) || logs.error || logs.status?.error)
+  const showCenteredError =
+    !showGuide && !logs.data.length && !logs.isLoading && Boolean(errorDetail)
 
   return (
     <div data-slot="core-logs-viewer">
       {showGuide && <ProcessGuide />}
-      {/* The deferred rows lag behind the loaded ones. */}
-      {!showGuide && !logs.data.length && !logs.isLoading && (
-        <NoMatchState
-          className="py-16"
-          data-slot="logs-no-logs"
-          message={
-            logs.more
-              ? m.logs_search_incomplete()
-              : filtered
-                ? m.logs_no_match()
-                : m.logs_empty_message()
-          }
-          search={logs.more ? undefined : query}
-          onClearSearch={onClearSearch}
+      {showCenteredError && errorDetail && (
+        <LogErrorState
+          title={m.logs_source_unavailable_title()}
+          message={errorDetail}
+          onRetry={() => logs.retry()}
         />
       )}
+      {/* The deferred rows lag behind the loaded ones. */}
+      {!showGuide &&
+        !showCenteredError &&
+        !logs.data.length &&
+        !logs.isLoading && (
+          <NoMatchState
+            className="py-16"
+            data-slot="logs-no-logs"
+            message={
+              logs.more
+                ? m.logs_search_incomplete()
+                : filtered
+                  ? m.logs_no_match()
+                  : m.logs_empty_message()
+            }
+            search={logs.more ? undefined : query}
+            onClearSearch={onClearSearch}
+          />
+        )}
       <div
         ref={list}
         className="relative"
@@ -385,17 +399,12 @@ function Viewer({
   )
 }
 
-function KernelLogs({
-  showLogbook,
-  showFiles,
-}: {
-  showLogbook: boolean
-  showFiles: boolean
-}) {
+function KernelLogs() {
   const { level, at } = LogsRoute.useSearch()
+  const [search, setSearch] = useLogsSearch()
   const [following, setFollowing] = useState(!at)
-  const [search, setSearch] = useState('')
   const [debounced, setDebounced] = useState(search)
+
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(search), 250)
     return () => clearTimeout(timer)
@@ -408,93 +417,86 @@ function KernelLogs({
   })
   const canClear = Boolean(logs.status?.head)
   const error = logs.error || logs.status?.error
-  const slowLoading = useSlowLoading(logs.isLoading)
+  const errorDetail = error
+    ? typeof error === 'string'
+      ? error
+      : error.kind === 'unavailable'
+        ? error.message
+        : m.logs_source_unavailable()
+    : null
+  const slowLoading = useSlowLoading(logs.isLoading || logs.loadingOlder)
+  const hasRows = logs.data.length > 0
+
+  useRegisterLogsChrome({
+    searchPlaceholder: m.logs_search_placeholder(),
+    loading: slowLoading,
+    loadingMessage: slowLoading
+      ? logs.loadingOlder
+        ? `${m.logs_load_older()}…`
+        : m.logs_loading()
+      : undefined,
+    searchError:
+      errorDetail && hasRows
+        ? {
+            title: m.logs_source_unavailable_title(),
+            message: errorDetail,
+            onRetry: () => logs.retry(),
+          }
+        : null,
+    tools: null,
+    follow:
+      !following && hasRows
+        ? {
+            unseen: 0,
+            onFollow: () => setFollowing(true),
+          }
+        : null,
+    clear: {
+      disabled: !canClear,
+      label: m.logs_core_clear_history(),
+      onClick: clear,
+    },
+    filtered: Boolean(level),
+  })
 
   return (
-    <LogsLayout
-      source="core"
-      showLogbook={showLogbook}
-      showFiles={showFiles}
-      filtered={Boolean(level)}
-      search={
-        <LogSearch
-          value={search}
-          onChange={setSearch}
-          placeholder={m.logs_search_placeholder()}
-        />
-      }
-      actions={
-        <LogClearButton
-          disabled={!canClear}
-          onClick={clear}
-          label={m.logs_core_clear_history()}
-        />
-      }
-    >
-      <div className={logPanelVariants()} data-slot="core-logs">
-        {showFiles && <CoreLogViews />}
-        {(slowLoading ||
-          logs.loadingOlder ||
-          error ||
-          Boolean(logs.status?.discarded)) && (
-          <div
-            className="text-on-surface-variant flex flex-wrap items-center gap-2 px-4 py-2 text-xs"
-            role="status"
-          >
-            {slowLoading && <span>{m.logs_loading()}</span>}
-            {logs.loadingOlder && <span>{m.logs_load_older()}…</span>}
-            {error && (
-              <>
-                <span
-                  className="text-error"
-                  title={
-                    typeof error === 'string'
-                      ? error
-                      : error.kind === 'unavailable'
-                        ? error.message
-                        : error.kind
-                  }
-                >
-                  {m.logs_source_unavailable()}
-                </span>
-                <Button onClick={() => logs.retry()}>{m.logs_retry()}</Button>
-              </>
-            )}
+    <div className={logPanelVariants()} data-slot="core-logs">
+      <RegisterContextMenu>
+        <RegisterContextMenuTrigger asChild>
+          <ScrollArea className="min-h-0 flex-1">
+            <LogsPageTitle />
             {Boolean(logs.status?.discarded) && (
-              <span>
+              <p
+                role="status"
+                data-slot="core-logs-discarded"
+                className="text-on-surface-variant px-4 py-2 text-xs"
+              >
                 {m.logs_core_discarded({
                   count: String(logs.status?.discarded),
                 })}
-              </span>
+              </p>
             )}
-          </div>
-        )}
-        <RegisterContextMenu>
-          <RegisterContextMenuTrigger asChild>
-            <ScrollArea className="min-h-0 flex-1">
-              <LogsPageTitle />
-              <Viewer
-                key={`${level}:${debounced}`}
-                logs={logs}
-                search={search}
-                query={debounced}
-                filtered={Boolean(level || debounced)}
-                onClearSearch={() => setSearch('')}
-                following={following}
-                setFollowing={setFollowing}
-              />
-            </ScrollArea>
-          </RegisterContextMenuTrigger>
-          <RegisterContextMenuContent>
-            <ContextMenuItem disabled={!canClear} onClick={clear}>
-              <DeleteForeverOutlineRounded />
-              <span>{m.logs_core_clear_history()}</span>
-            </ContextMenuItem>
-          </RegisterContextMenuContent>
-        </RegisterContextMenu>
-        {!following && <LogFollowButton onClick={() => setFollowing(true)} />}
-      </div>
-    </LogsLayout>
+            <Viewer
+              key={`${level}:${debounced}`}
+              logs={logs}
+              search={search}
+              query={debounced}
+              filtered={Boolean(level || debounced)}
+              onClearSearch={() => setSearch('')}
+              following={following}
+              setFollowing={setFollowing}
+              errorDetail={errorDetail}
+            />
+          </ScrollArea>
+        </RegisterContextMenuTrigger>
+        <RegisterContextMenuContent>
+          <ContextMenuItem disabled={!canClear} onClick={clear}>
+            <DeleteForeverOutlineRounded />
+            <span>{m.logs_core_clear_history()}</span>
+          </ContextMenuItem>
+        </RegisterContextMenuContent>
+      </RegisterContextMenu>
+    </div>
   )
 }
 
@@ -527,45 +529,40 @@ function LogsContent({
 
   const isCompact = useIsMobile()
   const filterDrawer = useFilterDrawer(isCompact)
+  const tab = resolveLogsTab({ source, view, showLogbook, showFiles })
+  const shown: LogsSource = tab === 'process' ? 'core' : tab
 
-  let shown: LogsSource = 'core'
-  let viewer = (
-    <KernelLogs key={at} showLogbook={showLogbook} showFiles={showFiles} />
-  )
-
-  if (source === 'logbook' && core) {
-    shown = source
-    viewer = <MeowLogbook key={core} core={core} showFiles={showFiles} />
-  } else if (showFiles && source === 'core' && view === 'process') {
-    viewer = (
-      <FileLogs key={at} source="core_process" showLogbook={showLogbook} />
-    )
-  } else if (showFiles && (source === 'app' || source === 'service')) {
-    shown = source
-    viewer = (
-      <FileLogs
-        key={`${source}:${at}`}
-        source={source}
-        showLogbook={showLogbook}
-      />
-    )
+  let viewer = <KernelLogs key={at} />
+  if (tab === 'logbook' && core) {
+    viewer = <MeowLogbook key={core} core={core} />
+  } else if (tab === 'process') {
+    viewer = <FileLogs key={at} source="core_process" />
+  } else if (tab === 'app' || tab === 'service') {
+    viewer = <FileLogs key={`${tab}:${at}`} source={tab} />
   }
 
   return (
-    <FilterSlotProvider>
+    <LogsChromeProvider tab={tab}>
       <LogsFilterContext value={filterDrawer.buttonProps}>
-        {viewer}
+        <LogsLayout
+          source={shown}
+          tab={tab}
+          showLogbook={showLogbook}
+          showFiles={showFiles}
+        >
+          {viewer}
+        </LogsLayout>
       </LogsFilterContext>
 
       {isCompact && (
         <LogsFilterDrawer
-          source={shown}
+          tab={tab}
           showLogbook={showLogbook}
           showFiles={showFiles}
           {...filterDrawer.drawerProps}
         />
       )}
-    </FilterSlotProvider>
+    </LogsChromeProvider>
   )
 }
 

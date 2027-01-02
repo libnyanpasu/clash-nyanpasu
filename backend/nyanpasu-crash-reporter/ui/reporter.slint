@@ -1,4 +1,4 @@
-import { Button, ButtonKind, IconName, Progress, Segmented, StatusKind, Theme } from "@nyanpasu-material";
+import { Button, ButtonKind, Icons, LinearProgress, Segmented, StatusIconKind, Theme } from "@nyanpasu-material";
 import { Caption, Header, Report } from "parts.slint";
 export { Palette } from "std-widgets.slint";
 export { StartupFailureWindow } from "startup-failure.slint";
@@ -96,8 +96,8 @@ export component ReporterWindow inherits Window {
 
             // A crash is an error; a manual report only asks for one.
             Header {
-                kind: root.is-crash ? StatusKind.error : StatusKind.info;
-                symbol: IconName.bug-report;
+                kind: root.is-crash ? StatusIconKind.error : StatusIconKind.info;
+                symbol: Icons.bug-report;
                 heading: ReporterStrings.heading;
                 description: ReporterStrings.description;
             }
@@ -139,11 +139,11 @@ export component ReporterWindow inherits Window {
                     if root.finished && root.archive-path != "": Button {
                         text: ReporterStrings.show-in-folder;
                         kind: ButtonKind.tonal;
-                        icon: IconName.folder-open;
+                        icon: Icons.folder-open;
                         clicked => { root.show-archive(); }
                     }
                 }
-                if !root.finished: Progress { value: root.progress; label: root.progress-label; }
+                if !root.finished: LinearProgress { value: root.progress; label: root.progress-label; }
             }
 
             VerticalLayout {
@@ -213,7 +213,7 @@ export component ReporterWindow inherits Window {
                 }
                 Button {
                     text: ReporterStrings.close;
-                    kind: ButtonKind.text;
+                    kind: ButtonKind.basic;
                     clicked => { root.close-report(); }
                 }
                 issue-button := Button {

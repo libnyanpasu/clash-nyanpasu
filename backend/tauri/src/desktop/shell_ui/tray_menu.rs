@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeSet, HashSet};
 
-use clash_api::{Proxy, ProxyName};
+use clash_api::{DelayHistory, Proxy, ProxyName};
 use nyanpasu_config::{clash::config::overrides::Mode, profile::ProxyGroupLayout};
 use nyanpasu_core::{
     clash::proxies::{DEFAULT_TEST_URL_KEY, Proxies, ProxyGroup},
@@ -21,7 +21,7 @@ use crate::{
 };
 
 const ROOT_WIDTH: u16 = 272;
-const LIST_WIDTH: u16 = 224;
+const LIST_WIDTH: u16 = 272;
 const SHORT_LIST_WIDTH: u16 = 176;
 /// How wide a level gets for the labels of a language that needs more.
 const MAX_WIDTH: u16 = 384;
@@ -313,7 +313,8 @@ impl TrayMenuState<'_> {
                         page: self.group(group, progress),
                     })
                     .collect(),
-            },
+            }
+            .widened(MAX_WIDTH),
         }
     }
 
@@ -354,6 +355,7 @@ impl TrayMenuState<'_> {
                     .id(),
                     label: node.as_str().to_owned(),
                     selected: group.now.as_ref() == Some(node),
+                    pinned: group.fixed.as_ref() == Some(node),
                     detail: self.delay(delay(self.proxies, group, node)),
                     enabled: group.capabilities.select,
                 })
@@ -433,10 +435,25 @@ fn selected(group: &ProxyGroup) -> String {
         .unwrap_or_default()
 }
 
+/// Whether a user, not the core, chose the group's current member.
+fn is_manual_selection(group: &Proxy) -> bool {
+    group.proxy_type == "Selector"
+        || group
+            .fixed
+            .as_ref()
+            .is_some_and(|fixed| !fixed.as_str().is_empty())
+}
+
 /// The latest delay `group` sees for its `member`: `None` untested, `0` or
-/// less failed. A nested group has the delay of the node it leads to, as
-/// measured for the group that holds that node.
+/// less failed. A nested group reports the newest sample along its chain:
+/// the core records a health check on the leaf, but a test of a nested group
+/// on that group itself. Samples of a selector or a pinned group, and of any
+/// group above it, are ignored because they may belong to a previous selection.
 fn delay(proxies: &Proxies, group: &ProxyGroup, member: &ProxyName) -> Option<i64> {
+    let node = proxies.nodes.get(member)?;
+    if node.all.is_none() {
+        return latest_sample(node, &group.delay_key).map(|sample| sample.delay);
+    }
     let key_of = |name: &ProxyName| {
         proxies
             .global
@@ -445,29 +462,49 @@ fn delay(proxies: &Proxies, group: &ProxyGroup, member: &ProxyName) -> Option<i6
             .find(|group| group.name == *name)
             .map_or(DEFAULT_TEST_URL_KEY, |group| group.delay_key.as_str())
     };
-    let mut key = group.delay_key.as_str();
-    let mut visited = HashSet::from([&group.name]);
-    let mut name = member;
-    loop {
-        let node = proxies.nodes.get(name)?;
-        if node.all.is_none() {
-            return latest_delay(node, key);
+    let mut chain = vec![member];
+    let mut visited = HashSet::from([&group.name, member]);
+    let mut current = node;
+    while let Some(next_name) = current.now.as_ref() {
+        if !visited.insert(next_name) {
+            break;
         }
-        if !visited.insert(name) {
-            return None;
+        let Some(next_node) = proxies.nodes.get(next_name) else {
+            break;
+        };
+        chain.push(next_name);
+        if next_node.all.is_none() {
+            break;
         }
-        key = key_of(name);
-        name = node.now.as_ref()?;
+        current = next_node;
     }
+
+    let mut best: Option<&DelayHistory> = None;
+    for index in (0..chain.len()).rev() {
+        let current = &proxies.nodes[chain[index]];
+        if is_manual_selection(current) {
+            break;
+        }
+        let key = if index == 0 {
+            group.delay_key.as_str()
+        } else {
+            key_of(chain[index - 1])
+        };
+        if let Some(sample) = latest_sample(current, key)
+            && best.is_none_or(|best| sample.time > best.time)
+        {
+            best = Some(sample);
+        }
+    }
+    best.map(|sample| sample.delay)
 }
 
-fn latest_delay(node: &Proxy, key: &str) -> Option<i64> {
+fn latest_sample<'a>(node: &'a Proxy, key: &str) -> Option<&'a DelayHistory> {
     node.extra
         .as_ref()
         .and_then(|extra| extra.get(key))
         .map_or(&node.history, |extra| &extra.history)
         .last()
-        .map(|sample| sample.delay)
 }
 
 #[cfg(test)]
@@ -560,8 +597,18 @@ pub(super) mod test_support {
     pub fn proxies(groups: Vec<ProxyGroup>, nodes: Vec<Proxy>) -> Proxies {
         let records = groups.iter().map(|group| {
             let mut record = node(group.name.as_str(), &[], &[]);
+            record.proxy_type = match &group.kind {
+                ProxyGroupKind::Selector => "Selector".to_owned(),
+                ProxyGroupKind::UrlTest => "URLTest".to_owned(),
+                ProxyGroupKind::Fallback => "Fallback".to_owned(),
+                ProxyGroupKind::LoadBalance => "LoadBalance".to_owned(),
+                ProxyGroupKind::Relay => "Relay".to_owned(),
+                ProxyGroupKind::Smart => "Smart".to_owned(),
+                ProxyGroupKind::Unknown(other) => other.clone(),
+            };
             record.all = Some(group.all.clone());
             record.now = group.now.clone();
+            record.fixed = group.fixed.clone();
             record
         });
         let nodes = records
@@ -757,6 +804,37 @@ mod tests {
     }
 
     #[test]
+    fn a_group_marks_only_its_pinned_node() {
+        let mut pinned = group("Auto", &["a", "b"], "a");
+        pinned.fixed = Some("a".into());
+        let proxies = proxies(vec![pinned], vec![]);
+        let page = page(&view(Mode::Rule), &proxies, &MenuProgress::default());
+        let list = submenu(submenu(&page, "proxies"), "group:Auto");
+        let pins: Vec<_> = list
+            .scroll
+            .iter()
+            .map(|item| match item {
+                MenuItem::Choice { label, pinned, .. } => (label.as_str(), *pinned),
+                other => panic!("expected choice, got {other:?}"),
+            })
+            .collect();
+        assert_eq!(pins, [("a", true), ("b", false)]);
+    }
+
+    #[test]
+    fn the_proxy_group_list_widens_for_long_group_names() {
+        let short = proxies(vec![group("Proxy", &["a"], "a")], vec![]);
+        let short_page = page(&view(Mode::Rule), &short, &MenuProgress::default());
+        assert_eq!(submenu(&short_page, "proxies").width, LIST_WIDTH);
+
+        let long_name = "Streaming Media Selector Group With Long Name";
+        let long = proxies(vec![group(long_name, &["a"], "a")], vec![]);
+        let long_page = page(&view(Mode::Rule), &long, &MenuProgress::default());
+        let width = submenu(&long_page, "proxies").width;
+        assert!(width > LIST_WIDTH && width <= MAX_WIDTH, "{width}");
+    }
+
+    #[test]
     fn a_delay_comes_from_the_samples_of_the_group_that_holds_the_node() {
         let mut outer = group("Outer", &["a", "Inner", "Loop"], "a");
         outer.delay_key = "Outer".into();
@@ -780,6 +858,102 @@ mod tests {
         assert_eq!(of(&plain, "b"), Some(40));
         assert_eq!(of(&plain, "untested"), None);
         assert_eq!(of(&plain, "missing"), None);
+    }
+
+    #[test]
+    fn a_nested_automatic_group_reports_its_newest_sample() {
+        use clash_api::ProxyExtra;
+        use nyanpasu_core::clash::proxies::ProxyGroupKind;
+
+        const EARLIER: &str = "2026-12-27T10:00:00.123456789+03:00";
+        const LATER: &str = "2026-12-27T07:00:05Z";
+        let extra_entry = |delay: i64, time: &str| ProxyExtra {
+            alive: delay > 0,
+            history: serde_json::from_value(serde_json::json!([{ "time": time, "delay": delay }]))
+                .unwrap(),
+        };
+        let build = |kind: ProxyGroupKind,
+                     fixed: Option<&str>,
+                     now: Option<&str>,
+                     own_sample: (i64, &str),
+                     leaf_sample: (i64, &str)| {
+            let mut outer = group("Outer", &["Inner"], "Inner");
+            outer.delay_key = "Outer".into();
+            let mut inner = group("Inner", &["leaf"], "leaf");
+            inner.kind = kind;
+            inner.now = now.map(Into::into);
+            inner.fixed = fixed.map(Into::into);
+            inner.delay_key = "Inner".into();
+            let mut proxies = proxies(vec![outer.clone(), inner], vec![node("leaf", &[], &[])]);
+            proxies
+                .nodes
+                .get_mut(&ProxyName::from("Inner"))
+                .unwrap()
+                .extra = Some(
+                [(
+                    String::from("Outer"),
+                    extra_entry(own_sample.0, own_sample.1),
+                )]
+                .into(),
+            );
+            proxies
+                .nodes
+                .get_mut(&ProxyName::from("leaf"))
+                .unwrap()
+                .extra = Some(
+                [(
+                    String::from("Inner"),
+                    extra_entry(leaf_sample.0, leaf_sample.1),
+                )]
+                .into(),
+            );
+            (outer, proxies)
+        };
+
+        // Newer test on an unpinned automatic group wins over an older leaf sample,
+        // including when the nested group carries Mihomo's empty `fixed: ""`.
+        let (outer, mut data) = build(
+            ProxyGroupKind::Fallback,
+            Some(""),
+            Some("leaf"),
+            (200, LATER),
+            (50, EARLIER),
+        );
+        assert_eq!(delay(&data, &outer, &"Inner".into()), Some(200));
+
+        // A failed test on the nested group also surfaces.
+        data.nodes.get_mut(&ProxyName::from("Inner")).unwrap().extra =
+            Some([(String::from("Outer"), extra_entry(0, LATER))].into());
+        assert_eq!(delay(&data, &outer, &"Inner".into()), Some(0));
+
+        // A newer health check on the leaf supersedes an older group test.
+        let (outer, data) = build(
+            ProxyGroupKind::UrlTest,
+            None,
+            Some("leaf"),
+            (200, EARLIER),
+            (50, LATER),
+        );
+        assert_eq!(delay(&data, &outer, &"Inner".into()), Some(50));
+
+        // Manual selections (Selector or pinned automatic group) ignore the group's own sample.
+        for (kind, fixed) in [
+            (ProxyGroupKind::Selector, None),
+            (ProxyGroupKind::Fallback, Some("leaf")),
+        ] {
+            let (outer, data) = build(kind, fixed, Some("leaf"), (200, LATER), (50, EARLIER));
+            assert_eq!(delay(&data, &outer, &"Inner".into()), Some(50));
+        }
+
+        // An automatic group without a `now` (e.g. LoadBalance) still reports its own test.
+        let (outer, data) = build(
+            ProxyGroupKind::LoadBalance,
+            None,
+            None,
+            (200, LATER),
+            (50, EARLIER),
+        );
+        assert_eq!(delay(&data, &outer, &"Inner".into()), Some(200));
     }
 
     /// The core keys `extra` by test URL, which never matches a delay key.

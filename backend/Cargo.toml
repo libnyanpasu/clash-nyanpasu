@@ -93,12 +93,12 @@ nyanpasu-log-preview = { path = 'nyanpasu-runtime/crates/nyanpasu-utils/log-prev
 # Colors, themes and Slint components shared with the installer and other
 # projects. One `rev` for all: they depend on each other, and Slint is pinned
 # to one version across them.
-nyanpasu-color = { git = 'https://github.com/libnyanpasu/nyanpasu-slint', rev = '432194b727e4902b872dabf4279b4a72f2206657' }
-nyanpasu-material = { git = 'https://github.com/libnyanpasu/nyanpasu-slint', rev = '432194b727e4902b872dabf4279b4a72f2206657', features = [
+nyanpasu-color = { git = 'https://github.com/libnyanpasu/nyanpasu-slint', rev = 'a1377aad9481102ebcdbff9259cd3900d3cee5db' }
+nyanpasu-material = { git = 'https://github.com/libnyanpasu/nyanpasu-slint', rev = 'a1377aad9481102ebcdbff9259cd3900d3cee5db', features = [
   'ripple'
 ] }
-nyanpasu-slint = { git = 'https://github.com/libnyanpasu/nyanpasu-slint', rev = '432194b727e4902b872dabf4279b4a72f2206657' }
-nyanpasu-theme = { git = 'https://github.com/libnyanpasu/nyanpasu-slint', rev = '432194b727e4902b872dabf4279b4a72f2206657' }
+nyanpasu-slint = { git = 'https://github.com/libnyanpasu/nyanpasu-slint', rev = 'a1377aad9481102ebcdbff9259cd3900d3cee5db' }
+nyanpasu-theme = { git = 'https://github.com/libnyanpasu/nyanpasu-slint', rev = 'a1377aad9481102ebcdbff9259cd3900d3cee5db' }
 
 # --- forks ---
 # `rev` values are the commits Cargo.lock already resolved.

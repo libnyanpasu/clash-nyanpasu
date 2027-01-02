@@ -1,4 +1,4 @@
-import { Button, ButtonKind, IconName, Progress, StatusKind, StepMark, StepState, Theme } from "@nyanpasu-material";
+import { Button, ButtonKind, Icons, LinearProgress, StatusIconKind, StepMark, StepState, Theme } from "@nyanpasu-material";
 import { Caption, Header, Path } from "parts.slint";
 
 // One "from → to" line of the plan: a directory's label and its two locations.
@@ -61,8 +61,8 @@ export component RelocationWindow inherits Window {
         padding: 24px;
         spacing: 16px;
         Header {
-            kind: root.failed ? StatusKind.error : StatusKind.info;
-            symbol: root.failed ? IconName.priority-high : IconName.drive-file-move;
+            kind: root.failed ? StatusIconKind.error : StatusIconKind.info;
+            symbol: root.failed ? Icons.priority-high : Icons.drive-file-move;
             heading: root.failed ? root.failed-heading : root.heading;
         }
         VerticalLayout {
@@ -94,7 +94,7 @@ export component RelocationWindow inherits Window {
         }
         if !root.failed: VerticalLayout {
             spacing: 6px;
-            Progress { value: root.progress; indeterminate: root.progress < 0; label: root.heading; }
+            LinearProgress { value: root.progress; indeterminate: root.progress < 0; label: root.heading; }
             HorizontalLayout {
                 spacing: 8px;
                 Caption { text: root.progress-label; horizontal-stretch: 0; }
@@ -133,7 +133,7 @@ export component RelocationWindow inherits Window {
                 enabled: root.can-cancel && !root.cancelling;
                 clicked => { root.cancel(); }
             }
-            if root.failed && root.has-log: Button { text: root.view-log-label; kind: ButtonKind.text; clicked => { root.view-log(); } }
+            if root.failed && root.has-log: Button { text: root.view-log-label; kind: ButtonKind.basic; clicked => { root.view-log(); } }
             if root.failed: Button { text: root.continue-label; clicked => { root.continue-startup(); } }
         }
     }

@@ -1,17 +1,17 @@
-import { IconName, StatusKind, StatusShape, Theme } from "@nyanpasu-material";
+import { StatusIcon, StatusIconKind, Theme } from "@nyanpasu-material";
 import { LogView } from "@nyanpasu-slint";
 
 // What the window is about: its icon, a title and what happened.
 export component Header inherits HorizontalLayout {
-    in property <StatusKind> kind;
-    in property <IconName> symbol;
+    in property <StatusIconKind> kind;
+    in property <image> symbol;
     in property <string> heading;
     in property <string> description;
     spacing: 16px;
 
     VerticalLayout {
         alignment: start;
-        StatusShape {
+        StatusIcon {
             kind: root.kind;
             icon: root.symbol;
         }

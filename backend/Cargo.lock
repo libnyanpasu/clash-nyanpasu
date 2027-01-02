@@ -1928,7 +1928,7 @@ dependencies = [
  "webview2-com",
  "whoami",
  "window-vibrancy 0.9.0",
- "windows-core 0.62.2",
+ "windows-core 0.101.0",
  "windows-registry 0.101.0",
  "windows-sys 0.101.0",
  "winreg 0.56.0",

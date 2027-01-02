@@ -104,6 +104,31 @@ Applies to the footers and bodies of `Dialog`, `AlertDialog`, `Modal` cards and 
 - When a footer holds more than the confirm/cancel pair, keep that pair trailing, move the others to the leading edge and separate the two groups with a `flex-1` spacer.
 - Make a secondary action whose icon is unambiguous (reset, copy, open externally) an icon-only button with `aria-label` and `title`.
 
+## Two-target rows
+
+A grouped list row has one target unless a second, independent control belongs beside it:
+
+- **`ItemAction`** — one target. The whole row opens a subpage, dialog, or action, with a chevron at the trailing edge.
+- **`ItemSplitSwitch`** — two targets. The row opens the feature's detail page and the trailing `Switch` turns it on or off (blocking the detail target while off unless `allowActionWhenUnchecked` is set).
+- **`ItemSplitAction`** — two targets. The row opens a subpage and the trailing zone holds the one next action for that item (a `Button`, separated by a vertical divider). Pointer input on the control zone never triggers the row or its ripple, and disabling the button never disables the row.
+
+Follow these rules when composing two-target rows:
+
+- Give the trailing action buttons in a list equal minimum width (`min-w-24` on `size="sm"` tonal buttons) so the vertical dividers line up down the group, and keep their labels visible on narrow windows.
+- Omit `trailing` when there is no next action (for example on an already active item or when the caller lacks permission): a one-target row shows no divider, and the chevron sits at the trailing edge.
+- Use a dedicated subpage instead of a dialog when a row opens a choice list that has its own actions, notices, or unsaved-draft flow (`FloatingSaveDock` and `UnsavedLeaveGuard`).
+
+## Layout stability
+
+Nothing in a live list or status card should pop in, pop out, or shift surrounding rows abruptly:
+
+- Animate every height or width change, appearance, and disappearance. Use `AnimatedItem` inside `AnimatePresence` for vertical expansion and collapse (progress areas, alerts, notices, inline action bars), `AnimatedHeight` around text that may start or stop wrapping, `ActionSwap` / `ActionSwapText` for labels or buttons replaced in place, and `M3E_MOTION` springs for width or scale transitions such as a split-row control zone entering or leaving.
+- Key a swap by what the content means, not by its text: a byte counter ticks in place, and only the next step of the download rolls in.
+- Put the gap of a collapsible block inside it (`<div className="pt-4">`), not in the parent's `gap-*`, which would snap when the block unmounts.
+- Keep `initial={false}` on `AnimatePresence` so initial mounts settle directly in place without replaying entrance transitions.
+- Respect `prefers-reduced-motion`: collapse spatial and height transitions to `M3E_MOTION.instant` (`duration: 0`) rather than leaving motion running.
+- Reserve `Skeleton` placeholders for the first load when no value is known yet. During a refresh or update check, keep the known content in place at its settled height and dim it subtly (`opacity-60`) instead of swapping in skeletons.
+
 ## Floating actions and FAB hierarchy
 
 Keep floating corner and bottom actions on four distinct tiers (mirrored live in `frontend/gallery` under `#patterns/floating-actions`):

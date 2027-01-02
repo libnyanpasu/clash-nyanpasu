@@ -1,6 +1,5 @@
-// The fixed drawer overlay blocks clicks on other slots through the exit.
 import '@/assets/styles/tailwind.css'
-import { useState, type ReactNode } from 'react'
+import { useState, type AnchorHTMLAttributes, type ReactNode } from 'react'
 import { expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { page, userEvent } from 'vitest/browser'
@@ -14,9 +13,12 @@ import {
 } from '@/components/activity/bridges/core-download'
 import { CapabilitiesProvider } from '@/components/auth/capabilities'
 import { BlockTaskProvider } from '@/components/providers/block-task-provider'
+import { UnsavedDraftProvider } from '@/components/providers/unsaved-draft-provider'
 import { m } from '@/paraglide/messages'
 import { ClashCores } from '@nyanpasu/query'
+import type { ClashCore_Serialize as ClashCore } from '@nyanpasu/rpc/types'
 import CoreManagerCard from '../src/pages/(main)/main/settings/clash/core-manager/_modules/core-manager-card'
+import { CoreVariantView } from '../src/pages/(main)/main/settings/clash/core-manager/$core/index'
 import { controls, terminal } from './activity-fixtures'
 import { DEFAULT_TEST_CAPABILITIES } from './query-provider'
 
@@ -60,9 +62,22 @@ const state = vi.hoisted(() => ({
   inspectUpdater: vi.fn(async () => ({ state: { failed: 'disk full' } })),
   queryPending: false,
   queryFetching: false,
-  currentCore: 'mihomo',
+  currentCore: 'mihomo' as ClashCore,
   coreKind: 'running',
-  cores: {
+  cores: {} as Record<string, Record<string, unknown>>,
+  setVariant: vi.fn(
+    async (_payload?: { coreType: string; tags: string[] }) => null,
+  ),
+  updateCore: vi.fn(async (_core?: string) => 1),
+  refetchVersions: vi.fn(async () => state.cores),
+  switchCore: vi.fn(async (_core: string) => null),
+  navigate: vi.fn((_href: string) => {}),
+  message: vi.fn(),
+}))
+
+function resetInvalidCores() {
+  state.currentCore = 'mihomo'
+  state.cores = {
     mihomo: {
       name: 'Mihomo',
       slot: { version: null as string | null, source: 'invalid' },
@@ -73,25 +88,57 @@ const state = vi.hoisted(() => ({
       slot: { version: null as string | null, source: 'invalid' },
       offer: { version: 'alpha-3c27aca' },
     },
-  },
-  setVariant: vi.fn(async () => null),
-  updateCore: vi.fn(async () => 1),
-  refetchVersions: vi.fn(async () => state.cores),
-  switchCore: vi.fn(async (_core: string) => null),
-  message: vi.fn(),
-}))
+  }
+}
+
+resetInvalidCores()
 
 vi.mock('@tanstack/react-router', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tanstack/react-router')>()),
+  useBlocker: () => ({
+    status: 'idle',
+    proceed: vi.fn(),
+    reset: vi.fn(),
+  }),
   Link: ({
     to,
+    params,
     search,
+    onClick,
     children,
-  }: {
+    ...rest
+  }: AnchorHTMLAttributes<HTMLAnchorElement> & {
     to: string
-    search: Record<string, string>
-    children: ReactNode
-  }) => <a href={`${to}?${new URLSearchParams(search)}`}>{children}</a>,
+    params?: Record<string, string>
+    search?: Record<string, string>
+  }) => {
+    const resolvedPath = to.replace(
+      /\$(\w+)/g,
+      (_, key: string) => params?.[key] ?? `$${key}`,
+    )
+    const href = search
+      ? `${resolvedPath}?${new URLSearchParams(search)}`
+      : resolvedPath
+
+    return (
+      <a
+        href={href}
+        onClick={(event) => {
+          event.preventDefault()
+          onClick?.(event)
+          if (
+            !event.defaultPrevented ||
+            event.currentTarget.getAttribute('aria-disabled') !== 'true'
+          ) {
+            state.navigate(href)
+          }
+        }}
+        {...rest}
+      >
+        {children}
+      </a>
+    )
+  },
 }))
 
 vi.mock('@nyanpasu/platform/react', async (importOriginal) => ({
@@ -118,7 +165,7 @@ vi.mock('@nyanpasu/query', async (importOriginal) => ({
     inspectUpdater: state.inspectUpdater,
     upsert: { mutateAsync: state.switchCore, isPending: false },
     restartSidecar: vi.fn(),
-    fetchRemote: { mutateAsync: vi.fn(), isPending: false },
+    fetchRemote: { mutateAsync: vi.fn(), isPending: false, isError: false },
   }),
   useCoreView: () => ({ view: { kind: state.coreKind } }),
   useDeleteClashConnections: () => ({ mutateAsync: vi.fn() }),
@@ -130,28 +177,47 @@ vi.mock('@/paraglide/messages', () => ({
   m: new Proxy({}, { get: (_, key: string) => () => key }),
 }))
 
-test('the current core panel and unselected cores expose a reinstall action after a failed version read', async ({
+function wrapProviders(children: ReactNode) {
+  return (
+    <TooltipProvider>
+      <ToastProvider>
+        <UnsavedDraftProvider>
+          <BlockTaskProvider>
+            <ActivityProvider>
+              <CoreDownloads>{children}</CoreDownloads>
+            </ActivityProvider>
+          </BlockTaskProvider>
+        </UnsavedDraftProvider>
+      </ToastProvider>
+    </TooltipProvider>
+  )
+}
+
+function renderList(
+  wrapper: typeof AllPermissions = AllPermissions,
+  children: ReactNode = <CoreManagerCard />,
+) {
+  return render(wrapProviders(children), { wrapper })
+}
+
+function renderVariant(
+  core: ClashCore,
+  wrapper: typeof AllPermissions = AllPermissions,
+) {
+  return render(wrapProviders(<CoreVariantView core={core} />), { wrapper })
+}
+
+test('the current core panel and unselected damaged cores expose a reinstall action after a failed version read', async ({
   onTestFinished,
 }) => {
+  resetInvalidCores()
   state.updateCore.mockClear()
   state.message.mockClear()
 
-  const view = await render(
-    <TooltipProvider>
-      <ToastProvider>
-        <BlockTaskProvider>
-          <ActivityProvider>
-            <CoreDownloads>
-              <CoreManagerCard />
-            </CoreDownloads>
-          </ActivityProvider>
-        </BlockTaskProvider>
-      </ToastProvider>
-    </TooltipProvider>,
-    { wrapper: AllPermissions },
-  )
+  const view = await renderList()
   onTestFinished(async () => view.unmount())
 
+  // Current core hero offers Reinstall Core; unselected damaged slot offers Reinstall.
   await expect
     .poll(
       () =>
@@ -159,20 +225,22 @@ test('the current core panel and unselected cores expose a reinstall action afte
           `[aria-label="${m.settings_clash_core_manager_card_reinstall_core()}"]`,
         ).length,
     )
-    .toBe(2)
+    .toBe(1)
+  expect(
+    view.container.querySelectorAll('[data-action="reinstall"]'),
+  ).toHaveLength(1)
   await expect
-    .poll(() => view.container.querySelectorAll(`span.text-error`).length)
+    .poll(() => view.container.querySelectorAll('span.text-error').length)
     .toBe(3)
 
   await view
     .getByLabelText(m.settings_clash_core_manager_card_reinstall_core())
-    .nth(0)
     .click()
   await expect.poll(() => state.updateCore.mock.calls.length).toBe(1)
   expect(state.updateCore).toHaveBeenCalledWith('mihomo')
 })
 
-test('equal versions do not add update actions to any core', async ({
+test('equal versions do not add update actions, and unused cores with updates still show Switch in the list', async ({
   onTestFinished,
 }) => {
   state.currentCore = 'mihomo'
@@ -182,26 +250,18 @@ test('equal versions do not add update actions to any core', async ({
       slot: { version: 'v0.22.0', source: 'managed' },
       offer: { version: '0.22.0' },
     },
+    'clash-rs': {
+      name: 'ClashRS',
+      slot: { version: '0.9.4', source: 'managed' },
+      offer: { version: '0.9.6' },
+    },
     'meow-alpha': {
       name: 'Meow Alpha',
       slot: { version: '0.22.0-alpha+3c27aca', source: 'managed' },
       offer: { version: 'alpha-3c27aca' },
     },
   }
-  const view = await render(
-    <TooltipProvider>
-      <ToastProvider>
-        <BlockTaskProvider>
-          <ActivityProvider>
-            <CoreDownloads>
-              <CoreManagerCard />
-            </CoreDownloads>
-          </ActivityProvider>
-        </BlockTaskProvider>
-      </ToastProvider>
-    </TooltipProvider>,
-    { wrapper: AllPermissions },
-  )
+  const view = await renderList()
   onTestFinished(async () => view.unmount())
 
   expect(
@@ -209,24 +269,30 @@ test('equal versions do not add update actions to any core', async ({
       `[aria-label="${m.settings_clash_core_manager_card_click_to_update()}"]`,
     ),
   ).toHaveLength(0)
+
+  const clashRsRow = view.container.querySelector<HTMLElement>(
+    '[data-slot="core-manager-slot"][data-core="clash-rs"]',
+  )!
+  expect(clashRsRow.textContent).toContain('0.9.4')
+  expect(clashRsRow.textContent).toContain('0.9.6')
+
+  const rowButton = clashRsRow.querySelector<HTMLButtonElement>(
+    '[data-slot="core-manager-row-action"]',
+  )!
+  expect(rowButton.dataset.action).toBe('switch')
+  expect(rowButton.textContent).toContain(
+    m.settings_clash_core_manager_card_switch_action(),
+  )
+  expect(rowButton.textContent).not.toContain(
+    m.settings_clash_core_manager_card_update_action(),
+  )
 })
 
-test('a pending core operation disables every core action until it settles', async ({
+test('a pending core operation disables every action button while leaving detail rows navigable', async ({
   onTestFinished,
 }) => {
-  state.currentCore = 'mihomo'
-  state.cores = {
-    mihomo: {
-      name: 'Mihomo',
-      slot: { version: null, source: 'invalid' },
-      offer: { version: 'v1.19.32' },
-    },
-    'meow-alpha': {
-      name: 'Meow Alpha',
-      slot: { version: null, source: 'invalid' },
-      offer: { version: 'alpha-3c27aca' },
-    },
-  }
+  resetInvalidCores()
+  state.navigate.mockClear()
   let releaseUpdate = () => {}
   state.updateCore.mockImplementationOnce(
     () =>
@@ -234,41 +300,42 @@ test('a pending core operation disables every core action until it settles', asy
         releaseUpdate = () => resolve(1)
       }),
   )
-  const view = await render(
-    <TooltipProvider>
-      <ToastProvider>
-        <BlockTaskProvider>
-          <ActivityProvider>
-            <CoreDownloads>
-              <CoreManagerCard />
-            </CoreDownloads>
-          </ActivityProvider>
-        </BlockTaskProvider>
-      </ToastProvider>
-    </TooltipProvider>,
-    { wrapper: AllPermissions },
-  )
+  const view = await renderList()
   onTestFinished(async () => view.unmount())
 
   const reinstallLabel = m.settings_clash_core_manager_card_reinstall_core()
-  await view.getByLabelText(reinstallLabel).nth(0).click()
+  await view.getByLabelText(reinstallLabel).click()
 
-  const coreActions =
-    'button:not([disabled]):not([data-slot="connected-button-group-item"])'
+  const enabledActionButtons = 'button:not([disabled])'
 
   await expect
-    .poll(() => view.container.querySelectorAll(coreActions).length)
+    .poll(() => view.container.querySelectorAll(enabledActionButtons).length)
     .toBe(0)
-  expect(
-    view.container.querySelectorAll(
-      `[aria-label="${reinstallLabel}"]:not([disabled])`,
-    ),
-  ).toHaveLength(0)
+
+  // Clicking a disabled row action does not navigate, while clicking the row itself still does.
+  const meowSlot = view.container.querySelector<HTMLElement>(
+    '[data-slot="core-manager-slot"][data-core="meow-alpha"]',
+  )!
+  const disabledAction = meowSlot.querySelector<HTMLButtonElement>(
+    '[data-slot="core-manager-row-action"]',
+  )!
+  expect(disabledAction.disabled).toBe(true)
+  disabledAction.click()
+  expect(state.navigate).not.toHaveBeenCalled()
+
+  const detailLink = meowSlot.querySelector<HTMLAnchorElement>(
+    '[data-slot="core-manager-core"]',
+  )!
+  expect(detailLink.getAttribute('aria-disabled')).toBeNull()
+  detailLink.click()
+  expect(state.navigate).toHaveBeenCalledWith(
+    '/main/settings/clash/core-manager/meow-alpha',
+  )
 
   releaseUpdate()
 
   await expect
-    .poll(() => view.container.querySelectorAll(coreActions).length)
+    .poll(() => view.container.querySelectorAll(enabledActionButtons).length)
     .toBeGreaterThan(0)
 })
 
@@ -276,20 +343,7 @@ test('the first load shows every core family and icon with only version skeleton
   onTestFinished,
 }) => {
   state.queryPending = true
-  const view = await render(
-    <TooltipProvider>
-      <ToastProvider>
-        <BlockTaskProvider>
-          <ActivityProvider>
-            <CoreDownloads>
-              <CoreManagerCard />
-            </CoreDownloads>
-          </ActivityProvider>
-        </BlockTaskProvider>
-      </ToastProvider>
-    </TooltipProvider>,
-    { wrapper: AllPermissions },
-  )
+  const view = await renderList()
   onTestFinished(async () => {
     state.queryPending = false
     await view.unmount()
@@ -320,7 +374,8 @@ test('checking for updates keeps every row at its settled height', async ({
 }) => {
   const previous = state.cores
   const missing = { version: null, source: 'missing', blocked: 'missing' }
-  const cores = {
+  state.currentCore = 'mihomo'
+  state.cores = {
     mihomo: {
       name: 'Mihomo',
       slot: { version: '1.19.36', source: 'bundled' },
@@ -341,9 +396,7 @@ test('checking for updates keeps every row at its settled height', async ({
       offer: { version: 'alpha-3c27aca' },
     },
   }
-  state.currentCore = 'mihomo'
-  state.cores = cores
-  const view = await renderSlots(true, false)
+  const view = await renderList()
   onTestFinished(async () => {
     state.cores = previous
     state.queryFetching = false
@@ -361,7 +414,7 @@ test('checking for updates keeps every row at its settled height', async ({
   expect(settled).toHaveLength(Object.keys(ClashCores).length + 1)
 
   state.queryFetching = true
-  await view.rerender(slotsTree(false))
+  await view.rerender(wrapProviders(<CoreManagerCard />))
 
   expect(heights()).toEqual(settled)
   expect(
@@ -369,62 +422,185 @@ test('checking for updates keeps every row at its settled height', async ({
   ).toBeNull()
 })
 
-test('the remaining cores can be selected', async ({ onTestFinished }) => {
-  state.currentCore = 'mihomo'
-  state.switchCore.mockClear()
-  const view = await render(
-    <TooltipProvider>
-      <ToastProvider>
-        <BlockTaskProvider>
-          <ActivityProvider>
-            <CoreDownloads>
-              <CoreManagerCard />
-            </CoreDownloads>
-          </ActivityProvider>
-        </BlockTaskProvider>
-      </ToastProvider>
-    </TooltipProvider>,
-    { wrapper: AllPermissions },
-  )
-  onTestFinished(async () => view.unmount())
-
-  for (const core of Object.keys(ClashCores) as (keyof typeof ClashCores)[]) {
-    if (core === state.currentCore) continue
-    await view.container
-      .querySelector<HTMLElement>(`[data-core="${core}"]`)!
-      .click()
-    await expect.poll(() => state.switchCore.mock.lastCall?.[0]).toBe(core)
-  }
-})
-
-test('the current core cannot be selected again', async ({
+test('row click navigates to the variant subpage while trailing buttons act per state without navigating', async ({
   onTestFinished,
 }) => {
   state.currentCore = 'mihomo'
   state.switchCore.mockClear()
-  const view = await render(
-    <TooltipProvider>
-      <ToastProvider>
-        <BlockTaskProvider>
-          <ActivityProvider>
-            <CoreDownloads>
-              <CoreManagerCard />
-            </CoreDownloads>
-          </ActivityProvider>
-        </BlockTaskProvider>
-      </ToastProvider>
-    </TooltipProvider>,
-    { wrapper: AllPermissions },
-  )
+  state.updateCore.mockClear()
+  state.navigate.mockClear()
+
+  const missing = { version: null, source: 'missing', blocked: 'missing' }
+  state.cores = {
+    mihomo: {
+      name: 'Mihomo',
+      slot: { version: '1.19.36', source: 'bundled' },
+      offer: { version: 'v1.19.36' },
+    },
+    'mihomo-alpha': {
+      name: 'Mihomo Alpha',
+      slot: missing,
+      offer: { version: 'alpha-4f2c1d0', blocked: null },
+    },
+    'clash-rs': {
+      name: 'ClashRS',
+      slot: { version: '0.9.4', source: 'managed' },
+      offer: { version: '0.9.6', blocked: null },
+    },
+    'clash-rs-alpha': {
+      name: 'ClashRS Alpha',
+      slot: {
+        version: '0.9.5-alpha',
+        source: 'managed',
+        blocked: 'unsupported_slot',
+      },
+      offer: { version: '0.9.5-alpha', blocked: null },
+    },
+    meow: {
+      name: 'Meow',
+      slot: { version: null, source: 'invalid', blocked: 'invalid_record' },
+      offer: { version: '0.33.0', blocked: null },
+    },
+    'meow-alpha': {
+      name: 'Meow Alpha',
+      slot: missing,
+      offer: { version: null, blocked: 'unsupported_slot' },
+    },
+  }
+
+  const view = await renderList()
   onTestFinished(async () => view.unmount())
 
-  const current = view.container.querySelector<HTMLElement>(
-    '[data-core="mihomo"]',
-  )!
-  expect(current).toHaveAttribute('aria-pressed', 'true')
-  current.click()
+  const slotOf = (core: ClashCore) =>
+    view.container.querySelector<HTMLElement>(
+      `[data-slot="core-manager-slot"][data-core="${core}"]`,
+    )!
+  const actionOf = (core: ClashCore) =>
+    slotOf(core).querySelector<HTMLButtonElement>(
+      '[data-slot="core-manager-row-action"]',
+    )
+  const linkOf = (core: ClashCore) =>
+    slotOf(core).querySelector<HTMLAnchorElement>(
+      '[data-slot="core-manager-core"]',
+    )!
 
+  // In use: no button, no divider; row navigates without switching.
+  expect(actionOf('mihomo')).toBeNull()
+  expect(
+    slotOf('mihomo').querySelector('[data-slot="item-split-action-divider"]'),
+  ).toBeNull()
+  linkOf('mihomo').click()
+  expect(state.navigate).toHaveBeenLastCalledWith(
+    '/main/settings/clash/core-manager/mihomo',
+  )
   expect(state.switchCore).not.toHaveBeenCalled()
+
+  // Installed and unused: Switch button acts without navigating; row link navigates without switching.
+  expect(actionOf('clash-rs')?.dataset.action).toBe('switch')
+  state.navigate.mockClear()
+  actionOf('clash-rs')!.click()
+  await expect.poll(() => state.switchCore.mock.lastCall?.[0]).toBe('clash-rs')
+  expect(state.navigate).not.toHaveBeenCalled()
+
+  state.switchCore.mockClear()
+  linkOf('clash-rs').click()
+  expect(state.navigate).toHaveBeenLastCalledWith(
+    '/main/settings/clash/core-manager/clash-rs',
+  )
+  expect(state.switchCore).not.toHaveBeenCalled()
+
+  // Missing with offer: description is just missing label, action is Download.
+  expect(slotOf('mihomo-alpha').textContent).toContain(
+    m.settings_clash_core_manager_missing(),
+  )
+  expect(actionOf('mihomo-alpha')?.dataset.action).toBe('download')
+  state.navigate.mockClear()
+  actionOf('mihomo-alpha')!.click()
+  await expect
+    .poll(() => state.updateCore.mock.lastCall?.[0])
+    .toBe('mihomo-alpha')
+  expect(state.navigate).not.toHaveBeenCalled()
+
+  // Damaged record: action is Reinstall.
+  expect(actionOf('meow')?.dataset.action).toBe('reinstall')
+  state.updateCore.mockClear()
+  state.navigate.mockClear()
+  actionOf('meow')!.click()
+  await expect.poll(() => state.updateCore.mock.lastCall?.[0]).toBe('meow')
+  expect(state.navigate).not.toHaveBeenCalled()
+
+  // Installed-but-blocked for another reason: no Switch button, blocked reason stays visible.
+  expect(actionOf('clash-rs-alpha')).toBeNull()
+  expect(
+    slotOf('clash-rs-alpha').querySelector('[data-slot="core-slot-blocked"]')
+      ?.textContent,
+  ).toContain(m.error_runtime_core_unsupported_slot())
+
+  // Missing with blocked offer: no Download button.
+  expect(actionOf('meow-alpha')).toBeNull()
+})
+
+test('row height passes through intermediate values when download progress expands', async ({
+  onTestFinished,
+}) => {
+  state.currentCore = 'mihomo'
+  state.cores = {
+    mihomo: {
+      name: 'Mihomo',
+      slot: { version: '1.19.36', source: 'bundled' },
+      offer: { version: '1.19.36' },
+    },
+    'mihomo-alpha': {
+      name: 'Mihomo Alpha',
+      slot: { version: null, source: 'missing', blocked: 'missing' },
+      offer: { version: 'alpha-4f2c1d0', blocked: null },
+    },
+  }
+
+  let releaseDownload = () => {}
+  state.updateCore.mockImplementationOnce(
+    () =>
+      new Promise<number>((resolve) => {
+        releaseDownload = () => resolve(7)
+      }),
+  )
+
+  const view = await renderList()
+  onTestFinished(async () => {
+    releaseDownload()
+    await view.unmount()
+  })
+
+  const row = view.container.querySelector<HTMLElement>(
+    '[data-slot="core-manager-slot"][data-core="mihomo-alpha"]',
+  )!
+  const initialHeight = row.getBoundingClientRect().height
+
+  const observed: number[] = []
+  let sampling = true
+  const sample = () => {
+    observed.push(row.getBoundingClientRect().height)
+    if (sampling) {
+      requestAnimationFrame(sample)
+    }
+  }
+  const rafId = requestAnimationFrame(sample)
+
+  row
+    .querySelector<HTMLButtonElement>('[data-slot="core-manager-row-action"]')!
+    .click()
+
+  await expect
+    .poll(() => row.getBoundingClientRect().height)
+    .toBeGreaterThan(initialHeight + 20)
+
+  sampling = false
+  cancelAnimationFrame(rafId)
+
+  const finalHeight = row.getBoundingClientRect().height
+  expect(
+    observed.some((h) => h > initialHeight + 1 && h < finalHeight - 1),
+  ).toBe(true)
 })
 
 test.for([
@@ -435,21 +611,9 @@ test.for([
 ])(
   'the current core panel is tinted and animated by a $kind core',
   async ({ kind, tone, shape }, { onTestFinished }) => {
+    resetInvalidCores()
     state.coreKind = kind
-    const view = await render(
-      <TooltipProvider>
-        <ToastProvider>
-          <BlockTaskProvider>
-            <ActivityProvider>
-              <CoreDownloads>
-                <CoreManagerCard />
-              </CoreDownloads>
-            </ActivityProvider>
-          </BlockTaskProvider>
-        </ToastProvider>
-      </TooltipProvider>,
-      { wrapper: AllPermissions },
-    )
+    const view = await renderList()
     onTestFinished(async () => {
       state.coreKind = 'running'
       await view.unmount()
@@ -496,17 +660,7 @@ test.for([
     const control = controls()
     const tree = () => (
       <Controls value={{ ...control }}>
-        <ToastProvider>
-          <TooltipProvider>
-            <BlockTaskProvider>
-              <ActivityProvider>
-                <CoreDownloads>
-                  <CoreManagerCard />
-                </CoreDownloads>
-              </ActivityProvider>
-            </BlockTaskProvider>
-          </TooltipProvider>
-        </ToastProvider>
+        {wrapProviders(<CoreManagerCard />)}
       </Controls>
     )
     const view = await render(tree(), {
@@ -571,17 +725,7 @@ test('download survives leaving core manager', async ({ onTestFinished }) => {
   const control = controls()
   state.refetchVersions.mockClear()
   const tree = () => (
-    <Controls value={{ ...control }}>
-      <ToastProvider>
-        <BlockTaskProvider>
-          <ActivityProvider>
-            <CoreDownloads>
-              <Screen />
-            </CoreDownloads>
-          </ActivityProvider>
-        </BlockTaskProvider>
-      </ToastProvider>
-    </Controls>
+    <Controls value={{ ...control }}>{wrapProviders(<Screen />)}</Controls>
   )
   const view = await render(tree())
   onTestFinished(() => view.unmount())
@@ -595,20 +739,25 @@ test('download survives leaving core manager', async ({ onTestFinished }) => {
   expect(control.snackbar).toHaveBeenCalledOnce()
 })
 
-test('a host without remote versions or updates still switches cores', async ({
+test('a host without remote versions or updates still switches installed cores', async ({
   onTestFinished,
 }) => {
   state.currentCore = 'mihomo'
   state.cores = {
     mihomo: {
       name: 'Mihomo',
-      slot: { version: null, source: 'invalid' },
+      slot: { version: 'v1.19.32', source: 'bundled' },
       offer: { version: 'v1.19.32' },
     },
     'meow-alpha': {
       name: 'Meow Alpha',
-      slot: { version: null, source: 'invalid' },
+      slot: { version: 'alpha-3c27aca', source: 'managed' },
       offer: { version: 'alpha-3c27aca' },
+    },
+    meow: {
+      name: 'Meow',
+      slot: { version: null, source: 'invalid' },
+      offer: { version: '0.33.0' },
     },
   }
   state.switchCore.mockClear()
@@ -620,38 +769,29 @@ test('a host without remote versions or updates still switches cores', async ({
       allowed: command.allowed && !unavailable.includes(command.name),
     })),
   }
-  const view = await render(
-    <TooltipProvider>
-      <ToastProvider>
-        <BlockTaskProvider>
-          <ActivityProvider>
-            <CoreDownloads>
-              <CoreManagerCard />
-            </CoreDownloads>
-          </ActivityProvider>
-        </BlockTaskProvider>
-      </ToastProvider>
-    </TooltipProvider>,
-    { wrapper: withCapabilities(restricted) },
-  )
+  const view = await renderList(withCapabilities(restricted))
   onTestFinished(async () => view.unmount())
 
   expect(
     view.container.querySelectorAll(
-      `[aria-label="${m.settings_clash_core_manager_card_reinstall_core()}"]`,
+      '[data-action="reinstall"], [data-action="download"]',
     ),
   ).toHaveLength(0)
   expect(view.container.textContent).not.toContain(
     m.settings_clash_core_manager_card_fetch_remote(),
   )
 
-  view.container.querySelector<HTMLElement>('[data-core="meow-alpha"]')!.click()
+  const switchButton = view.container.querySelector<HTMLButtonElement>(
+    '[data-slot="core-manager-slot"][data-core="meow-alpha"] [data-slot="core-manager-row-action"]',
+  )!
+  expect(switchButton.dataset.action).toBe('switch')
+  switchButton.click()
   await expect
     .poll(() => state.switchCore.mock.lastCall?.[0])
     .toBe('meow-alpha')
 })
 
-function slotView(
+function setupSlotData(
   desktop: boolean,
   saved: string[],
   {
@@ -678,83 +818,62 @@ function slotView(
     checksum: 'authoritative',
   }
   state.currentCore = 'mihomo'
-  Object.assign(state.cores.mihomo, {
-    slot,
-    offer: summary,
-    installedTags,
-    catalog: desktop
-      ? {
-          summary,
-          selected_tags: saved,
-          updated_at: '2026-12-26T00:00:00Z',
-          variants: [
-            base,
-            {
-              ...base,
-              tags: [
-                stable,
-                { id: 'cpu:v3', name: 'x86-64-v3', description: 'AVX2' },
-              ],
-              checksum: 'parsed',
-            },
-            {
-              ...base,
-              tags: [stable, { id: 'cpu:v4', name: 'x86-64-v4' }],
-              blocked: 'unsupported_slot',
-            },
-          ],
-        }
-      : undefined,
-  })
-  Object.assign(state.cores['meow-alpha'], {
-    slot: {
-      ...slot,
-      core: 'meow-alpha',
-      selected: false,
-      source: 'missing',
-      blocked: 'missing',
+  state.cores = {
+    mihomo: {
+      name: 'Mihomo',
+      slot,
+      offer: summary,
+      installedTags,
+      catalog: desktop
+        ? {
+            summary,
+            selected_tags: saved,
+            updated_at: '2026-12-26T00:00:00Z',
+            variants: [
+              base,
+              {
+                ...base,
+                tags: [
+                  stable,
+                  { id: 'cpu:v3', name: 'x86-64-v3', description: 'AVX2' },
+                ],
+                checksum: 'parsed',
+              },
+              {
+                ...base,
+                tags: [stable, { id: 'cpu:v4', name: 'x86-64-v4' }],
+                blocked: 'unsupported_slot',
+              },
+            ],
+          }
+        : undefined,
     },
-  })
+    'meow-alpha': {
+      name: 'Meow Alpha',
+      slot: {
+        ...slot,
+        core: 'meow-alpha',
+        selected: false,
+        source: 'missing',
+        blocked: 'missing',
+      },
+    },
+  }
   state.switchCore.mockClear()
   state.updateCore.mockClear()
-  return renderSlots(desktop, !blocked)
-}
-
-function slotsTree(repair: boolean) {
-  return (
-    <TooltipProvider>
-      <ToastProvider>
-        <BlockTaskProvider>
-          <ActivityProvider>
-            <CoreDownloads>
-              <CoreManagerCard repair={repair} />
-            </CoreDownloads>
-          </ActivityProvider>
-        </BlockTaskProvider>
-      </ToastProvider>
-    </TooltipProvider>
-  )
-}
-
-function renderSlots(desktop: boolean, repair: boolean) {
   state.setVariant.mockClear()
-
-  return render(slotsTree(repair), {
-    wrapper: desktop
-      ? AllPermissions
-      : withCapabilities(DEFAULT_TEST_CAPABILITIES),
-  })
+  state.navigate.mockClear()
 }
 
-test('repair opens the selected slot dialog and saving a replacement never installs or switches it', async ({
+test('variant subpage warns on unavailable saved variant, raises save dock on draft, preserves draft across refetch, and saves or discards cleanly', async ({
   onTestFinished,
 }) => {
-  const view = await slotView(true, ['channel:stable', 'cpu:gone'])
+  setupSlotData(true, ['channel:stable', 'cpu:gone'])
+  const view = await renderVariant('mihomo')
   onTestFinished(async () => view.unmount())
-  const dialog = page.getByRole('dialog')
-  await expect.element(dialog).toBeVisible()
-  await expect.poll(() => dialog.element().textContent).toContain('cpu:gone')
-  expect(dialog.element().textContent).toContain(
+
+  await expect.poll(() => view.container.textContent).toContain('cpu:gone')
+  expect(view.container.textContent).toContain(
     m.settings_clash_core_manager_parsed(),
   )
   await expect
@@ -762,96 +881,155 @@ test('repair opens the selected slot dialog and saving a replacement never insta
     .toBeDisabled()
   await expect
     .element(
-      page.getByRole('button', {
-        name: m.settings_clash_core_manager_install(),
-        exact: true,
-      }),
+      view.container.querySelector<HTMLElement>('[data-slot="core-install"]')!,
     )
     .toBeDisabled()
+
+  // Selecting a replacement raises the floating save dock and disables install with save-first hint.
   await page.getByRole('radio', { name: /AVX2/ }).click()
   expect(state.setVariant).not.toHaveBeenCalled()
-  await page.getByText(m.settings_clash_core_manager_save()).click()
-  await expect.poll(() => state.setVariant.mock.calls.length).toBe(1)
-  expect(state.setVariant).toHaveBeenCalledWith({
+  await expect
+    .poll(() => document.querySelector('[data-slot="core-variant-save-dock"]'))
+    .not.toBeNull()
+  expect(view.container.textContent).toContain(
+    m.settings_clash_core_manager_save_before_install(),
+  )
+
+  // A background catalog refetch must not drop the user's draft.
+  state.cores = {
+    ...state.cores,
+    mihomo: {
+      ...state.cores.mihomo,
+      catalog: {
+        ...(state.cores.mihomo.catalog as Record<string, unknown>),
+        updated_at: '2026-12-27T00:00:00Z',
+      },
+    },
+  }
+  await view.rerender(wrapProviders(<CoreVariantView core="mihomo" />))
+  await expect
+    .element(page.getByRole('radio', { name: /AVX2/ }))
+    .toHaveAttribute('aria-checked', 'true')
+  expect(
+    document.querySelector('[data-slot="core-variant-save-dock"]'),
+  ).not.toBeNull()
+
+  // Discard clears the draft and hides the dock.
+  document
+    .querySelector<HTMLButtonElement>(
+      '[data-slot="core-variant-save-dock-discard"]',
+    )!
+    .click()
+  await expect
+    .poll(() => document.querySelector('[data-slot="core-variant-save-dock"]'))
+    .toBeNull()
+  await expect
+    .element(page.getByRole('radio', { name: /AVX2/ }))
+    .toHaveAttribute('aria-checked', 'false')
+
+  // Save failure shows an inline alert and keeps the draft.
+  state.setVariant.mockRejectedValueOnce(new Error('disk readonly'))
+  await page.getByRole('radio', { name: /AVX2/ }).click()
+  await expect
+    .poll(() =>
+      document.querySelector('[data-slot="core-variant-save-dock-apply"]'),
+    )
+    .not.toBeNull()
+  document
+    .querySelector<HTMLButtonElement>(
+      '[data-slot="core-variant-save-dock-apply"]',
+    )!
+    .click()
+  await expect
+    .poll(
+      () =>
+        view.container.querySelector('[data-slot="core-variant-error"]')
+          ?.textContent,
+    )
+    .toContain('disk readonly')
+  expect(
+    document.querySelector('[data-slot="core-variant-save-dock"]'),
+  ).not.toBeNull()
+
+  // Successful save clears the draft and never installs or switches.
+  document
+    .querySelector<HTMLButtonElement>(
+      '[data-slot="core-variant-save-dock-apply"]',
+    )!
+    .click()
+  await expect.poll(() => state.setVariant.mock.calls.length).toBe(2)
+  expect(state.setVariant).toHaveBeenLastCalledWith({
     coreType: 'mihomo',
     tags: ['channel:stable', 'cpu:v3'],
   })
+  await expect
+    .poll(() => document.querySelector('[data-slot="core-variant-save-dock"]'))
+    .toBeNull()
   expect(state.updateCore).not.toHaveBeenCalled()
   expect(state.switchCore).not.toHaveBeenCalled()
-
-  // Closing the dialog allows opening another slot's variant dialog cleanly.
-  await page.getByRole('button', { name: m.common_close() }).click()
-  await expect.element(dialog).not.toBeInTheDocument()
-
-  await view
-    .getByRole('button', {
-      name: `Meow Alpha ${m.settings_clash_core_manager_variants()}`,
-    })
-    .click()
-  await expect.element(dialog).toBeVisible()
-  await expect.poll(() => dialog.element().textContent).toContain('Meow Alpha')
 })
 
-test('bundled Mihomo keeps the base badge when the draft changes', async ({
+test('bundled Mihomo keeps the base badge when the draft changes and disables install until saved', async ({
   onTestFinished,
 }) => {
-  const view = await slotView(true, ['channel:stable'], {
+  setupSlotData(true, ['channel:stable'], {
     source: 'bundled',
     installedTags: [],
     version: '1.19.36',
   })
+  const view = await renderVariant('mihomo')
   onTestFinished(async () => view.unmount())
+
   const installed = page.getByRole('radio', {
     name: new RegExp(m.settings_clash_core_manager_installed()),
   })
   await expect.element(installed).toHaveAttribute('aria-checked', 'true')
-  await expect
-    .element(
-      page.getByRole('button', {
-        name: m.settings_clash_core_manager_reinstall(),
-        exact: true,
-      }),
-    )
-    .toBeEnabled()
+  const installBtn = view.container.querySelector<HTMLButtonElement>(
+    '[data-slot="core-install"]',
+  )!
+  expect(installBtn.disabled).toBe(false)
+  expect(installBtn.textContent).toContain(
+    m.settings_clash_core_manager_reinstall_action(),
+  )
+
   await installed.click()
   await userEvent.keyboard('{ArrowDown}')
   await expect
     .element(page.getByRole('radio', { name: /AVX2/ }))
     .toHaveAttribute('aria-checked', 'true')
   await expect.element(installed).toHaveAttribute('aria-checked', 'false')
-  await expect
-    .element(
-      page.getByRole('button', {
-        name: m.settings_clash_core_manager_save(),
-        exact: true,
-      }),
-    )
-    .toBeEnabled()
+  expect(installBtn.disabled).toBe(true)
+  expect(
+    document.querySelector('[data-slot="core-variant-save-dock-apply"]'),
+  ).not.toBeNull()
   expect(state.updateCore).not.toHaveBeenCalled()
 })
 
-test('an installed variant with a newer catalog release offers an update', async ({
+test('an installed variant with a newer catalog release offers an update in the subpage', async ({
   onTestFinished,
 }) => {
-  const view = await slotView(true, ['channel:stable'], { version: '1.19.35' })
+  setupSlotData(true, ['channel:stable'], { version: '1.19.35' })
+  const view = await renderVariant('mihomo')
   onTestFinished(async () => view.unmount())
-  await expect
-    .element(
-      page.getByRole('dialog').getByRole('button', {
-        name: m.settings_clash_core_manager_card_update_action(),
-        exact: true,
-      }),
-    )
-    .toBeEnabled()
+
+  const installBtn = view.container.querySelector<HTMLButtonElement>(
+    '[data-slot="core-install"]',
+  )!
+  expect(installBtn.disabled).toBe(false)
+  expect(installBtn.textContent).toContain(
+    m.settings_clash_core_manager_card_update_action(),
+  )
 })
 
 test('managed tags match regardless of order and allow an explicit reinstall', async ({
   onTestFinished,
 }) => {
-  const view = await slotView(true, ['channel:stable', 'cpu:v3'], {
+  setupSlotData(true, ['channel:stable', 'cpu:v3'], {
     installedTags: ['cpu:v3', 'channel:stable'],
   })
+  const view = await renderVariant('mihomo')
   onTestFinished(async () => view.unmount())
+
   await expect
     .element(
       page
@@ -859,12 +1037,13 @@ test('managed tags match regardless of order and allow an explicit reinstall', a
         .getByText(m.settings_clash_core_manager_installed()),
     )
     .toBeVisible()
-  await page
-    .getByRole('button', {
-      name: m.settings_clash_core_manager_reinstall(),
-      exact: true,
-    })
-    .click()
+  const installBtn = view.container.querySelector<HTMLButtonElement>(
+    '[data-slot="core-install"]',
+  )!
+  expect(installBtn.textContent).toContain(
+    m.settings_clash_core_manager_reinstall_action(),
+  )
+  installBtn.click()
   await expect.poll(() => state.updateCore.mock.calls.length).toBe(1)
   expect(state.updateCore).toHaveBeenCalledWith('mihomo')
 })
@@ -872,8 +1051,10 @@ test('managed tags match regardless of order and allow an explicit reinstall', a
 test('an explicit install can replace the same version with a different saved variant', async ({
   onTestFinished,
 }) => {
-  const view = await slotView(true, ['cpu:v3', 'channel:stable'])
+  setupSlotData(true, ['cpu:v3', 'channel:stable'])
+  const view = await renderVariant('mihomo')
   onTestFinished(async () => view.unmount())
+
   await expect
     .element(
       page.getByRole('radio', {
@@ -884,38 +1065,49 @@ test('an explicit install can replace the same version with a different saved va
   await expect
     .element(page.getByRole('radio', { name: /AVX2/ }))
     .toHaveAttribute('aria-checked', 'true')
-  await page
-    .getByRole('button', {
-      name: m.settings_clash_core_manager_install(),
-      exact: true,
-    })
-    .click()
+  const installBtn = view.container.querySelector<HTMLButtonElement>(
+    '[data-slot="core-install"]',
+  )!
+  expect(installBtn.textContent).toContain(
+    m.settings_clash_core_manager_card_download_action(),
+  )
+  installBtn.click()
   await expect.poll(() => state.updateCore.mock.calls.length).toBe(1)
   expect(state.updateCore).toHaveBeenCalledWith('mihomo')
   expect(state.setVariant).not.toHaveBeenCalled()
 })
 
-test('WebUI explains desktop-only downloads and cannot switch to a missing core', async ({
+test('WebUI explains desktop-only downloads on the subpage and omits download/switch buttons for missing cores', async ({
   onTestFinished,
 }) => {
-  const view = await slotView(false, [])
-  onTestFinished(async () => view.unmount())
-  const dialog = page.getByRole('dialog')
-  await expect.element(dialog).toBeVisible()
-  await expect
-    .poll(() => dialog.element().textContent)
-    .toContain(m.settings_clash_core_manager_desktop())
-  expect(document.querySelector('[role=radio]')).toBeNull()
+  setupSlotData(false, [])
+  const webUiWrapper = withCapabilities(DEFAULT_TEST_CAPABILITIES)
+  const listView = await renderList(webUiWrapper)
+  onTestFinished(async () => listView.unmount())
+
   expect(
-    view.container.querySelector('[data-core="meow-alpha"]'),
-  ).toBeDisabled()
-  expect(document.querySelector('[data-slot="core-install"]')).toBeNull()
+    listView.container.querySelector(
+      '[data-slot="core-manager-slot"][data-core="meow-alpha"] [data-slot="core-manager-row-action"]',
+    ),
+  ).toBeNull()
+
+  const variantView = await renderVariant('mihomo', webUiWrapper)
+  onTestFinished(async () => variantView.unmount())
+
+  expect(variantView.container.textContent).toContain(
+    m.settings_clash_core_manager_desktop(),
+  )
+  expect(variantView.container.querySelector('[role="radio"]')).toBeNull()
+  expect(
+    variantView.container.querySelector('[data-slot="core-install"]'),
+  ).toBeNull()
 })
 
-test('a blocked selected core exposes inline repair actions and can open the variant dialog on demand', async ({
+test('a blocked selected core exposes inline repair actions in the hero and links to the variant subpage', async ({
   onTestFinished,
 }) => {
-  const view = await slotView(true, ['channel:stable'], { blocked: true })
+  setupSlotData(true, ['channel:stable'], { blocked: true })
+  const view = await renderList()
   onTestFinished(async () => view.unmount())
 
   const panel = view.container.querySelector(
@@ -939,44 +1131,19 @@ test('a blocked selected core exposes inline repair actions and can open the var
   await expect.poll(() => state.updateCore.mock.calls.length).toBe(1)
   expect(state.updateCore).toHaveBeenCalledWith('mihomo')
 
-  await view
-    .getByRole('button', {
-      name: m.settings_clash_core_manager_configure_variants(),
-    })
-    .click()
-  await expect.element(page.getByRole('dialog')).toBeVisible()
-  expect(document.querySelector('[data-slot="core-install"]')).toBeTruthy()
+  const variantsLink = view.container.querySelector<HTMLAnchorElement>(
+    '[data-slot="core-manager-configure-variants"]',
+  )!
+  expect(variantsLink.getAttribute('href')).toBe(
+    '/main/settings/clash/core-manager/mihomo',
+  )
+  variantsLink.click()
+  expect(state.navigate).toHaveBeenCalledWith(
+    '/main/settings/clash/core-manager/mihomo',
+  )
 })
 
-test('slot rows expose distinct origin badges and open the variant dialog cleanly', async ({
-  onTestFinished,
-}) => {
-  const view = await slotView(true, ['channel:stable'])
-  onTestFinished(async () => view.unmount())
-
-  // Close the auto-opened repair dialog first, then inspect slot rows.
-  const dialog = page.getByRole('dialog')
-  await expect.element(dialog).toBeVisible()
-  await page.getByRole('button', { name: m.common_close() }).click()
-  await expect.element(dialog).not.toBeInTheDocument()
-
-  const triggers = view.container.querySelectorAll<HTMLElement>(
-    '[data-slot="core-variants-trigger"]',
-  )
-  expect(triggers.length).toBeGreaterThanOrEqual(2)
-  const slots = view.container.querySelectorAll<HTMLElement>(
-    '[data-slot="core-manager-slot"]',
-  )
-  expect(slots[0]?.textContent).toContain(
-    m.settings_clash_core_manager_managed(),
-  )
-
-  triggers[1]!.click()
-  await expect.element(dialog).toBeVisible()
-  await expect.poll(() => dialog.element().textContent).toContain('Meow Alpha')
-})
-
-test('only the bundled slot carries its badge and rolling Alpha can be installed locally', async ({
+test('only the bundled slot carries its bundled label in the description and rolling Alpha can be installed from its subpage', async ({
   onTestFinished,
 }) => {
   const previous = state.cores
@@ -991,7 +1158,7 @@ test('only the bundled slot carries its badge and rolling Alpha can be installed
   const missing = { version: null, source: 'missing', blocked: 'missing' }
   state.currentCore = 'mihomo'
   state.updateCore.mockClear()
-  const cores = {
+  state.cores = {
     mihomo: {
       name: 'Mihomo',
       slot: { version: '1.19.36', source: 'bundled' },
@@ -1024,15 +1191,14 @@ test('only the bundled slot carries its badge and rolling Alpha can be installed
     },
   }
 
-  state.cores = cores
-  const view = await renderSlots(true, false)
+  const listView = await renderList()
   onTestFinished(async () => {
     state.cores = previous
-    await view.unmount()
+    await listView.unmount()
   })
 
   const bundled = m.settings_clash_core_manager_bundled()
-  const rows = view.container.querySelectorAll(
+  const rows = listView.container.querySelectorAll(
     '[data-slot="core-manager-slot"]',
   )
   expect(Array.from(rows, (row) => row.textContent?.includes(bundled))).toEqual(
@@ -1042,31 +1208,26 @@ test('only the bundled slot carries its badge and rolling Alpha can be installed
   expect(rows[4]?.textContent).toContain(
     m.settings_clash_core_manager_external(),
   )
-  await view
-    .getByRole('button', {
-      name: `Mihomo Alpha ${m.settings_clash_core_manager_variants()}`,
-    })
-    .click()
-  const dialog = page.getByRole('dialog')
-  await expect.element(dialog).toBeVisible()
-  expect(dialog.element().textContent).not.toContain(bundled)
-  expect(dialog.element().textContent).toContain(
+
+  const variantView = await renderVariant('mihomo-alpha')
+  onTestFinished(async () => variantView.unmount())
+
+  expect(variantView.container.textContent).not.toContain(bundled)
+  expect(variantView.container.textContent).toContain(
     m.settings_clash_core_manager_parsed(),
   )
-  const radios = page.getByRole('radio')
-  expect(dialog.element().textContent).not.toContain(
+  expect(variantView.container.textContent).not.toContain(
     m.settings_clash_core_manager_installed(),
   )
+  const radios = page.getByRole('radio')
   await expect.element(radios.nth(0)).toBeEnabled()
   await radios.nth(1).click()
   await expect.element(radios.nth(1)).toHaveAttribute('aria-checked', 'true')
   await radios.nth(0).click()
-  await page
-    .getByRole('button', {
-      name: m.settings_clash_core_manager_install(),
-      exact: true,
-    })
-    .click()
+  const installBtn = variantView.container.querySelector<HTMLButtonElement>(
+    '[data-slot="core-install"]',
+  )!
+  installBtn.click()
   await expect.poll(() => state.updateCore.mock.calls.length).toBe(1)
   expect(state.updateCore).toHaveBeenCalledWith('mihomo-alpha')
 })
@@ -1090,23 +1251,14 @@ test('a failed core switch shows an inline alert instead of a modal error notifi
   state.message.mockClear()
   state.switchCore.mockRejectedValueOnce(new Error('switch boom'))
 
-  const view = await render(
-    <TooltipProvider>
-      <ToastProvider>
-        <BlockTaskProvider>
-          <ActivityProvider>
-            <CoreDownloads>
-              <CoreManagerCard />
-            </CoreDownloads>
-          </ActivityProvider>
-        </BlockTaskProvider>
-      </ToastProvider>
-    </TooltipProvider>,
-    { wrapper: AllPermissions },
-  )
+  const view = await renderList()
   onTestFinished(async () => view.unmount())
 
-  view.container.querySelector<HTMLElement>('[data-core="meow-alpha"]')!.click()
+  view.container
+    .querySelector<HTMLButtonElement>(
+      '[data-slot="core-manager-slot"][data-core="meow-alpha"] [data-slot="core-manager-row-action"]',
+    )!
+    .click()
   await expect
     .poll(
       () =>

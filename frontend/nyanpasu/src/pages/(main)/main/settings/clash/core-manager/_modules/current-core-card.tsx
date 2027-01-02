@@ -1,5 +1,4 @@
 import CheckCircleRounded from '~icons/material-symbols/check-circle-rounded'
-import ChevronRightRounded from '~icons/material-symbols/chevron-right-rounded'
 import DeployedCodeUpdateOutlineRounded from '~icons/material-symbols/deployed-code-update-outline-rounded'
 import DownloadRounded from '~icons/material-symbols/download-rounded'
 import ErrorRounded from '~icons/material-symbols/error-rounded'
@@ -7,21 +6,27 @@ import HelpRounded from '~icons/material-symbols/help-rounded'
 import PauseCircleRounded from '~icons/material-symbols/pause-circle-rounded'
 import RestartAltRounded from '~icons/material-symbols/restart-alt-rounded'
 import SwapHorizRounded from '~icons/material-symbols/swap-horiz-rounded'
+import { AnimatePresence } from 'motion/react'
+import { ActionSwap } from '@nyanpasu/ui/action-swap-text'
 import {
   Alert,
   AlertContent,
   AlertDescription,
   AlertTitle,
 } from '@nyanpasu/ui/alert'
+import { AnimatedHeight, AnimatedItem } from '@nyanpasu/ui/animated-item'
 import { Badge, type BadgeVariant } from '@nyanpasu/ui/badge'
 import { Button } from '@nyanpasu/ui/button'
 import {
+  ItemGroup,
   ItemSection,
   ItemSectionHeader,
   ItemSectionTitle,
+  ItemSplitAction,
 } from '@nyanpasu/ui/item-group'
-import { CircularProgress, LinearProgress } from '@nyanpasu/ui/progress'
+import { CircularProgress } from '@nyanpasu/ui/progress'
 import { StatusShape, type StatusShapeState } from '@nyanpasu/ui/status-shape'
+import type { useCoreUpdateTask } from '@/components/activity/bridges/core-download'
 import { RequireCapability } from '@/components/auth/capabilities'
 import {
   CORE_PRESENTATION,
@@ -43,27 +48,14 @@ import type {
 } from '@nyanpasu/rpc/types'
 import { cn } from '@nyanpasu/utils'
 import { Link } from '@tanstack/react-router'
-import {
-  SettingsCard,
-  SettingsCardContent,
-  SettingsCardFooter,
-} from '../../../../_modules/settings-card'
-import {
-  getExtraVariantLabels,
-  SOURCE_BADGE_VARIANT,
-  SOURCE_LABELS,
-} from './core-variants'
+import { CoreUpdateProgress } from './core-update-progress'
+import { getExtraVariantLabels, SOURCE_LABELS } from './core-variants'
 import {
   CoreVersion,
   getCoreChannel,
   getCoreChannelLabel,
 } from './core-version'
-
-export interface CoreOperationError {
-  title: string
-  detail: string
-  failedAt: number
-}
+import type { CoreOperationError } from './use-core-manager'
 
 const STATUS_SHAPE_TONE_CLASS: Record<CoreTone, string> = {
   primary: 'text-primary',
@@ -101,188 +93,88 @@ function CurrentCoreStatusBadge({
   isDownloading: boolean
   viewKind: CoreViewKind
 }) {
-  if (isDownloading) {
-    return (
-      <Badge
-        variant="secondary"
-        size="md"
-        data-slot="core-manager-status-badge"
-      >
-        <CircularProgress indeterminate className="size-3.5" />
-        <span>{m.settings_clash_core_manager_card_loading()}</span>
-      </Badge>
-    )
-  }
-
-  if (blocked) {
-    const label = source
-      ? SOURCE_LABELS[source]()
-      : m.dashboard_widget_core_status_stopped()
-
-    return (
-      <Badge variant="error" size="md" data-slot="core-manager-status-badge">
-        <ErrorRounded aria-hidden />
-        <span>{label}</span>
-      </Badge>
-    )
-  }
-
-  const presentation = CORE_PRESENTATION[viewKind]
-  const label = presentation.pillLabel()
-
-  if (!label) {
-    return null
-  }
-
-  const variant: BadgeVariant = presentation.pillTone
-
-  return (
-    <Badge variant={variant} size="md" data-slot="core-manager-status-badge">
-      <StatusPillIcon icon={presentation.pillIcon} />
-      <span>{label}</span>
-    </Badge>
-  )
-}
-
-function CurrentCoreFacts({
-  coreKey,
-  item,
-  hideSource = false,
-}: {
-  coreKey?: ClashCore | null
-  item?: ClashCoresDetail | null
-  hideSource?: boolean
-}) {
-  if (!coreKey) {
-    return null
-  }
-
-  const channelLabel = getCoreChannelLabel(getCoreChannel(coreKey))
-  const source = hideSource ? undefined : item?.slot?.source
-  const extraVariants = getExtraVariantLabels(item)
-
-  return (
-    <div
-      className="flex flex-wrap items-center gap-2"
-      data-slot="core-manager-current-facts"
-    >
-      <Badge variant="outline" size="md">
-        {channelLabel}
-      </Badge>
-
-      {source && (
-        <Badge variant={SOURCE_BADGE_VARIANT[source]} size="md">
-          {SOURCE_LABELS[source]()}
-        </Badge>
-      )}
-
-      {extraVariants.map((label) => (
-        <Badge key={label} variant="outline" size="md">
-          {label}
-        </Badge>
-      ))}
-    </div>
-  )
-}
-
-function CurrentCoreActions({
-  blocked,
-  canRepair,
-  canSwitch,
-  canUpdate,
-  canRestart,
-  isLocked,
-  isRestarting,
-  isUpdating,
-  updateActionLabel,
-  isReinstall,
-  onDownload,
-  onSwitchMihomo,
-  onRestart,
-}: {
-  blocked: BlockReason | null
-  canRepair: boolean
-  canSwitch: boolean
-  canUpdate: boolean
-  canRestart: boolean
-  isLocked: boolean
-  isRestarting: boolean
-  isUpdating: boolean
-  updateActionLabel: string
-  isReinstall: boolean
-  onDownload: () => void
-  onSwitchMihomo: () => void
-  onRestart: () => void
-}) {
-  if (blocked) {
-    if (!canRepair && !canSwitch) {
-      return null
+  const badge = (() => {
+    if (isDownloading) {
+      return {
+        key: 'downloading',
+        node: (
+          <Badge
+            variant="secondary"
+            size="sm"
+            data-slot="core-manager-status-badge"
+          >
+            <CircularProgress indeterminate className="size-3" />
+            <span>{m.settings_clash_core_manager_card_loading()}</span>
+          </Badge>
+        ),
+      }
     }
 
-    return (
-      <div className="flex flex-wrap items-center gap-2">
-        {canRepair && (
-          <Button
-            variant="flat"
-            size="sm"
-            disabled={isLocked}
-            loading={isUpdating}
-            onClick={onDownload}
-          >
-            <DownloadRounded className="size-4" aria-hidden />
-            {m.settings_clash_core_manager_download()}
-          </Button>
-        )}
+    if (blocked) {
+      const label = source
+        ? SOURCE_LABELS[source]()
+        : m.dashboard_widget_core_status_stopped()
 
-        {canSwitch && (
-          <Button
-            variant="tonal"
+      return {
+        key: `blocked:${source ?? 'stopped'}`,
+        node: (
+          <Badge
+            variant="error"
             size="sm"
-            disabled={isLocked}
-            onClick={onSwitchMihomo}
+            data-slot="core-manager-status-badge"
           >
-            <SwapHorizRounded className="size-4" aria-hidden />
-            {m.settings_clash_core_manager_switch()}
-          </Button>
-        )}
-      </div>
-    )
-  }
+            <ErrorRounded aria-hidden />
+            <span>{label}</span>
+          </Badge>
+        ),
+      }
+    }
 
-  const updateButtonText = isReinstall
-    ? m.settings_clash_core_manager_card_reinstall_core()
-    : m.settings_clash_core_manager_card_update_action()
+    const presentation = CORE_PRESENTATION[viewKind]
+    const label = presentation.pillLabel()
+
+    if (!label) {
+      return { key: null, node: null }
+    }
+
+    const variant: BadgeVariant = presentation.pillTone
+
+    return {
+      key: `view:${viewKind}`,
+      node: (
+        <Badge
+          variant={variant}
+          size="sm"
+          data-slot="core-manager-status-badge"
+        >
+          <StatusPillIcon icon={presentation.pillIcon} />
+          <span>{label}</span>
+        </Badge>
+      ),
+    }
+  })()
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      {canUpdate && (
-        <Button
-          variant="flat"
-          size="sm"
-          aria-label={updateActionLabel}
-          disabled={isLocked}
-          loading={isUpdating}
-          onClick={onDownload}
-        >
-          <DeployedCodeUpdateOutlineRounded className="size-4" aria-hidden />
-          {updateButtonText}
-        </Button>
-      )}
-
-      {canRestart && (
-        <Button
-          variant="tonal"
-          size="sm"
-          disabled={isLocked}
-          loading={isRestarting}
-          onClick={onRestart}
-        >
-          <RestartAltRounded className="size-4" aria-hidden />
-          {m.settings_clash_core_manager_card_restart_sidecar()}
-        </Button>
-      )}
-    </div>
+    <ActionSwap className="inline-grid" contentKey={badge.key}>
+      {badge.node}
+    </ActionSwap>
   )
+}
+
+function formatCurrentCoreFacts(
+  coreKey: ClashCore,
+  item?: ClashCoresDetail | null,
+) {
+  const parts = [getCoreChannelLabel(getCoreChannel(coreKey))]
+  const source = item?.slot?.source
+
+  if (source) {
+    parts.push(SOURCE_LABELS[source]())
+  }
+
+  parts.push(...getExtraVariantLabels(item))
+
+  return parts.join(' · ')
 }
 
 export function CurrentCoreCard({
@@ -299,14 +191,9 @@ export function CurrentCoreCard({
   canSwitch,
   isRestarting,
   updateActionLabel,
-  updateProgress,
-  updateIndeterminate,
-  updateStateLabel,
-  isUpdating,
-  onUpdate,
+  update,
   onRestart,
   onSwitchMihomo,
-  onOpenVariants,
 }: {
   coreKey?: ClashCore | null
   item?: ClashCoresDetail | null
@@ -321,22 +208,28 @@ export function CurrentCoreCard({
   canSwitch: boolean
   isRestarting: boolean
   updateActionLabel: string
-  updateProgress: number
-  updateIndeterminate: boolean
-  updateStateLabel: string | null
-  isUpdating: boolean
-  onUpdate: () => void
+  update: ReturnType<typeof useCoreUpdateTask>
   onRestart: () => void
   onSwitchMihomo: () => void
-  onOpenVariants: () => void
 }) {
   const icon = useCoreIcon(coreKey)
+  const isUpdating = update.task.isPending
   const presentation = CORE_PRESENTATION[viewKind]
   const panelTone: CoreTone = blocked ? 'error' : presentation.pillTone
   const shapeState: StatusShapeState = blocked
     ? 'error'
     : presentation.shapeState
-  const hasVariants = Boolean(item?.slot)
+
+  const showRepairActions = Boolean(blocked && (canRepair || canSwitch))
+  const showUpdateAction = Boolean(!blocked && canUpdate)
+  const showHeroActions = showRepairActions || showUpdateAction
+  const isReinstall = item?.slot?.source === 'invalid'
+  const updateButtonText = isReinstall
+    ? m.settings_clash_core_manager_card_reinstall_core()
+    : m.settings_clash_core_manager_card_update_action()
+
+  const factsSummary = coreKey ? formatCurrentCoreFacts(coreKey, item) : null
+  const showRestartButton = Boolean(canRestart && !blocked)
 
   return (
     <ItemSection data-slot="core-manager-current-section">
@@ -346,27 +239,31 @@ export function CurrentCoreCard({
         </ItemSectionTitle>
       </ItemSectionHeader>
 
-      <SettingsCard
-        data-slot="core-manager-current-core"
-        data-tone={panelTone}
-        className="relative overflow-hidden"
-      >
-        <StatusShape
-          state={shapeState}
-          className={STATUS_SHAPE_TONE_CLASS[panelTone]}
-        />
+      <ItemGroup>
+        <div
+          data-slot="core-manager-current-core"
+          data-tone={panelTone}
+          className={cn(
+            'relative overflow-hidden p-5',
+            'rounded-extra-large',
+            'bg-surface-container-lowest dark:bg-surface-container text-on-surface',
+          )}
+        >
+          <StatusShape
+            state={shapeState}
+            className={STATUS_SHAPE_TONE_CLASS[panelTone]}
+          />
 
-        <SettingsCardContent className="relative gap-4">
-          <div className="flex items-start gap-4">
+          <div className="relative flex items-center gap-4">
             <img
               src={icon}
               alt={coreKey ? ClashCores[coreKey] : undefined}
               className="size-12 shrink-0"
             />
 
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
               <div className="flex flex-wrap items-center gap-2">
-                <p className="text-base leading-snug font-semibold">
+                <p className="text-lg leading-snug font-semibold">
                   {coreKey ? ClashCores[coreKey] : null}
                 </p>
 
@@ -378,7 +275,7 @@ export function CurrentCoreCard({
                 />
               </div>
 
-              <p
+              <AnimatedHeight
                 className={cn(
                   'text-on-surface-variant text-sm leading-snug wrap-anywhere tabular-nums',
                   'transition-opacity motion-reduce:transition-none',
@@ -389,117 +286,172 @@ export function CurrentCoreCard({
                   core={coreKey}
                   item={item}
                   isLoading={isLoading}
-                  updaterStateLabel={isUpdating ? null : updateStateLabel}
                   skeletonClassName="w-20"
                 />
-              </p>
+              </AnimatedHeight>
             </div>
           </div>
 
-          <CurrentCoreFacts
-            coreKey={coreKey}
-            item={item}
-            hideSource={Boolean(blocked)}
-          />
+          <AnimatePresence initial={false}>
+            {isUpdating && (
+              <AnimatedItem key="progress">
+                <div
+                  className="relative pt-4"
+                  data-slot="core-manager-current-progress"
+                >
+                  <CoreUpdateProgress update={update} size="md" />
+                </div>
+              </AnimatedItem>
+            )}
 
-          {isUpdating && (
-            <div
-              className="flex flex-col gap-2"
-              data-slot="core-manager-current-progress"
-              aria-live="polite"
-            >
-              <LinearProgress
-                variant="wavy"
-                size="md"
-                value={updateProgress}
-                indeterminate={updateIndeterminate}
-              />
+            {blocked && (
+              <AnimatedItem key={`blocked:${blocked}`}>
+                <div className="relative pt-4">
+                  <Alert
+                    variant="tonal"
+                    tone="error"
+                    icon={<ErrorRounded />}
+                    data-slot="core-manager-current-blocked"
+                  >
+                    <AlertContent>
+                      <AlertDescription className="wrap-anywhere">
+                        {coreBlockMessage(blocked)}
+                      </AlertDescription>
+                    </AlertContent>
+                  </Alert>
+                </div>
+              </AnimatedItem>
+            )}
 
-              <p className="text-on-surface-variant text-xs tabular-nums">
-                {updateStateLabel ??
-                  m.settings_clash_core_manager_card_loading()}
-              </p>
-            </div>
-          )}
+            {operationError && (
+              <AnimatedItem key={`error:${operationError.failedAt}`}>
+                <div className="relative pt-4">
+                  <Alert
+                    variant="tonal"
+                    tone="error"
+                    icon={<ErrorRounded />}
+                    data-slot="core-manager-operation-error"
+                  >
+                    <AlertContent>
+                      <AlertTitle>{operationError.title}</AlertTitle>
+                      <AlertDescription className="wrap-anywhere">
+                        {operationError.detail}
+                      </AlertDescription>
+                      <RequireCapability command="open_log_session">
+                        <Button variant="tonal" className="self-start" asChild>
+                          <Link
+                            to="/main/logs/list"
+                            search={{
+                              source: 'core',
+                              view: 'process',
+                              at: operationError.failedAt,
+                            }}
+                          >
+                            {m.logs_process_view()} (stdout/stderr)
+                          </Link>
+                        </Button>
+                      </RequireCapability>
+                    </AlertContent>
+                  </Alert>
+                </div>
+              </AnimatedItem>
+            )}
 
-          {blocked && (
-            <Alert
-              variant="tonal"
-              tone="error"
-              icon={<ErrorRounded />}
-              data-slot="core-manager-current-blocked"
-            >
-              <AlertContent>
-                <AlertDescription className="wrap-anywhere">
-                  {coreBlockMessage(blocked)}
-                </AlertDescription>
-              </AlertContent>
-            </Alert>
-          )}
+            {showHeroActions && (
+              <AnimatedItem
+                key={showRepairActions ? 'repair-actions' : 'update-action'}
+                // The bleed keeps the focus outline of the buttons out of the clip.
+                className="-mx-1 px-1"
+              >
+                <div
+                  className="relative flex flex-wrap items-center gap-2 pt-4 pb-1"
+                  data-slot="core-manager-hero-actions"
+                >
+                  {showRepairActions ? (
+                    <>
+                      {canRepair && (
+                        <Button
+                          variant="flat"
+                          size="sm"
+                          disabled={isLocked}
+                          loading={isUpdating}
+                          onClick={() => update.task.execute()}
+                        >
+                          <DownloadRounded className="size-4" aria-hidden />
+                          {m.settings_clash_core_manager_download()}
+                        </Button>
+                      )}
 
-          {operationError && (
-            <Alert
-              variant="tonal"
-              tone="error"
-              icon={<ErrorRounded />}
-              data-slot="core-manager-operation-error"
-            >
-              <AlertContent>
-                <AlertTitle>{operationError.title}</AlertTitle>
-                <AlertDescription className="wrap-anywhere">
-                  {operationError.detail}
-                </AlertDescription>
-                <RequireCapability command="open_log_session">
-                  <Button variant="tonal" className="self-start" asChild>
-                    <Link
-                      to="/main/logs/list"
-                      search={{
-                        source: 'core',
-                        view: 'process',
-                        at: operationError.failedAt,
-                      }}
+                      {canSwitch && (
+                        <Button
+                          variant="tonal"
+                          size="sm"
+                          disabled={isLocked}
+                          onClick={onSwitchMihomo}
+                        >
+                          <SwapHorizRounded className="size-4" aria-hidden />
+                          {m.settings_clash_core_manager_switch()}
+                        </Button>
+                      )}
+                    </>
+                  ) : (
+                    <Button
+                      variant="flat"
+                      size="sm"
+                      aria-label={updateActionLabel}
+                      disabled={isLocked}
+                      loading={isUpdating}
+                      onClick={() => update.task.execute()}
                     >
-                      {m.logs_process_view()} (stdout/stderr)
-                    </Link>
-                  </Button>
-                </RequireCapability>
-              </AlertContent>
-            </Alert>
-          )}
-        </SettingsCardContent>
+                      <DeployedCodeUpdateOutlineRounded
+                        className="size-4"
+                        aria-hidden
+                      />
+                      {updateButtonText}
+                    </Button>
+                  )}
+                </div>
+              </AnimatedItem>
+            )}
+          </AnimatePresence>
+        </div>
 
-        <SettingsCardFooter className="relative flex-row flex-wrap items-center justify-between gap-2 px-4 pt-0 pb-4">
-          <CurrentCoreActions
-            blocked={blocked}
-            canRepair={canRepair}
-            canSwitch={canSwitch}
-            canUpdate={canUpdate}
-            canRestart={canRestart}
-            isLocked={isLocked}
-            isRestarting={isRestarting}
-            isUpdating={isUpdating}
-            updateActionLabel={updateActionLabel}
-            isReinstall={item?.slot?.source === 'invalid'}
-            onDownload={onUpdate}
-            onSwitchMihomo={onSwitchMihomo}
-            onRestart={onRestart}
-          />
-
-          {hasVariants && (
-            <Button
-              variant="basic"
-              size="sm"
-              className="ml-auto"
-              disabled={isLocked}
-              onClick={onOpenVariants}
+        {coreKey && (
+          <ItemSplitAction
+            data-slot="core-manager-current-variants-row"
+            title={m.settings_clash_core_manager_configure_variants()}
+            description={
+              <AnimatedHeight>
+                <ActionSwap contentKey={factsSummary}>
+                  <span data-slot="core-manager-current-facts">
+                    {factsSummary}
+                  </span>
+                </ActionSwap>
+              </AnimatedHeight>
+            }
+            trailing={
+              showRestartButton ? (
+                <Button
+                  variant="tonal"
+                  size="sm"
+                  disabled={isLocked}
+                  loading={isRestarting}
+                  onClick={onRestart}
+                >
+                  <RestartAltRounded className="size-4" aria-hidden />
+                  {m.settings_clash_core_manager_card_restart_sidecar()}
+                </Button>
+              ) : null
+            }
+          >
+            <Link
+              to="/main/settings/clash/core-manager/$core"
+              params={{ core: coreKey }}
               data-slot="core-manager-configure-variants"
-            >
-              {m.settings_clash_core_manager_configure_variants()}
-              <ChevronRightRounded className="size-4" aria-hidden />
-            </Button>
-          )}
-        </SettingsCardFooter>
-      </SettingsCard>
+            />
+          </ItemSplitAction>
+        )}
+      </ItemGroup>
     </ItemSection>
   )
 }

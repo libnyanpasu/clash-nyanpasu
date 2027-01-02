@@ -376,7 +376,8 @@ test('the macOS app links the tool, then offers PATH and the system-wide command
     )
     .toBeVisible()
   expect(testRpc.invoke).toHaveBeenCalledWith('install_cli', undefined)
-  expect(installButton(view).query()).toBeNull()
+  // The button leaves with an exit animation.
+  await expect.poll(() => installButton(view).query()).toBeNull()
   await view.unmount()
 
   const page = await mount(onTestFinished, <CliPage />, {

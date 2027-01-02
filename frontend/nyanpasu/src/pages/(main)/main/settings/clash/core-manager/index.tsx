@@ -1,12 +1,14 @@
 import ArrowBackRounded from '~icons/material-symbols/arrow-back-rounded'
 import BuildRounded from '~icons/material-symbols/build-rounded'
 import CheckCircleRounded from '~icons/material-symbols/check-circle-rounded'
+import { AnimatePresence } from 'motion/react'
 import {
   Alert,
   AlertAction,
   AlertContent,
   AlertDescription,
 } from '@nyanpasu/ui/alert'
+import { AnimatedItem } from '@nyanpasu/ui/animated-item'
 import { Button } from '@nyanpasu/ui/button'
 import { useCapabilities } from '@/components/auth/capabilities'
 import { ReadOnlyScope } from '@/components/auth/read-only-scope'
@@ -22,7 +24,6 @@ export const Route = createFileRoute(
   '/(main)/main/settings/clash/core-manager/',
 )({
   component: RouteComponent,
-  staticData: { crumb: { title: () => m.settings_label_core_manager() } },
 })
 
 function CoreRepairBanner({ blocked }: { blocked?: BlockReason | null }) {
@@ -109,11 +110,21 @@ function RouteComponent() {
         permissions={['system:write']}
         commands={['change_clash_core']}
       >
-        <div className="space-y-4 px-4 pb-4">
-          {repair && <CoreRepairBanner blocked={blocked} />}
+        <div className="px-4 pb-4">
+          <AnimatePresence initial={false}>
+            {repair && (
+              <AnimatedItem
+                key={blocked ? 'repair-blocked' : 'repair-resolved'}
+              >
+                <div className="pb-4">
+                  <CoreRepairBanner blocked={blocked} />
+                </div>
+              </AnimatedItem>
+            )}
+          </AnimatePresence>
 
           <div data-slot="core-manager-settings-container">
-            <CoreManagerCard repair={repair} />
+            <CoreManagerCard />
           </div>
         </div>
       </ReadOnlyScope>

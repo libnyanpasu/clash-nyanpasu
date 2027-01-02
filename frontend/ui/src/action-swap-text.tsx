@@ -2,7 +2,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { ComponentProps, ReactNode } from 'react'
 import { cn } from '@nyanpasu/utils'
 
-export type ActionSwapProps = Omit<ComponentProps<'div'>, 'children'> & {
+export type ActionSwapProps = Omit<ComponentProps<'span'>, 'children'> & {
   /** Changing the key rolls the current children out and the next ones in. */
   contentKey: string | null
   children: ReactNode
@@ -17,14 +17,14 @@ export function ActionSwap({
   const reduceMotion = useReducedMotion()
 
   return (
-    <div
+    <span
       data-slot="action-swap"
       {...props}
       className={cn('grid overflow-hidden', className)}
     >
       <AnimatePresence mode="popLayout" initial={false}>
         {contentKey != null && (
-          <motion.div
+          <motion.span
             key={contentKey}
             className="col-start-1 row-start-1"
             initial={{
@@ -45,14 +45,14 @@ export function ActionSwap({
             }
           >
             {children}
-          </motion.div>
+          </motion.span>
         )}
       </AnimatePresence>
-    </div>
+    </span>
   )
 }
 
-export type ActionSwapTextProps = Omit<ComponentProps<'div'>, 'children'> & {
+export type ActionSwapTextProps = Omit<ComponentProps<'span'>, 'children'> & {
   value: string | null
 }
 

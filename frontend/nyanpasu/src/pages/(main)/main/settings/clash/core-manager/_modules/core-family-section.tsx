@@ -1,28 +1,26 @@
 import CheckRounded from '~icons/material-symbols/check-rounded'
-import ChevronRightRounded from '~icons/material-symbols/chevron-right-rounded'
-import DeployedCodeUpdateOutlineRounded from '~icons/material-symbols/deployed-code-update-outline-rounded'
 import DownloadRounded from '~icons/material-symbols/download-rounded'
 import ErrorRounded from '~icons/material-symbols/error-rounded'
 import RefreshRounded from '~icons/material-symbols/refresh-rounded'
+import SwapHorizRounded from '~icons/material-symbols/swap-horiz-rounded'
+import { AnimatePresence } from 'motion/react'
+import { ActionSwap } from '@nyanpasu/ui/action-swap-text'
 import { Alert, AlertContent, AlertDescription } from '@nyanpasu/ui/alert'
-import { Badge } from '@nyanpasu/ui/badge'
+import { AnimatedHeight, AnimatedItem } from '@nyanpasu/ui/animated-item'
 import { Button } from '@nyanpasu/ui/button'
 import {
-  Item,
   ItemGroup,
   ItemSection,
   ItemSectionHeader,
   ItemSectionTitle,
+  ItemSplitAction,
 } from '@nyanpasu/ui/item-group'
-import { LinearProgress } from '@nyanpasu/ui/progress'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@nyanpasu/ui/tooltip'
 import { useCoreUpdateTask } from '@/components/activity/bridges/core-download'
 import { useCapabilities } from '@/components/auth/capabilities'
 import useCoreIcon from '@/hooks/use-core-icon'
 import { m } from '@/paraglide/messages'
 import { coreBlockMessage } from '@/utils/core-compatibility'
 import {
-  canUpdateCoreVersion,
   ClashCores,
   useSetting,
   type ClashCoresDetail,
@@ -33,11 +31,10 @@ import type {
   ClashCore_Serialize as ClashCore,
 } from '@nyanpasu/rpc/types'
 import { cn } from '@nyanpasu/utils'
-import {
-  getExtraVariantLabels,
-  SOURCE_BADGE_VARIANT,
-  SOURCE_LABELS,
-} from './core-variants'
+import { Link } from '@tanstack/react-router'
+import { CoreStateBadge } from './core-state-badge'
+import { CoreUpdateProgress } from './core-update-progress'
+import { getExtraVariantLabels, SOURCE_LABELS } from './core-variants'
 import {
   CORE_FAMILIES,
   CoreVersion,
@@ -45,72 +42,68 @@ import {
   type CoreChannel,
 } from './core-version'
 
+type RowActionKind = 'download' | 'switch' | 'reinstall'
+
 function isUrgentSlotBlock(reason: BlockReason) {
   return reason === 'invalid_record' || reason === 'missing'
 }
 
-function SlotTrailingAction({
-  canUpdate,
-  showMissingDownload,
-  updateActionLabel,
-  downloadLabel,
-  locked,
-  isPending,
-  onExecute,
+function getRowActionKind({
+  isSelected,
+  item,
+  canSwitchCore,
+  canUpdateCore,
 }: {
-  canUpdate: boolean
-  showMissingDownload: boolean
-  updateActionLabel: string
-  downloadLabel: string
-  locked: boolean
-  isPending: boolean
-  onExecute: () => void
-}) {
-  if (canUpdate) {
-    return (
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            variant="tonal"
-            size="sm"
-            className="min-w-10 px-3 sm:px-4"
-            aria-label={updateActionLabel}
-            disabled={locked}
-            loading={isPending}
-            onClick={onExecute}
-          >
-            <DeployedCodeUpdateOutlineRounded className="size-4" aria-hidden />
-            <span className="hidden sm:inline">
-              {m.settings_clash_core_manager_card_update_action()}
-            </span>
-          </Button>
-        </TooltipTrigger>
-
-        <TooltipContent>{updateActionLabel}</TooltipContent>
-      </Tooltip>
-    )
+  isSelected: boolean
+  item: ClashCoresDetail
+  canSwitchCore: boolean
+  canUpdateCore: boolean
+}): RowActionKind | null {
+  if (isSelected || !item.slot) {
+    return null
   }
 
-  if (showMissingDownload) {
-    return (
-      <Button
-        variant="tonal"
-        size="sm"
-        className="min-w-10 px-3 sm:px-4"
-        aria-label={downloadLabel}
-        disabled={locked}
-        loading={isPending}
-        onClick={onExecute}
-      >
-        <DownloadRounded className="size-4" aria-hidden />
-        <span className="hidden sm:inline">
-          {m.settings_clash_core_manager_card_download_action()}
+  const canDownload = canUpdateCore && !item.offer?.blocked
+
+  if (item.slot.source === 'missing') {
+    return canDownload ? 'download' : null
+  }
+
+  if (item.slot.source === 'invalid') {
+    return canDownload ? 'reinstall' : null
+  }
+
+  if (item.slot.blocked) {
+    return null
+  }
+
+  return canSwitchCore ? 'switch' : null
+}
+
+function RowActionButtonContent({ kind }: { kind: RowActionKind }) {
+  switch (kind) {
+    case 'download':
+      return (
+        <span className="inline-flex items-center justify-center gap-1.5">
+          <DownloadRounded className="size-4" aria-hidden />
+          <span>{m.settings_clash_core_manager_card_download_action()}</span>
         </span>
-      </Button>
-    )
+      )
+    case 'reinstall':
+      return (
+        <span className="inline-flex items-center justify-center gap-1.5">
+          <RefreshRounded className="size-4" aria-hidden />
+          <span>{m.settings_clash_core_manager_card_reinstall_action()}</span>
+        </span>
+      )
+    case 'switch':
+      return (
+        <span className="inline-flex items-center justify-center gap-1.5">
+          <SwapHorizRounded className="size-4" aria-hidden />
+          <span>{m.settings_clash_core_manager_card_switch_action()}</span>
+        </span>
+      )
   }
-
-  return null
 }
 
 function CoreSlotRow({
@@ -120,7 +113,6 @@ function CoreSlotRow({
   locked,
   isLoading,
   onSelect,
-  onOpenVariants,
 }: {
   core: ClashCore
   channel: CoreChannel
@@ -128,190 +120,126 @@ function CoreSlotRow({
   locked: boolean
   isLoading: boolean
   onSelect: (core: ClashCore) => void
-  onOpenVariants: (core: ClashCore) => void
 }) {
   const { value: currentCore } = useSetting('core')
   const { canCall } = useCapabilities()
 
   const isSelected = core === currentCore
   const blockedReason = item.slot?.blocked ?? null
-  const isBlocked = blockedReason !== null
-  const isSwitchDisabled = locked || isBlocked || !canCall('change_clash_core')
-
-  // The current core is updated from the current-core card above the list.
-  const canUpdate =
-    !isSelected &&
-    !isBlocked &&
-    !item.offer?.blocked &&
-    canCall('update_core') &&
-    canUpdateCoreVersion(
-      core,
-      item.slot?.version,
-      item.offer?.version,
-      item.slot?.source === 'invalid',
-    )
-  const showMissingDownload =
-    !isSelected &&
-    item.slot?.source === 'missing' &&
-    !item.offer?.blocked &&
-    canCall('update_core')
-  const updateActionLabel =
-    item.slot?.source === 'invalid'
-      ? m.settings_clash_core_manager_card_reinstall_core()
-      : m.settings_clash_core_manager_card_click_to_update()
+  const source = item.slot?.source
   const channelLabel = getCoreChannelLabel(channel)
   const extraVariants = getExtraVariantLabels(item)
 
-  const {
-    task: updateCoreTask,
-    progress,
-    indeterminate,
-    stateLabel: updaterStateLabel,
-  } = useCoreUpdateTask(core, item)
+  const rowAction = getRowActionKind({
+    isSelected,
+    item,
+    canSwitchCore: canCall('change_clash_core'),
+    canUpdateCore: canCall('update_core'),
+  })
 
-  // Optional downloads already carry a "Not installed" badge.
+  const update = useCoreUpdateTask(core, item)
+  const updateCoreTask = update.task
+
+  // Missing and damaged rows already state their condition in the main line.
   const showInlineBlockedReason =
-    !isSelected && !(showMissingDownload && blockedReason === 'missing')
+    !isSelected &&
+    blockedReason != null &&
+    source !== 'missing' &&
+    source !== 'invalid'
   const urgentBlock = Boolean(blockedReason && isUrgentSlotBlock(blockedReason))
 
+  const descriptionSuffix =
+    source && source !== 'missing' && source !== 'invalid'
+      ? [SOURCE_LABELS[source](), ...extraVariants].join(' · ')
+      : null
+
+  const handleRowAction = () => {
+    if (rowAction === 'switch') {
+      onSelect(core)
+    } else if (rowAction === 'download' || rowAction === 'reinstall') {
+      updateCoreTask.execute()
+    }
+  }
+
   return (
-    <Item
+    <ItemSplitAction
       selected={isSelected}
       data-slot="core-manager-slot"
-      className="min-h-18 flex-col items-stretch gap-0 p-0"
-    >
-      <div className="flex min-h-18 w-full min-w-0 items-center gap-2">
-        <button
-          type="button"
-          aria-pressed={isSelected}
-          data-slot="core-manager-core"
-          data-core={core}
-          data-selected={isSelected}
-          data-downloading={updateCoreTask.isPending}
-          disabled={isSwitchDisabled}
+      data-core={core}
+      data-downloading={updateCoreTask.isPending ? '' : undefined}
+      title={
+        <span className="inline-flex flex-wrap items-center">
+          <span>{channelLabel}</span>
+
+          <CoreStateBadge visible={isSelected}>
+            <CheckRounded aria-hidden />
+            {m.settings_clash_core_manager_card_in_use()}
+          </CoreStateBadge>
+        </span>
+      }
+      description={
+        <AnimatedHeight
           className={cn(
-            'flex min-h-18 min-w-0 flex-1 flex-col justify-center gap-1 px-5 py-3.5 text-left',
-            'outline-none focus-visible:ring-2 focus-visible:ring-inset',
-            'focus-visible:ring-primary transition-colors motion-reduce:transition-none',
-            !isSwitchDisabled &&
-              !isSelected &&
-              'hover:bg-on-surface/8 active:bg-on-surface/12 cursor-pointer',
-            isSelected && 'cursor-default',
-            isSwitchDisabled && !isSelected && 'cursor-not-allowed opacity-65',
+            'wrap-anywhere tabular-nums',
+            'transition-opacity motion-reduce:transition-none',
+            isLoading && 'opacity-60',
           )}
-          onClick={() => {
-            if (!isSelected) {
-              onSelect(core)
-            }
-          }}
         >
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-base leading-snug font-medium">
-              {channelLabel}
-            </span>
+          <CoreVersion
+            core={core}
+            item={item}
+            isLoading={isLoading}
+            skeletonClassName="w-24"
+            suffix={descriptionSuffix}
+          />
 
-            {isSelected && (
-              <Badge variant="primary" size="sm">
-                <CheckRounded aria-hidden />
-                {m.settings_clash_core_manager_card_in_use()}
-              </Badge>
-            )}
-
-            {item.slot && (
-              <Badge variant={SOURCE_BADGE_VARIANT[item.slot.source]} size="sm">
-                {SOURCE_LABELS[item.slot.source]()}
-              </Badge>
-            )}
-          </div>
-
-          <p
+          <ActionSwap
             className={cn(
-              'text-sm leading-snug wrap-anywhere tabular-nums',
-              'transition-opacity motion-reduce:transition-none',
-              isLoading && 'opacity-60',
-              isSelected
-                ? 'text-on-secondary-container/85'
-                : 'text-on-surface-variant',
+              'text-xs leading-relaxed wrap-anywhere',
+              urgentBlock ? 'text-error' : 'text-on-surface-variant',
             )}
+            contentKey={showInlineBlockedReason ? blockedReason : null}
           >
-            <CoreVersion
-              core={core}
-              item={item}
-              isLoading={isLoading}
-              updaterStateLabel={
-                updateCoreTask.isPending ? null : updaterStateLabel
-              }
-              skeletonClassName="w-24"
-            />
-            {extraVariants.length > 0 && (
-              <span> · {extraVariants.join(' · ')}</span>
+            {showInlineBlockedReason && blockedReason && (
+              <span data-slot="core-slot-blocked" className="block pt-0.5">
+                {coreBlockMessage(blockedReason)}
+              </span>
             )}
-          </p>
-
-          {showInlineBlockedReason && blockedReason && (
-            <p
-              data-slot="core-slot-blocked"
-              className={cn(
-                'text-xs leading-relaxed wrap-anywhere',
-                urgentBlock ? 'text-error' : 'text-on-surface-variant',
-              )}
-            >
-              {coreBlockMessage(blockedReason)}
-            </p>
-          )}
-        </button>
-
-        <div className="flex shrink-0 items-center gap-1 pr-3">
-          <SlotTrailingAction
-            canUpdate={canUpdate}
-            showMissingDownload={showMissingDownload}
-            updateActionLabel={updateActionLabel}
-            downloadLabel={m.settings_clash_core_manager_download_slot({
-              name: item.name,
-            })}
-            locked={locked}
-            isPending={updateCoreTask.isPending}
-            onExecute={() => updateCoreTask.execute()}
-          />
-
-          {item.slot && (
-            <Button
-              variant="basic"
-              size="sm"
-              className="min-w-10 px-3"
-              data-slot="core-variants-trigger"
-              aria-label={`${item.name} ${m.settings_clash_core_manager_variants()}`}
-              disabled={locked}
-              onClick={() => onOpenVariants(core)}
-            >
-              <span>{m.settings_clash_core_manager_variants()}</span>
-              <ChevronRightRounded className="size-4" aria-hidden />
-            </Button>
-          )}
-        </div>
-      </div>
-
-      {!isSelected && updateCoreTask.isPending && (
-        <div
-          className="px-5 pb-3.5"
-          data-slot="core-manager-slot-progress"
-          aria-live="polite"
-        >
-          <LinearProgress
-            variant="wavy"
+          </ActionSwap>
+        </AnimatedHeight>
+      }
+      trailing={
+        rowAction ? (
+          <Button
+            variant="tonal"
             size="sm"
-            value={progress}
-            indeterminate={indeterminate}
-          />
-
-          {updaterStateLabel && (
-            <p className="text-on-surface-variant mt-1.5 text-xs tabular-nums">
-              {updaterStateLabel}
-            </p>
-          )}
-        </div>
-      )}
-    </Item>
+            className="min-w-24 px-3"
+            data-slot="core-manager-row-action"
+            data-action={rowAction}
+            disabled={locked}
+            loading={updateCoreTask.isPending}
+            onClick={handleRowAction}
+          >
+            <ActionSwap className="inline-grid" contentKey={rowAction}>
+              <RowActionButtonContent kind={rowAction} />
+            </ActionSwap>
+          </Button>
+        ) : null
+      }
+      footer={
+        !isSelected && updateCoreTask.isPending ? (
+          <div data-slot="core-manager-slot-progress">
+            <CoreUpdateProgress update={update} />
+          </div>
+        ) : null
+      }
+    >
+      <Link
+        to="/main/settings/clash/core-manager/$core"
+        params={{ core }}
+        data-slot="core-manager-core"
+      />
+    </ItemSplitAction>
   )
 }
 
@@ -321,14 +249,12 @@ function CoreFamilyGroup({
   locked,
   isLoading,
   onSelect,
-  onOpenVariants,
 }: {
   family: (typeof CORE_FAMILIES)[number]
   cores?: ClashCoresInfo
   locked: boolean
   isLoading: boolean
   onSelect: (core: ClashCore) => void
-  onOpenVariants: (core: ClashCore) => void
 }) {
   const icon = useCoreIcon(family.stable)
 
@@ -361,7 +287,6 @@ function CoreFamilyGroup({
             locked={locked}
             isLoading={isLoading}
             onSelect={onSelect}
-            onOpenVariants={onOpenVariants}
           />
         ))}
       </ItemGroup>
@@ -379,7 +304,6 @@ export function CoreFamilySection({
   updatedAt,
   onFetchRemote,
   onSelect,
-  onOpenVariants,
 }: {
   cores?: ClashCoresInfo
   locked: boolean
@@ -390,7 +314,6 @@ export function CoreFamilySection({
   updatedAt?: string | null
   onFetchRemote: () => void
   onSelect: (core: ClashCore) => void
-  onOpenVariants: (core: ClashCore) => void
 }) {
   return (
     <ItemSection data-slot="core-manager-available-cores">
@@ -413,23 +336,29 @@ export function CoreFamilySection({
         )}
       </ItemSectionHeader>
 
-      {refreshCatalogError && (
-        <div className="mb-3">
-          <Alert
-            variant="tonal"
-            tone="error"
-            icon={<ErrorRounded />}
-            data-slot="core-catalog-error"
-          >
-            <AlertContent>
-              <AlertDescription>
-                {m.settings_clash_core_manager_refresh_failed()}
-                {updatedAt ? ` · ${new Date(updatedAt).toLocaleString()}` : ''}
-              </AlertDescription>
-            </AlertContent>
-          </Alert>
-        </div>
-      )}
+      <AnimatePresence initial={false}>
+        {refreshCatalogError && (
+          <AnimatedItem key="catalog-error">
+            <div className="mb-3">
+              <Alert
+                variant="tonal"
+                tone="error"
+                icon={<ErrorRounded />}
+                data-slot="core-catalog-error"
+              >
+                <AlertContent>
+                  <AlertDescription>
+                    {m.settings_clash_core_manager_refresh_failed()}
+                    {updatedAt
+                      ? ` · ${new Date(updatedAt).toLocaleString()}`
+                      : ''}
+                  </AlertDescription>
+                </AlertContent>
+              </Alert>
+            </div>
+          </AnimatedItem>
+        )}
+      </AnimatePresence>
 
       <div className="flex flex-col gap-4">
         {CORE_FAMILIES.map((family) => (
@@ -440,7 +369,6 @@ export function CoreFamilySection({
             locked={locked}
             isLoading={isLoading}
             onSelect={onSelect}
-            onOpenVariants={onOpenVariants}
           />
         ))}
       </div>

@@ -1,12 +1,20 @@
 import BoltRounded from '~icons/material-symbols/bolt-rounded'
 import Brightness6Rounded from '~icons/material-symbols/brightness-6-rounded'
+import CheckRounded from '~icons/material-symbols/check-rounded'
 import CodeRounded from '~icons/material-symbols/code-rounded'
+import DownloadRounded from '~icons/material-symbols/download-rounded'
 import NotificationsRounded from '~icons/material-symbols/notifications-rounded'
 import RefreshRounded from '~icons/material-symbols/refresh-rounded'
+import ReplayRounded from '~icons/material-symbols/replay-rounded'
 import ShieldRounded from '~icons/material-symbols/shield-rounded'
+import SwapHorizRounded from '~icons/material-symbols/swap-horiz-rounded'
 import WifiRounded from '~icons/material-symbols/wifi-rounded'
-import { useState } from 'react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { useEffect, useRef, useState } from 'react'
 import {
+  ActionSwap,
+  ActionSwapText,
+  AnimatedHeight,
   AnimatedItem,
   Badge,
   BadgeDot,
@@ -29,10 +37,13 @@ import {
   ItemSection,
   ItemSectionHeader,
   ItemSectionTitle,
+  ItemSplitAction,
   ItemSplitSwitch,
   ItemSwitch,
   Kbd,
   LazyImage,
+  LinearProgress,
+  M3E_MOTION,
   SearchField,
   Skeleton,
   Sparkline,
@@ -128,6 +139,168 @@ dns:
   enable: true
   enhanced-mode: fake-ip`
 
+type SplitActionPhase =
+  'missing' | 'downloading' | 'replacing' | 'ready' | 'in-use'
+
+function ItemSplitActionSpecimen({
+  onDetailAction,
+}: {
+  onDetailAction: (message: string) => void
+}) {
+  const reducedMotion = useReducedMotion()
+  const [phase, setPhase] = useState<SplitActionPhase>('missing')
+  const [progress, setProgress] = useState(0)
+  const timersRef = useRef<number[]>([])
+
+  const clearTimers = () => {
+    for (const timer of timersRef.current) {
+      window.clearTimeout(timer)
+    }
+    timersRef.current = []
+  }
+
+  useEffect(() => clearTimers, [])
+
+  const schedule = (fn: () => void, ms: number) => {
+    timersRef.current.push(window.setTimeout(fn, ms))
+  }
+
+  const handlePrimaryAction = () => {
+    if (phase === 'missing') {
+      clearTimers()
+      setPhase('downloading')
+      setProgress(0)
+      for (let step = 1; step <= 10; step++) {
+        schedule(() => setProgress(step * 10), step * 220)
+      }
+      schedule(() => setPhase('replacing'), 2400)
+      schedule(() => setPhase('ready'), 3300)
+    } else if (phase === 'ready') {
+      setPhase('in-use')
+    }
+  }
+
+  const handleReplay = () => {
+    clearTimers()
+    setPhase('missing')
+    setProgress(0)
+  }
+
+  const isBusy = phase === 'downloading' || phase === 'replacing'
+  const isInstalled = phase === 'ready' || phase === 'in-use'
+  const isInUse = phase === 'in-use'
+
+  return (
+    <ItemSection>
+      <ItemSectionHeader>
+        <ItemSectionTitle>Two-Target Action + Detail</ItemSectionTitle>
+
+        <Button variant="basic" size="sm" onClick={handleReplay}>
+          <ReplayRounded className="size-4" aria-hidden />
+          Replay
+        </Button>
+      </ItemSectionHeader>
+
+      <ItemGroup>
+        <ItemSplitAction
+          selected={isInUse}
+          title={
+            <span className="inline-flex flex-wrap items-center gap-2">
+              <span>Alpha</span>
+
+              <AnimatePresence initial={false}>
+                {isInUse && (
+                  <motion.span
+                    key="in-use"
+                    className="inline-flex overflow-hidden"
+                    initial={{ opacity: 0, scale: reducedMotion ? 1 : 0.85 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: reducedMotion ? 1 : 0.85 }}
+                    transition={
+                      reducedMotion
+                        ? M3E_MOTION.instant
+                        : {
+                            scale: M3E_MOTION.expressive.fastSpatial,
+                            opacity: M3E_MOTION.expressive.fastEffects,
+                          }
+                    }
+                  >
+                    <Badge variant="primary" size="sm">
+                      <CheckRounded aria-hidden />
+                      In use
+                    </Badge>
+                  </motion.span>
+                )}
+              </AnimatePresence>
+            </span>
+          }
+          description={
+            <ActionSwap contentKey={isInstalled ? 'installed' : 'missing'}>
+              {isInstalled ? 'alpha-4f2c1d0 · Managed' : 'Not installed'}
+            </ActionSwap>
+          }
+          trailing={
+            isInUse ? null : (
+              <Button
+                variant="tonal"
+                size="sm"
+                className="min-w-24"
+                loading={isBusy}
+                disabled={isBusy}
+                onClick={handlePrimaryAction}
+              >
+                <ActionSwap
+                  contentKey={phase === 'ready' ? 'switch' : 'download'}
+                >
+                  <span className="inline-flex items-center justify-center gap-1.5">
+                    {phase === 'ready' ? (
+                      <>
+                        <SwapHorizRounded className="size-4" aria-hidden />
+                        Switch
+                      </>
+                    ) : (
+                      <>
+                        <DownloadRounded className="size-4" aria-hidden />
+                        Download
+                      </>
+                    )}
+                  </span>
+                </ActionSwap>
+              </Button>
+            )
+          }
+          footer={
+            isBusy ? (
+              <div className="flex flex-col gap-1.5">
+                <LinearProgress
+                  variant="wavy"
+                  size="sm"
+                  value={progress}
+                  indeterminate={phase === 'replacing'}
+                />
+
+                <ActionSwapText
+                  className="text-on-surface-variant text-xs tabular-nums"
+                  value={
+                    phase === 'replacing'
+                      ? 'Replacing...'
+                      : `${(progress * 0.145).toFixed(1)} MB / 14.5 MB`
+                  }
+                />
+              </div>
+            ) : null
+          }
+        >
+          <button
+            type="button"
+            onClick={() => onDetailAction('Opened Alpha variant subpage')}
+          />
+        </ItemSplitAction>
+      </ItemGroup>
+    </ItemSection>
+  )
+}
+
 export function SurfacesDataPage() {
   const [series, setSeries] = useState(INITIAL_SERIES)
   const [highlightQuery, setHighlightQuery] = useState('tokyo')
@@ -164,6 +337,7 @@ export function SurfacesDataPage() {
           'ItemAction',
           'ItemSwitch',
           'ItemSplitSwitch',
+          'ItemSplitAction',
           'CodeBlock',
           'InlineCode',
           'CopyButton',
@@ -287,8 +461,8 @@ export function SurfacesDataPage() {
       </SpecimenCard>
 
       <SpecimenCard
-        title="ItemGroup, ItemAction, ItemSwitch & ItemSplitSwitch (Android 17)"
-        description="Grouped settings and detail rows with asymmetric outer/inner radii, strict left-aligned content, disabled states, full-row switch labels, and two-target split switch rows that block detail entry while off."
+        title="ItemGroup, ItemAction, ItemSwitch, ItemSplitSwitch & ItemSplitAction (Android 17)"
+        description="Grouped settings and detail rows with asymmetric outer/inner radii, strict left-aligned content, disabled states, full-row switch labels, two-target split switch rows, and split action rows with animated control zones and expandable progress footers."
         defaultSurface="canvas"
         slots={[
           'item-section',
@@ -296,6 +470,11 @@ export function SurfacesDataPage() {
           'item-action',
           'item-switch',
           'item-split-switch',
+          'item-split-action',
+          'item-split-action-detail',
+          'item-split-action-divider',
+          'item-split-action-control',
+          'item-split-action-footer',
         ]}
         controls={
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -306,25 +485,35 @@ export function SurfacesDataPage() {
               </strong>
             </span>
             <span className="text-on-surface-variant">
-              Toggle a split switch off to verify its detail entry is blocked.
+              Toggle a split switch off to verify its detail entry is blocked,
+              or click Download in the split action row to watch the full
+              lifecycle.
             </span>
           </div>
         }
-        code={`<ItemSection>
-  <ItemSectionHeader>
-    <ItemSectionTitle>Proxy Guard</ItemSectionTitle>
-  </ItemSectionHeader>
-  <ItemGroup>
-    <ItemSplitSwitch
-      leading={<ShieldRounded />}
-      title="System Proxy Guard"
-      description={enabled ? 'Enabled · Every 10s' : 'Disabled'}
-      checked={enabled}
-      onCheckedChange={setEnabled}
-      onAction={openDetail}
-    />
-  </ItemGroup>
-</ItemSection>`}
+        code={`<ItemGroup>
+  <ItemSplitSwitch
+    leading={<ShieldRounded />}
+    title="System Proxy Guard"
+    description={enabled ? 'Enabled · Every 10s' : 'Disabled'}
+    checked={enabled}
+    onCheckedChange={setEnabled}
+    onAction={openDetail}
+  />
+  <ItemSplitAction
+    title="Alpha"
+    description={installed ? 'alpha-4f2c1d0 · Managed' : 'Not installed'}
+    selected={inUse}
+    trailing={inUse ? null : (
+      <Button variant="tonal" size="sm" className="min-w-24" onClick={onAct}>
+        {installed ? 'Switch' : 'Download'}
+      </Button>
+    )}
+    footer={downloading ? <LinearProgress value={progress} /> : null}
+  >
+    <Link to="/detail" />
+  </ItemSplitAction>
+</ItemGroup>`}
       >
         <div className="mx-auto flex max-w-2xl flex-col gap-4">
           <ItemSection>
@@ -405,6 +594,8 @@ export function SurfacesDataPage() {
               />
             </ItemGroup>
           </ItemSection>
+
+          <ItemSplitActionSpecimen onDetailAction={setLastAction} />
         </div>
       </SpecimenCard>
 
@@ -703,8 +894,8 @@ export function SurfacesDataPage() {
         </SpecimenCard>
 
         <SpecimenCard
-          title="LazyImage & AnimatedItem"
-          description="Progressive image reveal with tonal skeleton placeholder and spring-mounted list items."
+          title="LazyImage, AnimatedItem & AnimatedHeight"
+          description="Progressive image reveal with tonal skeleton placeholder, list items that expand in, and text that eases to a new height when it wraps."
           controls={
             <Button
               variant="stroked"
@@ -712,7 +903,7 @@ export function SurfacesDataPage() {
               onClick={() => setAnimatedKey((k) => k + 1)}
             >
               <BoltRounded className="size-4" />
-              <span>Replay AnimatedItem</span>
+              <span>Replay</span>
             </Button>
           }
         >
@@ -728,6 +919,14 @@ export function SurfacesDataPage() {
                 AnimatedItem entrance (#{animatedKey + 1})
               </div>
             </AnimatedItem>
+
+            <div className="bg-surface-container-high rounded-large px-4 py-3 text-xs">
+              <AnimatedHeight>
+                {animatedKey % 2 === 0
+                  ? 'AnimatedHeight: one line.'
+                  : 'AnimatedHeight: the same text grows until it no longer fits on a single line of this card, and the rows below follow it down instead of jumping. It closes the same way when the text is short again, whatever the width of the window.'}
+              </AnimatedHeight>
+            </div>
           </div>
         </SpecimenCard>
       </div>

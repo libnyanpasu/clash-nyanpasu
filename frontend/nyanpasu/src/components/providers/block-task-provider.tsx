@@ -141,6 +141,7 @@ export const useBlockTask = <T, Args extends unknown[] = []>(
     isError: task?.status === 'error',
     data: task?.data,
     error: task?.error,
+    endTime: task?.endTime,
   }
 }
 

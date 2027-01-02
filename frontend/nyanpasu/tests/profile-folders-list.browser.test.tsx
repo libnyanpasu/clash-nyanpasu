@@ -150,6 +150,19 @@ const renderPage = async ({
         return committed('f9')
       }
       if (method === 'read_profile_file') return 'proxies: []'
+      if (method === 'get_core_status_summary')
+        return {
+          host: 'local',
+          connectivity: { kind: 'connected' },
+          state: { Running: {} },
+          healthy: true,
+          controller: 'UnixSocket',
+          state_changed_at: 1_700_000_000_000,
+        }
+      if (method === 'get_verge_config') return {}
+      if (method === 'get_service_status') return { status: 'not_installed' }
+      if (method === 'get_clash_config') return {}
+      if (method === 'clash_api_get_settings') return {}
       if (method === 'query_traffic_report')
         return {
           total: { bytes: { upload: 0, download: 0 }, connections: 0 },

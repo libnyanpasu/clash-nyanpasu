@@ -3,10 +3,10 @@ import FolderOpenOutlineRounded from '~icons/material-symbols/folder-open-outlin
 import FolderRounded from '~icons/material-symbols/folder-rounded'
 import MoreVertRounded from '~icons/material-symbols/more-vert-rounded'
 import PowerSettingsNewRounded from '~icons/material-symbols/power-settings-new-rounded'
-import StopCircleRounded from '~icons/material-symbols/stop-circle-rounded'
-import { useRef } from 'react'
+import RefreshRounded from '~icons/material-symbols/refresh-rounded'
+import { ActionSwapText } from '@nyanpasu/ui/action-swap-text'
 import { Button } from '@nyanpasu/ui/button'
-import { Card, CardContent, CardFooter } from '@nyanpasu/ui/card'
+import { Card } from '@nyanpasu/ui/card'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -16,24 +16,27 @@ import {
 import { ModalAnchor } from '@nyanpasu/ui/modal'
 import { m } from '@/paraglide/messages'
 import { useMatchesPlatform } from '@nyanpasu/platform/react'
-import { getRemoteSource, isConfigItem } from '@nyanpasu/query'
+import { getRemoteSource, isConfigItem, type CoreView } from '@nyanpasu/query'
 import { type ProfileItem_Serialize } from '@nyanpasu/rpc/types'
 import { cn } from '@nyanpasu/utils'
-import { ActiveGradient } from '../../../_modules/active-gradient'
-import ProfileCardAction from '../../../_modules/profile-card-action'
 import ProfileCardContentSummary from '../../../_modules/profile-card-content-summary'
 import ProfileCardFeatures, {
   ProfileCardChip,
 } from '../../../_modules/profile-card-features'
 import {
-  ProfileCardUpdate,
-  ProfileCardUsage,
-} from '../../../_modules/profile-card-subscription'
+  ProfileCardStatusShape,
+  ProfileCoreViewBridge,
+  ProfileStatusBadge,
+  resolveProfileCardStatus,
+  useProfileCoreRestart,
+} from '../../../_modules/profile-card-status'
+import { ProfileCardUsage } from '../../../_modules/profile-card-subscription'
 import {
   ProfileMoveDropdownMenu,
   useProfileMove,
 } from '../../../_modules/profile-move-menu'
 import { useActiveProfile } from '../../../_modules/use-active-profile'
+import { useProfileUpdate } from '../../../_modules/use-profile-update'
 import {
   externalBindingOf,
   hasMaterializedFile,
@@ -42,18 +45,19 @@ import {
 import ViewContent from '../../../_modules/view-content'
 import { useShowInFileManager } from './use-show-in-file-manager'
 
-/** The profile card of the list, as the top of the detail page. */
-export default function ProfileOverviewCard({
+function OverviewCardInner({
   profile,
   profiles,
   isGlobal,
+  activeProfile,
+  coreView,
 }: {
   profile: ProfileItem_Serialize
   profiles: ProfileItem_Serialize[]
   isGlobal: boolean
+  activeProfile: ReturnType<typeof useActiveProfile>
+  coreView: CoreView | null
 }) {
-  const activeProfile = useActiveProfile(profile)
-
   const isDesktop = useMatchesPlatform('desktop')
   const showInFileManager = useShowInFileManager(profile)
   const move = useProfileMove(profile.uid)
@@ -61,8 +65,38 @@ export default function ProfileOverviewCard({
   const remote = getRemoteSource(profile)
   const hasFile = hasMaterializedFile(profile)
   const inactive = !!externalBindingOf(profile) && !hasFile
+  const isConfig = isProxyProfile(profile)
 
-  const cardRef = useRef<HTMLDivElement>(null)
+  const update = useProfileUpdate(profile, { observeSyncStatus: isConfig })
+  const coreRestart = useProfileCoreRestart()
+
+  const status = resolveProfileCardStatus({
+    isActive: activeProfile.isActive,
+    isActivating: activeProfile.isActivating,
+    isDeactivating: activeProfile.isDeactivating,
+    isUpdating: update.isUpdating,
+    isRestartingCore: coreRestart.isRestartingCore,
+    updateFailed: update.updateFailed,
+    updateErrorText: update.updateErrorText,
+    coreView,
+  })
+
+  const busy =
+    activeProfile.isPending || update.isUpdating || coreRestart.isRestartingCore
+  const isCoreError = status.kind === 'core_error'
+  const showStatusShape =
+    isConfig &&
+    (activeProfile.isActive ||
+      activeProfile.isPending ||
+      update.isUpdating ||
+      update.updateFailed)
+
+  const updateLabel =
+    status.kind === 'update_error'
+      ? m.common_retry()
+      : m.profile_subscription_update()
+
+  const showMoreMenu = (hasFile && isDesktop) || isConfigItem(profile)
 
   return (
     <Card
@@ -70,26 +104,23 @@ export default function ProfileOverviewCard({
       data-profile-uid={profile.uid}
       data-active={activeProfile.isActive || undefined}
       className={cn(
-        'relative isolate flex min-w-0 flex-col justify-between',
+        '@container relative isolate flex min-w-0 flex-col justify-between overflow-hidden',
         activeProfile.isActive && 'rounded-extra-large-increased',
       )}
-      asChild
     >
-      <div ref={cardRef}>
-        {activeProfile.isActive && <ActiveGradient cardRef={cardRef} />}
+      {showStatusShape && (
+        <ProfileCardStatusShape state={status.shapeState} compact />
+      )}
 
-        <CardContent className="relative gap-2 pt-4">
+      <div className="relative flex flex-col gap-4 p-4 @md:px-6 @md:py-5">
+        <div className={cn(showStatusShape && 'pr-20')}>
           <ProfileCardFeatures
             profile={profile}
             profiles={profiles}
             isGlobal={isGlobal}
             leading={
               <>
-                {activeProfile.isActive && (
-                  <ProfileCardChip className="bg-primary/60 text-on-primary shrink-0">
-                    {m.profile_is_active_label()}
-                  </ProfileCardChip>
-                )}
+                <ProfileStatusBadge status={status} />
 
                 {move.folder && (
                   <ProfileCardChip data-slot="profile-folder-chip">
@@ -100,75 +131,162 @@ export default function ProfileOverviewCard({
               </>
             }
           />
+        </div>
 
-          <ProfileCardUsage profile={profile} inactive={inactive} featured />
+        <div className="flex flex-col gap-2">
+          <ProfileCardUsage
+            profile={profile}
+            profiles={profiles}
+            inactive={inactive}
+            featured
+            errorText={status.errorText}
+            showLiveRate={
+              activeProfile.isActive ? status.showLiveTraffic : undefined
+            }
+          />
 
           {remote && isConfigItem(profile) && (
             <ProfileCardContentSummary uid={profile.uid} />
           )}
-        </CardContent>
+        </div>
 
-        <CardFooter className="relative shrink-0 flex-row items-center justify-between">
-          {isProxyProfile(profile) ? (
-            <Button
-              variant="stroked"
-              className="flex shrink-0 items-center gap-2 px-4 text-xs"
-              disabled={
-                activeProfile.isPending || (inactive && !activeProfile.isActive)
-              }
-              aria-label={
-                activeProfile.isActive
-                  ? m.profile_deactivate_title()
-                  : m.profile_active_title()
-              }
-              onClick={
-                activeProfile.isActive
-                  ? activeProfile.handleDeactivate
-                  : activeProfile.handleClick
-              }
-            >
-              {activeProfile.isActive ? (
-                <StopCircleRounded aria-hidden />
-              ) : (
-                <PowerSettingsNewRounded aria-hidden />
-              )}
-              {activeProfile.isActive
-                ? m.profile_deactivate_title()
-                : m.profile_active_title()}
-            </Button>
-          ) : (
-            <span />
-          )}
+        <div
+          className="flex flex-wrap items-center gap-1 pt-1"
+          data-slot="profile-detail-overview-actions"
+        >
+          {isConfig && activeProfile.isActive ? (
+            <>
+              {isCoreError ? (
+                <Button
+                  variant="tonal"
+                  size="sm"
+                  className="min-w-26 pr-5 pl-4"
+                  disabled={busy || !coreRestart.canRestartCore}
+                  loading={coreRestart.isRestartingCore}
+                  onClick={coreRestart.handleRestartCore}
+                >
+                  <RefreshRounded className="size-4.5" aria-hidden />
+                  {m.settings_clash_core_manager_card_restart_sidecar()}
+                </Button>
+              ) : remote ? (
+                <Button
+                  variant="tonal"
+                  size="sm"
+                  className="min-w-26 pr-5 pl-4"
+                  disabled={busy}
+                  loading={update.isUpdating}
+                  onClick={update.handleRefresh}
+                >
+                  <RefreshRounded className="size-4.5" aria-hidden />
+                  <ActionSwapText value={updateLabel} />
+                </Button>
+              ) : null}
 
-          <div className="flex shrink-0 items-center gap-1">
-            {remote && (
-              <ProfileCardUpdate
-                profile={profile}
-                disabled={activeProfile.isPending}
-              />
-            )}
-
-            {hasFile && (
-              <ProfileCardAction label={m.profile_view_content_title()}>
+              {hasFile && (
                 <ViewContent
                   profile={profile}
-                  icon
-                  className="size-9 sm:size-11"
-                  disabled={activeProfile.isPending}
-                  aria-label={m.profile_view_content_title()}
+                  variant={isCoreError || remote ? 'basic' : 'tonal'}
+                  size="sm"
+                  className={cn(!(isCoreError || remote) && 'pr-5 pl-4')}
+                  disabled={busy}
                 >
-                  <EditSquareOutlineRounded className="size-5" aria-hidden />
+                  <EditSquareOutlineRounded className="size-4.5" aria-hidden />
+                  {m.profile_detail_edit_content()}
                 </ViewContent>
-              </ProfileCardAction>
+              )}
+            </>
+          ) : isConfig ? (
+            <>
+              <Button
+                variant="tonal"
+                size="sm"
+                className="pr-5 pl-4"
+                disabled={busy || inactive}
+                loading={activeProfile.isActivating}
+                onClick={activeProfile.handleClick}
+              >
+                <PowerSettingsNewRounded className="size-4.5" aria-hidden />
+                {m.profile_card_activate()}
+              </Button>
+
+              {remote && (
+                <Button
+                  variant="basic"
+                  size="sm"
+                  disabled={busy}
+                  loading={update.isUpdating}
+                  onClick={update.handleRefresh}
+                >
+                  <RefreshRounded className="size-4.5" aria-hidden />
+                  <ActionSwapText value={updateLabel} />
+                </Button>
+              )}
+
+              {hasFile && (
+                <ViewContent
+                  profile={profile}
+                  variant="basic"
+                  size="sm"
+                  disabled={busy}
+                >
+                  <EditSquareOutlineRounded className="size-4.5" aria-hidden />
+                  {m.profile_detail_edit_content()}
+                </ViewContent>
+              )}
+            </>
+          ) : (
+            <>
+              {remote && (
+                <Button
+                  variant="tonal"
+                  size="sm"
+                  className="pr-5 pl-4"
+                  disabled={busy}
+                  loading={update.isUpdating}
+                  onClick={update.handleRefresh}
+                >
+                  <RefreshRounded className="size-4.5" aria-hidden />
+                  <ActionSwapText value={updateLabel} />
+                </Button>
+              )}
+
+              {hasFile && (
+                <ViewContent
+                  profile={profile}
+                  variant={remote ? 'basic' : 'tonal'}
+                  size="sm"
+                  className={cn(!remote && 'pr-5 pl-4')}
+                  disabled={busy}
+                >
+                  <EditSquareOutlineRounded className="size-4.5" aria-hidden />
+                  {m.profile_detail_edit_content()}
+                </ViewContent>
+              )}
+            </>
+          )}
+
+          <div className="ml-auto flex shrink-0 items-center gap-1">
+            {isConfig && activeProfile.isActive && (
+              <Button
+                variant="basic"
+                size="sm"
+                className="text-on-surface-variant"
+                disabled={busy}
+                loading={activeProfile.isDeactivating}
+                onClick={activeProfile.handleDeactivate}
+              >
+                {m.profile_card_deactivate()}
+              </Button>
             )}
 
-            {((hasFile && isDesktop) || isConfigItem(profile)) && (
+            {showMoreMenu && (
               <DropdownMenu>
                 <ModalAnchor className="w-fit">
                   <DropdownMenuTrigger asChild>
                     <Button
                       icon
-                      className="size-9 sm:size-11"
+                      size="sm"
+                      className="text-on-surface-variant size-10"
                       aria-label={m.profile_detail_more_actions()}
                     >
                       <MoreVertRounded className="size-5" aria-hidden />
@@ -194,8 +312,37 @@ export default function ProfileOverviewCard({
               </DropdownMenu>
             )}
           </div>
-        </CardFooter>
+        </div>
       </div>
     </Card>
+  )
+}
+
+/** The profile card of the list, as the top of the detail page. */
+export default function ProfileOverviewCard({
+  profile,
+  profiles,
+  isGlobal,
+}: {
+  profile: ProfileItem_Serialize
+  profiles: ProfileItem_Serialize[]
+  isGlobal: boolean
+}) {
+  const activeProfile = useActiveProfile(profile)
+
+  return (
+    <ProfileCoreViewBridge
+      enabled={isProxyProfile(profile) && activeProfile.isActive}
+    >
+      {(coreView) => (
+        <OverviewCardInner
+          profile={profile}
+          profiles={profiles}
+          isGlobal={isGlobal}
+          activeProfile={activeProfile}
+          coreView={coreView}
+        />
+      )}
+    </ProfileCoreViewBridge>
   )
 }

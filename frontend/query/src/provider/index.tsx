@@ -16,6 +16,7 @@ import {
   ClashWSProvider,
   useClashWSHistory,
   useClashWSStatus,
+  useHasClashWSProvider,
 } from './clash-ws-provider'
 import {
   ConfigurationStatusProvider,
@@ -126,7 +127,9 @@ const ConnectionDetailsBridge = ({
 export {
   ClashConnectionDetailsFreezeBoundary,
   ClashWSFreezeBoundary,
+  ClashWSProvider,
   useClashConnectionDetails,
   useClashWSHistory,
   useClashWSStatus,
+  useHasClashWSProvider,
 }

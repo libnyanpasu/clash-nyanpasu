@@ -1,10 +1,11 @@
 import RefreshRounded from '~icons/material-symbols/refresh-rounded'
+import { AnimatePresence } from 'motion/react'
 import type { ReactNode } from 'react'
+import { ActionSwap } from '@nyanpasu/ui/action-swap-text'
+import { AnimatedItem } from '@nyanpasu/ui/animated-item'
 import { Button } from '@nyanpasu/ui/button'
 import { LinearProgress } from '@nyanpasu/ui/progress'
 import { SharedTooltipTrigger } from '@nyanpasu/ui/shared-tooltip'
-import { usePublish } from '@/components/activity/activity-provider'
-import { useBlockTask } from '@/components/providers/block-task-provider'
 import {
   calculateSubscriptionQuota,
   subscriptionExpiryTimestamp,
@@ -12,70 +13,96 @@ import {
 } from '@/components/widgets/dashboard-daily-utils'
 import { m } from '@/paraglide/messages'
 import { getLocale } from '@/paraglide/runtime'
-import { formatError } from '@/utils'
 import { formatDate, formatRelativeTime } from '@/utils/date'
 import { formatBytes } from '@/utils/format-bytes'
-import { useLockFn } from '@nyanpasu/hooks'
 import {
   compositionMembersOf,
   getRemoteSource,
   isConfigItem,
-  useProfileMutations,
   useTrafficReport,
 } from '@nyanpasu/query'
 import type { ProfileItem_Serialize } from '@nyanpasu/rpc/types'
 import { cn } from '@nyanpasu/utils'
 import ProfileCardAction from './profile-card-action'
 import ProfileCardContentSummary from './profile-card-content-summary'
+import { ProfileLiveRate } from './profile-card-status'
+import { useProfileUpdate } from './use-profile-update'
 
 export function ProfileCardUpdate({
   profile,
   disabled,
+  className,
 }: {
   profile: ProfileItem_Serialize
   disabled: boolean
+  className?: string
 }) {
-  const { update } = useProfileMutations()
-  const publish = usePublish()
-  const key = 'profile.manual:' + profile.uid
-  const task = useBlockTask('update-remote-profile-' + profile.uid, () =>
-    update.mutateAsync({ uid: profile.uid, option: null }),
-  )
-  const refresh = useLockFn(async () => {
-    try {
-      await task.execute()
-      publish({ type: 'remove', key })
-    } catch (error) {
-      publish({
-        type: 'upsert',
-        notice: {
-          key,
-          source: 'profile',
-          severity: 'error',
-          title: {
-            key: 'activity_manual_refresh',
-            params: { name: profile.name },
-          },
-          detail: formatError(error),
-          actions: [{ kind: 'details' }, { kind: 'profile', id: profile.uid }],
-        },
-      })
-    }
-  })
+  const { handleRefresh, isUpdating } = useProfileUpdate(profile)
 
   return (
     <ProfileCardAction label={m.profile_subscription_update()}>
       <Button
         icon
-        className="size-9 shrink-0 sm:size-11"
+        size="sm"
+        className={cn('text-on-surface-variant size-10 shrink-0', className)}
         disabled={disabled}
-        loading={task.isPending}
+        loading={isUpdating}
         aria-label={m.profile_subscription_update()}
-        onClick={refresh}
+        onClick={handleRefresh}
       >
         <RefreshRounded className="size-5" aria-hidden />
       </Button>
     </ProfileCardAction>
+  )
+}
+
+function ProfileCardMetaRow({
+  meta,
+  errorText,
+  showLiveRate,
+}: {
+  meta: ReactNode
+  errorText?: string | null
+  /** Undefined omits the live rate subscriber (inactive cards); boolean fades visibility on active cards. */
+  showLiveRate?: boolean
+}) {
+  const hasLeft = Boolean(meta || errorText)
+
+  if (!hasLeft && showLiveRate === undefined) {
+    return null
+  }
+
+  return (
+    <div
+      data-slot="profile-card-meta-row"
+      className="text-on-surface-variant flex flex-wrap items-baseline justify-between gap-x-6 gap-y-0.5 pt-2 text-xs leading-4.5"
+    >
+      {hasLeft ? (
+        <div className="max-w-full min-w-0">
+          <ActionSwap
+            contentKey={errorText ? `error:${errorText}` : 'meta'}
+            className="min-w-0 grid-cols-[minmax(0,1fr)] [&>div]:min-w-0"
+          >
+            {errorText ? (
+              <span
+                role="alert"
+                title={errorText}
+                data-slot="profile-card-inline-error"
+                className="text-error block truncate"
+              >
+                {errorText}
+              </span>
+            ) : (
+              <span className="block truncate">{meta}</span>
+            )}
+          </ActionSwap>
+        </div>
+      ) : (
+        <span />
+      )}
+
+      {showLiveRate !== undefined && <ProfileLiveRate visible={showLiveRate} />}
+    </div>
   )
 }
 
@@ -84,29 +111,76 @@ export function ProfileCardUsage({
   inactive,
   featured,
   profiles,
+  errorText,
+  showLiveRate,
 }: {
   profile: ProfileItem_Serialize
   inactive: boolean
   featured: boolean
   profiles?: ProfileItem_Serialize[]
+  errorText?: string | null
+  showLiveRate?: boolean
 }) {
-  if (getRemoteSource(profile))
-    return <ProfileCardSubscription profile={profile} featured={featured} />
+  if (getRemoteSource(profile)) {
+    return (
+      <ProfileCardSubscription
+        profile={profile}
+        featured={featured}
+        errorText={errorText}
+        showLiveRate={showLiveRate}
+      />
+    )
+  }
+
   if (profiles) {
     const quotas = compositionMemberQuotasOf(profile, profiles)
-    if (quotas.length)
-      return <ProfileCardMemberQuotas quotas={quotas} featured={featured} />
+
+    if (quotas.length) {
+      return (
+        <ProfileCardMemberQuotas
+          quotas={quotas}
+          featured={featured}
+          errorText={errorText}
+          showLiveRate={showLiveRate}
+        />
+      )
+    }
   }
-  if (inactive || !isConfigItem(profile)) return null
-  return <ProfileCardTraffic profile={profile} featured={featured} />
+
+  if (inactive || !isConfigItem(profile)) {
+    if (featured && (errorText || showLiveRate !== undefined)) {
+      return (
+        <ProfileCardMetaRow
+          meta={null}
+          errorText={errorText}
+          showLiveRate={showLiveRate}
+        />
+      )
+    }
+
+    return null
+  }
+
+  return (
+    <ProfileCardTraffic
+      profile={profile}
+      featured={featured}
+      errorText={errorText}
+      showLiveRate={showLiveRate}
+    />
+  )
 }
 
 export default function ProfileCardSubscription({
   profile,
   featured,
+  errorText,
+  showLiveRate,
 }: {
   profile: ProfileItem_Serialize
   featured: boolean
+  errorText?: string | null
+  showLiveRate?: boolean
 }) {
   const remote = getRemoteSource(profile)
   const quota = isConfigItem(profile)
@@ -115,10 +189,29 @@ export default function ProfileCardSubscription({
   const expiry = subscriptionExpiryTimestamp(remote?.subscription?.expire)
   const remainingLabel = m.profile_card_remaining()
 
+  const metaParts = [
+    remote?.updated_at
+      ? m.profile_subscription_updated_at({
+          updated: formatRelativeTime(
+            remote.updated_at * 1000,
+            Date.now(),
+            getLocale(),
+          ),
+        })
+      : null,
+    expiry
+      ? m.profile_subscription_expires_in({
+          expires: formatDate(expiry, 'yyyy-MM-dd'),
+        })
+      : null,
+  ].filter(Boolean)
+
+  const metaText = metaParts.length > 0 ? metaParts.join(' · ') : null
+
   return (
     <div
       data-slot="profile-card-subscription"
-      className="flex min-h-0 flex-1 flex-col justify-evenly gap-2"
+      className={cn('flex min-h-0 flex-col', !featured && 'mt-auto')}
     >
       {isConfigItem(profile) && (
         <ProfileCardMetric
@@ -136,41 +229,27 @@ export default function ProfileCardSubscription({
           percent={quota?.remainingPercent}
           percentLabel={remainingLabel}
         >
-          {quota && quota.overage > 0 && (
-            <p className="text-error mt-1 text-sm">
-              {m.profile_card_overage({
-                value: formatBytes(quota.overage),
-              })}
-            </p>
-          )}
+          <AnimatePresence initial={false}>
+            {quota && quota.overage > 0 && (
+              <AnimatedItem key="overage">
+                <p className="text-error pt-1 text-sm">
+                  {m.profile_card_overage({
+                    value: formatBytes(quota.overage),
+                  })}
+                </p>
+              </AnimatedItem>
+            )}
+          </AnimatePresence>
         </ProfileCardMetric>
       )}
 
-      <div
-        className={cn(
-          'text-on-surface-variant flex flex-wrap gap-x-4 gap-y-1 text-xs',
-          !featured && 'hidden',
-        )}
-      >
-        {remote?.updated_at ? (
-          <span>
-            {m.profile_subscription_updated_at({
-              updated: formatRelativeTime(
-                remote.updated_at * 1000,
-                Date.now(),
-                getLocale(),
-              ),
-            })}
-          </span>
-        ) : null}
-        {expiry && (
-          <span>
-            {m.profile_subscription_expires_in({
-              expires: formatDate(expiry, 'yyyy-MM-dd'),
-            })}
-          </span>
-        )}
-      </div>
+      {featured && (
+        <ProfileCardMetaRow
+          meta={metaText}
+          errorText={errorText}
+          showLiveRate={showLiveRate}
+        />
+      )}
     </div>
   )
 }
@@ -195,30 +274,62 @@ function ProfileCardMetric({
   showHint?: boolean
 }) {
   return (
-    <>
-      <p className="text-on-surface-variant text-sm">{label}</p>
-      {value !== undefined && (
-        <p
-          data-slot="profile-card-remaining"
-          className={cn(
-            'font-medium tabular-nums',
-            featured ? 'text-3xl sm:text-4xl' : 'text-2xl',
+    <div className="flex flex-col">
+      <p
+        className={cn(
+          'text-on-surface-variant',
+          featured ? 'text-sm leading-5' : 'text-[13px] leading-4.5',
+        )}
+      >
+        {label}
+      </p>
+
+      {featured ? (
+        <div className="flex flex-wrap items-baseline gap-x-3">
+          {value !== undefined && (
+            <span
+              data-slot="profile-card-remaining"
+              className="text-3xl leading-10 font-medium tabular-nums @md:text-4xl @md:leading-11"
+            >
+              {value}
+            </span>
           )}
-        >
-          {value}
-        </p>
+
+          {showHint && hint && (
+            <span className="text-on-surface-variant text-sm leading-5">
+              {hint}
+            </span>
+          )}
+        </div>
+      ) : (
+        <>
+          {value !== undefined && (
+            <p
+              data-slot="profile-card-remaining"
+              className="text-[26px] leading-8.5 font-semibold tabular-nums"
+            >
+              {value}
+            </p>
+          )}
+
+          {showHint && hint && (
+            <p className="text-on-surface-variant text-xs leading-4.5">
+              {hint}
+            </p>
+          )}
+        </>
       )}
-      {showHint && hint && (
-        <p className="text-on-surface-variant text-sm">{hint}</p>
-      )}
+
       {children}
+
       {percent !== undefined && (
         <SharedTooltipTrigger
           content={`${percentLabel} ${Math.round(percent)}%${hint ? ` · ${hint}` : ''}`}
         >
-          <div data-slot="profile-card-quota" className="w-full">
+          <div data-slot="profile-card-quota" className="mt-2 w-full">
             <LinearProgress
-              className="h-1.5 motion-reduce:[&>div]:transition-none"
+              variant="flat"
+              size="sm"
               value={percent}
               role="meter"
               aria-label={percentLabel}
@@ -226,7 +337,7 @@ function ProfileCardMetric({
           </div>
         </SharedTooltipTrigger>
       )}
-    </>
+    </div>
   )
 }
 
@@ -271,9 +382,13 @@ export function compositionMemberQuotasOf(
 export function ProfileCardMemberQuotas({
   quotas,
   featured,
+  errorText,
+  showLiveRate,
 }: {
   quotas: CompositionMemberQuota[]
   featured: boolean
+  errorText?: string | null
+  showLiveRate?: boolean
 }) {
   const remainingLabel = m.profile_card_remaining()
 
@@ -281,8 +396,8 @@ export function ProfileCardMemberQuotas({
     <div
       data-slot="profile-card-member-quotas"
       className={cn(
-        'flex min-h-0 flex-1 flex-col justify-evenly',
-        featured ? 'gap-3' : 'gap-2',
+        'flex min-h-0 flex-col',
+        featured ? 'gap-3' : 'mt-auto gap-2',
       )}
     >
       {quotas.map(({ uid, name, quota, expiry }) => (
@@ -307,7 +422,8 @@ export function ProfileCardMemberQuotas({
           >
             <div data-slot="profile-card-quota" className="w-full">
               <LinearProgress
-                className="h-1.5 motion-reduce:[&>div]:transition-none"
+                variant="flat"
+                size="sm"
                 value={quota.remainingPercent}
                 role="meter"
                 aria-label={`${name} · ${remainingLabel}`}
@@ -324,6 +440,14 @@ export function ProfileCardMemberQuotas({
           )}
         </div>
       ))}
+
+      {featured && (
+        <ProfileCardMetaRow
+          meta={null}
+          errorText={errorText}
+          showLiveRate={showLiveRate}
+        />
+      )}
     </div>
   )
 }
@@ -331,9 +455,13 @@ export function ProfileCardMemberQuotas({
 export function ProfileCardTraffic({
   profile,
   featured,
+  errorText,
+  showLiveRate,
 }: {
   profile: ProfileItem_Serialize
   featured: boolean
+  errorText?: string | null
+  showLiveRate?: boolean
 }) {
   const report = useTrafficReport(
     {
@@ -351,11 +479,36 @@ export function ProfileCardTraffic({
   )
   const usage = report.data?.total
   const total = usage ? usage.bytes.upload + usage.bytes.download : undefined
+  const hasTrafficBreakdown = Boolean(
+    featured &&
+    usage &&
+    (usage.bytes.upload > 0 || usage.bytes.download > 0) &&
+    !report.isPlaceholderData,
+  )
+
+  const breakdownHint = hasTrafficBreakdown
+    ? [
+        m.dashboard_widget_traffic_report_download({
+          value: formatBytes(usage!.bytes.download),
+        }),
+        m.dashboard_widget_traffic_report_upload({
+          value: formatBytes(usage!.bytes.upload),
+        }),
+      ].join(' · ')
+    : ''
+
+  const hint = report.isError
+    ? m.profile_card_traffic_error()
+    : !usage || report.isPlaceholderData
+      ? m.profile_card_traffic_loading()
+      : breakdownHint
+
+  const isLocalFile = isConfigItem(profile) && profile.config.type === 'file'
 
   return (
     <div
       data-slot="profile-card-subscription"
-      className="flex min-h-0 flex-1 flex-col justify-evenly gap-2"
+      className={cn('flex min-h-0 flex-col', !featured && 'mt-auto gap-1.5')}
     >
       <ProfileCardMetric
         featured={featured}
@@ -365,34 +518,20 @@ export function ProfileCardTraffic({
             ? formatBytes(total)
             : undefined
         }
-        hint={
-          report.isError
-            ? m.profile_card_traffic_error()
-            : !usage || report.isPlaceholderData
-              ? m.profile_card_traffic_loading()
-              : ''
-        }
+        hint={hint}
         percentLabel={m.profile_card_download_share()}
       />
-      {featured &&
-        usage &&
-        (usage.bytes.upload > 0 || usage.bytes.download > 0) &&
-        !report.isPlaceholderData && (
-          <div className="text-on-surface-variant flex flex-wrap gap-x-4 gap-y-1 text-xs">
-            <span>
-              {m.dashboard_widget_traffic_report_download({
-                value: formatBytes(usage.bytes.download),
-              })}
-            </span>
-            <span>
-              {m.dashboard_widget_traffic_report_upload({
-                value: formatBytes(usage.bytes.upload),
-              })}
-            </span>
-          </div>
-        )}
-      {isConfigItem(profile) && profile.config.type === 'file' && (
-        <ProfileCardContentSummary uid={profile.uid} />
+
+      {featured ? (
+        <ProfileCardMetaRow
+          meta={
+            isLocalFile ? <ProfileCardContentSummary uid={profile.uid} /> : null
+          }
+          errorText={errorText}
+          showLiveRate={showLiveRate}
+        />
+      ) : (
+        isLocalFile && <ProfileCardContentSummary uid={profile.uid} />
       )}
     </div>
   )

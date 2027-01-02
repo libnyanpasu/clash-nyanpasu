@@ -98,7 +98,12 @@ test('composition renders one quota row per member with quota data', async ({
   expect(rows[1].textContent).toContain('First')
   expect(rows[1].textContent).toContain(formatBytes(2_000))
   expect(rows[1].querySelector('p')).toBeNull()
-  expect(document.querySelectorAll('[role="meter"]')).toHaveLength(2)
+  const meters = Array.from(document.querySelectorAll('[role="meter"]'))
+  expect(meters).toHaveLength(2)
+  for (const meter of meters) {
+    expect(meter.getAttribute('data-variant')).toBe('flat')
+    expect(meter.getAttribute('data-size')).toBe('sm')
+  }
 })
 
 test('members without quota data are skipped and produce no rows', async ({

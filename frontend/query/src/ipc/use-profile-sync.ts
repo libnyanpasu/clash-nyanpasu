@@ -56,13 +56,17 @@ export function useProfileSyncStatus(uid: string) {
  * such as dashboard cards: keeps schedule timing, active states and error
  * flags without free-form error strings.
  */
-export function useProfileSyncStatusSummary(uid: string) {
+export function useProfileSyncStatusSummary(
+  uid: string,
+  options: { enabled?: boolean } = {},
+) {
   const api = useQueryApi()
-  const options = api.queries.getProfileSyncStatusSummary(uid)
+  const queryOptions = api.queries.getProfileSyncStatusSummary(uid)
   const refreshing = useProfileUpdating(uid)
   return useQuery({
-    queryKey: options.queryKey,
+    queryKey: queryOptions.queryKey,
     queryFn: async () => await api.getProfileSyncStatusSummary(uid),
+    enabled: options.enabled,
     refetchInterval: (query) => statusInterval(query.state.data, refreshing),
   })
 }

@@ -228,6 +228,11 @@ Dashboard widgets share one restrained language that also has to carry over to A
 - When work finishes, one ripple spreads from the shape over the card, as in the delay test; turning something off does not ripple. A tile that is being turned on keeps its neutral surface and turns `primary` on success.
 - A home-screen widget cannot run the endless turn or the ripple shader. Show the still shape of the state there and leave press feedback to the system.
 
+## Profile cards
+
+- **Action hierarchy (`40px` buttons):** On the active config card, the leading tonal button is the primary recovery or refresh action (`Update`, `Retry` on update failure, or `Restart Core` on core error), followed by a `basic` `Details` text link (which becomes the tonal button when the profile has no subscription) and a quiet muted `Deactivate` text button on the trailing edge. Inactive config cards pair a leading tonal `Activate` button with trailing icon buttons (`Update` for remote profiles and `Details`); editing config content stays on the detail page, while script/transform cards keep their inline edit action.
+- **Quota bars:** Every quota meter on active cards, inactive cards, composition member rows, and the detail overview card uses the flat M3E `LinearProgress` (`variant="flat"`, `size="sm"`, with its gap and stop dot). Do not use the wavy variant on profile quota bars.
+
 ## Data overview grids and filter docks
 
 Dashboard overview pages (proposed in gallery under `#patterns/traffic-overview`) keep KPI cards, breakdowns, sidebar navigation, and floating filters on one coherent grid:

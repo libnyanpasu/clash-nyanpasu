@@ -6831,7 +6831,7 @@ dependencies = [
 [[package]]
 name = "nyanpasu-color"
 version = "0.1.0"
-source = "git+https://github.com/libnyanpasu/nyanpasu-slint?rev=a1377aad9481102ebcdbff9259cd3900d3cee5db#a1377aad9481102ebcdbff9259cd3900d3cee5db"
+source = "git+https://github.com/libnyanpasu/nyanpasu-slint?rev=b58e1e7889f59f631949675e0913efe507841220#b58e1e7889f59f631949675e0913efe507841220"
 dependencies = [
  "libm",
  "serde",
@@ -7203,7 +7203,7 @@ dependencies = [
 [[package]]
 name = "nyanpasu-material"
 version = "0.1.0"
-source = "git+https://github.com/libnyanpasu/nyanpasu-slint?rev=a1377aad9481102ebcdbff9259cd3900d3cee5db#a1377aad9481102ebcdbff9259cd3900d3cee5db"
+source = "git+https://github.com/libnyanpasu/nyanpasu-slint?rev=b58e1e7889f59f631949675e0913efe507841220#b58e1e7889f59f631949675e0913efe507841220"
 dependencies = [
  "i-slint-backend-winit",
  "nyanpasu-color",
@@ -7764,7 +7764,7 @@ dependencies = [
 [[package]]
 name = "nyanpasu-slint"
 version = "0.1.0"
-source = "git+https://github.com/libnyanpasu/nyanpasu-slint?rev=a1377aad9481102ebcdbff9259cd3900d3cee5db#a1377aad9481102ebcdbff9259cd3900d3cee5db"
+source = "git+https://github.com/libnyanpasu/nyanpasu-slint?rev=b58e1e7889f59f631949675e0913efe507841220#b58e1e7889f59f631949675e0913efe507841220"
 dependencies = [
  "fontique",
  "i-slint-backend-winit",
@@ -7815,7 +7815,7 @@ dependencies = [
 [[package]]
 name = "nyanpasu-theme"
 version = "0.1.0"
-source = "git+https://github.com/libnyanpasu/nyanpasu-slint?rev=a1377aad9481102ebcdbff9259cd3900d3cee5db#a1377aad9481102ebcdbff9259cd3900d3cee5db"
+source = "git+https://github.com/libnyanpasu/nyanpasu-slint?rev=b58e1e7889f59f631949675e0913efe507841220#b58e1e7889f59f631949675e0913efe507841220"
 dependencies = [
  "nyanpasu-color",
  "serde",

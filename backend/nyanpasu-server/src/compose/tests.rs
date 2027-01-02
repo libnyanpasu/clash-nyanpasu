@@ -123,12 +123,6 @@ struct ServiceEndpoint {
 
 #[async_trait::async_trait]
 impl ControlEndpoint for ServiceEndpoint {
-    async fn verify_enrollment(
-        &self,
-        identity: &nyanpasu_contracts::core_compat::CoreIdentity,
-    ) -> Result<(), CoreError> {
-        self.delegate.verify_enrollment(identity).await
-    }
     fn host(&self) -> ExecutionHost {
         ExecutionHost::Service
     }

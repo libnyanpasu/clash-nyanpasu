@@ -85,7 +85,6 @@ pub(super) struct HostEndpoint {
     refuse_reconcile: AtomicBool,
     lost: StdMutex<Vec<OperationId>>,
     fail_finish: AtomicBool,
-    enrollment_error: StdMutex<Option<CoreErrorKind>>,
     finished: StdMutex<Vec<nyanpasu_ipc::api::core::ingest::FinishReq>>,
 }
 
@@ -103,7 +102,6 @@ impl HostEndpoint {
             refuse_reconcile: AtomicBool::new(false),
             lost: StdMutex::new(Vec::new()),
             fail_finish: AtomicBool::default(),
-            enrollment_error: StdMutex::default(),
             finished: StdMutex::default(),
         })
     }
@@ -115,15 +113,6 @@ impl HostEndpoint {
 
 #[async_trait::async_trait]
 impl ControlEndpoint for HostEndpoint {
-    async fn verify_enrollment(
-        &self,
-        _identity: &nyanpasu_contracts::core_compat::CoreIdentity,
-    ) -> Result<(), CoreError> {
-        if let Some(kind) = *self.enrollment_error.lock().unwrap() {
-            return Err(CoreError::new(kind, "failed service readback", false));
-        }
-        Ok(())
-    }
     async fn stage_core(
         &self,
         artifact: &PreparedCoreBinary,
@@ -2090,9 +2079,13 @@ async fn a_failed_confirmation_and_mismatched_readback_never_start_locally() {
 }
 
 #[tokio::test]
-async fn missing_corrupt_and_obsolete_service_copies_block_handoff_until_repaired() {
+async fn app_upgrade_accepts_bundled_mihomo_without_service_enrollment() {
     use crate::client::app_update::UpgradeGate as _;
-    use nyanpasu_contracts::core_compat::{BlockReason, CorePolicy, POLICY_BYTES};
+    use nyanpasu_contracts::{
+        core_compat::{CorePolicy, POLICY_BYTES},
+        core_version::{CoreOrigin, MockCoreVersionReader, ResolvedCore},
+    };
+
     let g = graph(Setup {
         daemon: DaemonState::Running,
         service_mode: true,
@@ -2100,22 +2093,40 @@ async fn missing_corrupt_and_obsolete_service_copies_block_handoff_until_repaire
     })
     .await;
     g.start().await;
+    let mut reader = MockCoreVersionReader::new();
+    reader.expect_resolve().returning(|slot| {
+        assert_eq!(slot, ClashCore::Mihomo);
+        Ok(ResolvedCore {
+            path: "bundled-mihomo".into(),
+            identity: nyanpasu_updater::test_support::test_record(slot).identity,
+            origin: CoreOrigin::Bundled,
+        })
+    });
+    let gate = super::super::CoreUpgradeGate {
+        runtime: g.client.clone(),
+        reader: Arc::new(reader),
+    };
+    let policy: CorePolicy = serde_json::from_slice(POLICY_BYTES).unwrap();
+    drop(gate.admit(&policy).await.unwrap());
+}
+
+#[tokio::test]
+async fn app_upgrade_accepts_a_compatible_managed_core_while_the_service_is_offline() {
+    use crate::client::app_update::UpgradeGate as _;
+    use nyanpasu_contracts::core_compat::{CorePolicy, POLICY_BYTES};
+
+    let g = graph(Setup {
+        daemon: DaemonState::Stopped,
+        service_mode: true,
+        ..Setup::default()
+    })
+    .await;
     let gate = super::super::CoreUpgradeGate {
         runtime: g.client.clone(),
         reader: crate::client::test_support::test_core_versions(),
     };
     let policy: CorePolicy = serde_json::from_slice(POLICY_BYTES).unwrap();
-    for kind in [
-        CoreErrorKind::CoreNotIngested,
-        CoreErrorKind::BinaryHashMismatch,
-        CoreErrorKind::TooOld,
-    ] {
-        *g.service_host.enrollment_error.lock().unwrap() = Some(kind);
-        assert!(matches!(
-            gate.admit(&policy).await,
-            Err(BlockReason::ServiceNotReady)
-        ));
-        *g.service_host.enrollment_error.lock().unwrap() = None;
-        assert!(gate.admit(&policy).await.is_ok());
-    }
+    let _lease = gate.admit(&policy).await.unwrap();
+    assert!(matches!(gate.admit(&policy).await, Err(BlockReason::Busy)));
+    assert_eq!(g.daemon.converged(), 0);
 }

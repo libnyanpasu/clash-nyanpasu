@@ -31,7 +31,7 @@ const navigationListItemVariants = cva([
   'bg-surface-container-lowest dark:bg-surface-container text-on-surface',
   // A state layer over the item's own fill instead of the button's hover fill.
   'data-[active=false]:hover:bg-surface-container-lowest dark:data-[active=false]:hover:bg-surface-container',
-  'hover:shadow-[inset_0_0_0_100px] hover:shadow-on-surface/8',
+  'hover:shadow-[inset_0_0_0_100px] hover:shadow-on-surface/12 dark:hover:shadow-on-surface/8',
   'focus-visible:ring-primary focus-visible:ring-2 focus-visible:ring-inset',
   'transition-[border-radius,background-color,box-shadow] duration-300 ease-[cubic-bezier(0.2,0,0,1)]',
   'motion-reduce:transition-none',

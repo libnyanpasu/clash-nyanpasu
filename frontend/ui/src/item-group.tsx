@@ -53,8 +53,8 @@ export const itemVariants = cva(
       interactive: {
         true: [
           'cursor-pointer select-none',
-          'hover:bg-surface-container-low dark:hover:bg-surface-container-high',
-          'active:bg-surface-container dark:active:bg-surface-container-highest',
+          'hover:bg-surface-container-high',
+          'active:bg-surface-container-highest',
           'focus-visible:ring-primary focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset',
         ],
         false: '',
@@ -118,7 +118,7 @@ export const itemSplitSwitchVariants = cva(
         false: '',
       },
       actionInteractive: {
-        true: 'hover:bg-surface-container-low dark:hover:bg-surface-container-high cursor-pointer',
+        true: 'hover:bg-surface-container-high cursor-pointer',
         false: 'cursor-not-allowed',
       },
     },
@@ -532,7 +532,7 @@ export function ItemSwitch({
         'p-0',
         isInert
           ? 'cursor-not-allowed'
-          : 'hover:bg-surface-container-low dark:hover:bg-surface-container-high cursor-pointer',
+          : 'hover:bg-surface-container-high cursor-pointer',
         className,
       )}
       {...props}

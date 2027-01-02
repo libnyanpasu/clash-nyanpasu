@@ -30,7 +30,6 @@ const proxyStatusTileVariants = cva(
     'px-[var(--w-pad-x)] py-[var(--w-pad-y)]',
     'group-has-[>:nth-child(3)]/tiles:px-2.5',
     'focus-visible:-outline-offset-4',
-    'enabled:hover:brightness-95 dark:enabled:hover:brightness-105',
   ],
   {
     variants: {
@@ -39,15 +38,26 @@ const proxyStatusTileVariants = cva(
           'text-on-surface',
           'bg-surface-container-lowest hover:bg-surface-container-lowest',
           'dark:bg-surface-container dark:hover:bg-surface-container',
+          'enabled:hover:bg-surface-container-high',
+          'enabled:active:bg-surface-container-highest',
+          'dark:enabled:hover:bg-surface-container',
+          'dark:enabled:active:bg-surface-container',
+          'dark:enabled:hover:brightness-105',
         ],
         on: [
           'bg-primary text-on-primary hover:bg-primary',
           'focus-visible:outline-on-primary',
+          'enabled:hover:brightness-95 dark:enabled:hover:brightness-105',
         ],
         problem: [
           'text-on-surface',
           'bg-surface-container-lowest hover:bg-surface-container-lowest',
           'dark:bg-surface-container dark:hover:bg-surface-container',
+          'enabled:hover:bg-surface-container-high',
+          'enabled:active:bg-surface-container-highest',
+          'dark:enabled:hover:bg-surface-container',
+          'dark:enabled:active:bg-surface-container',
+          'dark:enabled:hover:brightness-105',
         ],
       },
       unavailable: {

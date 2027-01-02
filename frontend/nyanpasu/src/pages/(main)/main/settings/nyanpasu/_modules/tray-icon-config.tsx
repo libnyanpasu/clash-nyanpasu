@@ -256,7 +256,8 @@ const ModeCard = ({
           ? 'text-on-primary-container! bg-transparent!'
           : [
               'bg-surface-container-lowest! dark:bg-surface-container!',
-              'text-on-surface! hover:brightness-95',
+              'text-on-surface! hover:bg-surface-container-high!',
+              'dark:hover:bg-surface-container-high!',
             ],
       )}
     >

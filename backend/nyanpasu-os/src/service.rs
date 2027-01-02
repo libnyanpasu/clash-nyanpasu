@@ -128,7 +128,7 @@ async fn run_elevated(
                         RunasCommand::new(service_binary.as_path())
                             .args(&args)
                             .gui(true)
-                            .show(true),
+                            .show(false),
                     )
                     .context(RunElevatedSnafu { command })
             }

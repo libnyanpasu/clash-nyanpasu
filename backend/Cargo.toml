@@ -98,7 +98,7 @@ nyanpasu-material = { git = 'https://github.com/libnyanpasu/nyanpasu-slint', rev
   'ripple'
 ] }
 nyanpasu-slint = { git = 'https://github.com/libnyanpasu/nyanpasu-slint', rev = '432194b727e4902b872dabf4279b4a72f2206657' }
-nyanpasu-theme = { git = 'https://github.com/libnyanpasu/nyanpasu-slint', rev = '432194b727e4902b872dabf4279b4a72f2206657' }
+nyanpasu-theme = { git = 'https://github.com/libnyanpasu/nyanpasu-slint', rev = 'fc008acdd157b142fac2c1198eadb7753b06ae31' }
 
 # --- forks ---
 # `rev` values are the commits Cargo.lock already resolved.

@@ -22,7 +22,7 @@ import { RadioCard, RadioGroup } from '@nyanpasu/ui/radio-group'
 import { useCapabilities } from '@/components/auth/capabilities'
 import { m } from '@/paraglide/messages'
 import { coreBlockMessage } from '@/utils/core-compatibility'
-import type { ClashCoresDetail } from '@nyanpasu/query'
+import { canUpdateCoreVersion, type ClashCoresDetail } from '@nyanpasu/query'
 import type {
   CatalogSlot_Serialize,
   ChecksumKind,
@@ -73,18 +73,20 @@ export function variantKey(ids: string[]) {
   return JSON.stringify(ids.toSorted())
 }
 
-export function getInstalledVariantLabels(item?: ClashCoresDetail | null) {
-  if (!item?.installedTags?.length) {
-    return []
+function getInstalledVariant(item?: ClashCoresDetail | null) {
+  if (item?.installedTags?.length) {
+    const installed = variantKey(item.installedTags)
+    return item.catalog?.variants.find(
+      ({ tags }) => variantKey(tags.map((tag) => tag.id)) === installed,
+    )
   }
 
-  const installed = item.catalog?.variants.find(
-    (variant) =>
-      variantKey(variant.tags.map((tag) => tag.id)) ===
-      variantKey(item.installedTags ?? []),
-  )
-
-  return installed?.tags.map(tagLabel) ?? item.installedTags
+  // The desktop bundle ships the channel-only build, independent of saved preferences.
+  if (item?.slot?.source === 'bundled') {
+    return item.catalog?.variants.find(
+      ({ tags }) => tags.length === 1 && tags[0]?.id.startsWith('channel:'),
+    )
+  }
 }
 
 function getExtraVariantLabels(item?: ClashCoresDetail | null) {
@@ -92,11 +94,7 @@ function getExtraVariantLabels(item?: ClashCoresDetail | null) {
     return []
   }
 
-  const installed = item.catalog?.variants.find(
-    (variant) =>
-      variantKey(variant.tags.map((tag) => tag.id)) ===
-      variantKey(item.installedTags ?? []),
-  )
+  const installed = getInstalledVariant(item)
 
   if (!installed) {
     return item.installedTags.filter((tag) => !tag.startsWith('channel:'))
@@ -147,6 +145,7 @@ function VariantOptionDescription({
 
 function VariantFooterAction({
   changed,
+  installLabel,
   disabled,
   canSave,
   canInstall,
@@ -154,6 +153,7 @@ function VariantFooterAction({
   onInstall,
 }: {
   changed: boolean
+  installLabel: string
   disabled: boolean
   canSave: boolean
   canInstall: boolean
@@ -185,7 +185,7 @@ function VariantFooterAction({
         onClick={onInstall}
       >
         <DownloadRounded className="size-4" aria-hidden />
-        {m.settings_clash_core_manager_install()}
+        {installLabel}
       </Button>
     )
   }
@@ -233,9 +233,11 @@ function CoreVariantDialogContent({
   const selected = catalog ? variantKey(catalog.selected_tags) : ''
   const [draft, setDraft] = useState(selected)
 
+  const installed = getInstalledVariant(item)
   const options =
     catalog?.variants.map((variant) => ({
       ...variant,
+      isInstalled: variant === installed,
       key: variantKey(variant.tags.map((tag) => tag.id)),
     })) ?? []
   const choice = options.find((option) => option.key === draft)
@@ -243,8 +245,19 @@ function CoreVariantDialogContent({
     Boolean(catalog) && !options.some((option) => option.key === selected)
   const changed = Boolean(catalog) && draft !== selected
   const actionDisabled = locked || !choice || Boolean(choice.blocked)
-  const installedLabels = getInstalledVariantLabels(item)
+  const installedLabels =
+    installed?.tags.map(tagLabel) ?? item.installedTags ?? []
   const versionSummary = slot?.version
+  let installLabel = m.settings_clash_core_manager_install()
+  if (choice?.isInstalled) {
+    installLabel = canUpdateCoreVersion(
+      slot?.core,
+      versionSummary,
+      choice.version,
+    )
+      ? m.settings_clash_core_manager_card_update_action()
+      : m.settings_clash_core_manager_reinstall()
+  }
 
   return (
     <>
@@ -333,22 +346,33 @@ function CoreVariantDialogContent({
               disabled={locked || !canCall('set_core_variant')}
               onValueChange={setDraft}
             >
-              {options.map(({ key, tags, version, checksum, blocked }) => (
-                <RadioCard
-                  key={key}
-                  value={key}
-                  disabled={Boolean(blocked)}
-                  title={tags.map(tagLabel).join(' · ')}
-                  description={
-                    <VariantOptionDescription
-                      version={version}
-                      checksum={checksum}
-                      tags={tags}
-                      blocked={blocked}
-                    />
-                  }
-                />
-              ))}
+              {options.map(
+                ({ key, tags, version, checksum, blocked, isInstalled }) => (
+                  <RadioCard
+                    key={key}
+                    value={key}
+                    disabled={Boolean(blocked)}
+                    title={
+                      <span className="flex flex-wrap items-center gap-2">
+                        {tags.map(tagLabel).join(' · ')}
+                        {isInstalled && (
+                          <Badge variant="primary" size="sm">
+                            {m.settings_clash_core_manager_installed()}
+                          </Badge>
+                        )}
+                      </span>
+                    }
+                    description={
+                      <VariantOptionDescription
+                        version={version}
+                        checksum={checksum}
+                        tags={tags}
+                        blocked={blocked}
+                      />
+                    }
+                  />
+                ),
+              )}
             </RadioGroup>
 
             {changed && (
@@ -404,6 +428,7 @@ function CoreVariantDialogContent({
 
         <VariantFooterAction
           changed={changed}
+          installLabel={installLabel}
           disabled={actionDisabled}
           canSave={Boolean(catalog) && canCall('set_core_variant')}
           canInstall={

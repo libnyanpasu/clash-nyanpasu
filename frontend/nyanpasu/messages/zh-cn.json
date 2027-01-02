@@ -791,6 +791,7 @@
   "settings_clash_core_manager_save": "保存选择",
   "settings_clash_core_manager_save_success": "已保存选择，当前内核未更改。",
   "settings_clash_core_manager_install": "安装所选变体",
+  "settings_clash_core_manager_reinstall": "重新安装此变体",
   "settings_clash_core_manager_installed": "已安装",
   "settings_clash_core_manager_service": "使用服务模式请选择校验和已签名的构建。",
   "settings_clash_core_manager_refresh_hint": "检查更新以查看可用变体。",

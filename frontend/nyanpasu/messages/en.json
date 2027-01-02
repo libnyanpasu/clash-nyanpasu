@@ -827,6 +827,7 @@
   "settings_clash_core_manager_save": "Save selection",
   "settings_clash_core_manager_save_success": "Selection saved. The installed core is unchanged.",
   "settings_clash_core_manager_install": "Install selected variant",
+  "settings_clash_core_manager_reinstall": "Reinstall variant",
   "settings_clash_core_manager_installed": "Installed",
   "settings_clash_core_manager_service": "Choose a build with a signed checksum for service mode.",
   "settings_clash_core_manager_refresh_hint": "Check for updates to load available variants.",

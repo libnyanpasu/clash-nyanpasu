@@ -3,7 +3,7 @@ import '@/assets/styles/tailwind.css'
 import { useState, type ReactNode } from 'react'
 import { expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import { ToastProvider } from '@nyanpasu/ui/toast'
 import { TooltipProvider } from '@nyanpasu/ui/tooltip'
 import { Controls } from '@/components/activity/activity-controls'
@@ -600,14 +600,23 @@ test('a host without remote versions or updates still switches cores', async ({
     .toBe('meow-alpha')
 })
 
-function slotView(desktop: boolean, saved: string[], blocked = false) {
+function slotView(
+  desktop: boolean,
+  saved: string[],
+  {
+    blocked = false,
+    source = 'managed',
+    installedTags = ['channel:stable'],
+    version = 'v1.19.36',
+  } = {},
+) {
   const slot = {
     core: 'mihomo',
-    source: 'managed',
+    source,
     selected: true,
     blocked: blocked ? 'invalid_record' : null,
     unanchored: false,
-    version: 'v1.19.36',
+    version,
   }
   const summary = { core: 'mihomo', version: 'v1.19.36', blocked: null }
   const stable = { id: 'channel:stable', name: 'Stable' }
@@ -621,7 +630,7 @@ function slotView(desktop: boolean, saved: string[], blocked = false) {
   Object.assign(state.cores.mihomo, {
     slot,
     offer: summary,
-    installedTags: [stable.id],
+    installedTags,
     catalog: desktop
       ? {
           summary,
@@ -729,11 +738,95 @@ test('repair opens the selected slot dialog and saving a replacement never insta
   await expect.poll(() => dialog.element().textContent).toContain('Meow Alpha')
 })
 
+test('bundled Mihomo keeps the base badge when the draft changes', async ({
+  onTestFinished,
+}) => {
+  const view = await slotView(true, ['channel:stable'], {
+    source: 'bundled',
+    installedTags: [],
+    version: '1.19.36',
+  })
+  onTestFinished(async () => view.unmount())
+  const installed = page.getByRole('radio', {
+    name: new RegExp(m.settings_clash_core_manager_installed()),
+  })
+  await expect.element(installed).toHaveAttribute('aria-checked', 'true')
+  await expect
+    .element(
+      page.getByRole('button', {
+        name: m.settings_clash_core_manager_reinstall(),
+        exact: true,
+      }),
+    )
+    .toBeEnabled()
+  await installed.click()
+  await userEvent.keyboard('{ArrowDown}')
+  await expect
+    .element(page.getByRole('radio', { name: /AVX2/ }))
+    .toHaveAttribute('aria-checked', 'true')
+  await expect.element(installed).toHaveAttribute('aria-checked', 'false')
+  await expect
+    .element(
+      page.getByRole('button', {
+        name: m.settings_clash_core_manager_save(),
+        exact: true,
+      }),
+    )
+    .toBeEnabled()
+  expect(state.updateCore).not.toHaveBeenCalled()
+})
+
+test('an installed variant with a newer catalog release offers an update', async ({
+  onTestFinished,
+}) => {
+  const view = await slotView(true, ['channel:stable'], { version: '1.19.35' })
+  onTestFinished(async () => view.unmount())
+  await expect
+    .element(
+      page.getByRole('dialog').getByRole('button', {
+        name: m.settings_clash_core_manager_card_update_action(),
+        exact: true,
+      }),
+    )
+    .toBeEnabled()
+})
+
+test('managed tags match regardless of order and allow an explicit reinstall', async ({
+  onTestFinished,
+}) => {
+  const view = await slotView(true, ['channel:stable', 'cpu:v3'], {
+    installedTags: ['cpu:v3', 'channel:stable'],
+  })
+  onTestFinished(async () => view.unmount())
+  await expect
+    .element(
+      page
+        .getByRole('radio', { name: /AVX2/ })
+        .getByText(m.settings_clash_core_manager_installed()),
+    )
+    .toBeVisible()
+  await page
+    .getByRole('button', {
+      name: m.settings_clash_core_manager_reinstall(),
+      exact: true,
+    })
+    .click()
+  await expect.poll(() => state.updateCore.mock.calls.length).toBe(1)
+  expect(state.updateCore).toHaveBeenCalledWith('mihomo')
+})
+
 test('an explicit install can replace the same version with a different saved variant', async ({
   onTestFinished,
 }) => {
   const view = await slotView(true, ['cpu:v3', 'channel:stable'])
   onTestFinished(async () => view.unmount())
+  await expect
+    .element(
+      page.getByRole('radio', {
+        name: new RegExp(m.settings_clash_core_manager_installed()),
+      }),
+    )
+    .toHaveAttribute('aria-checked', 'false')
   await expect
     .element(page.getByRole('radio', { name: /AVX2/ }))
     .toHaveAttribute('aria-checked', 'true')
@@ -768,7 +861,7 @@ test('WebUI explains desktop-only downloads and cannot switch to a missing core'
 test('a blocked selected core exposes inline repair actions and can open the variant dialog on demand', async ({
   onTestFinished,
 }) => {
-  const view = await slotView(true, ['channel:stable'], true)
+  const view = await slotView(true, ['channel:stable'], { blocked: true })
   onTestFinished(async () => view.unmount())
 
   const panel = view.container.querySelector(
@@ -804,7 +897,7 @@ test('a blocked selected core exposes inline repair actions and can open the var
 test('slot rows expose distinct origin badges and open the variant dialog cleanly', async ({
   onTestFinished,
 }) => {
-  const view = await slotView(true, ['channel:stable'], false)
+  const view = await slotView(true, ['channel:stable'])
   onTestFinished(async () => view.unmount())
 
   // Close the auto-opened repair dialog first, then inspect slot rows.
@@ -907,6 +1000,9 @@ test('only the bundled slot carries its badge and rolling Alpha can be installed
     m.settings_clash_core_manager_parsed(),
   )
   const radios = page.getByRole('radio')
+  expect(dialog.element().textContent).not.toContain(
+    m.settings_clash_core_manager_installed(),
+  )
   await expect.element(radios.nth(0)).toBeEnabled()
   await radios.nth(1).click()
   await expect.element(radios.nth(1)).toHaveAttribute('aria-checked', 'true')

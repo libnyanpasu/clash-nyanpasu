@@ -47,7 +47,10 @@ vi.mock('@nyanpasu/query', () => ({
 }))
 
 vi.mock('@/services/rpc', () => ({ rpc: {}, commands: {} }))
-vi.mock('@/utils/notification', () => ({ message: mocks.message }))
+vi.mock('@/utils/notification', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/utils/notification')>()),
+  message: mocks.message,
+}))
 
 const makeView = (overrides: Partial<ServiceView> = {}): ServiceView => ({
   kind: 'not_installed',

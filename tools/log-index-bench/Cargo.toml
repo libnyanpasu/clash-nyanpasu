@@ -6,7 +6,7 @@ edition = '2024'
 [dependencies]
 foldhash = '=0.2.0'
 nyanpasu-logging = { path = '../../backend/nyanpasu-runtime/crates/nyanpasu-logging' }
-anyhow = { version = '=1.0.105', features = [] }
+anyhow = { version = '=1.0.107', features = [] }
 bumpalo = { version = '=3.20.4', features = [] }
 camino = { version = '=1.2.6', features = ['serde1'] }
 chrono = { version = '=0.4.46', features = ['serde'] }

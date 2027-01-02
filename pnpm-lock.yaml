@@ -514,8 +514,8 @@ importers:
         specifier: 7.95.0
         version: 7.95.0(@types/react@19.3.4)(react@19.3.1)
       react-markdown:
-        specifier: 10.1.0
-        version: 10.1.0(@types/react@19.3.4)(react@19.3.1)
+        specifier: 10.1.1
+        version: 10.1.1(@types/react@19.3.4)(react@19.3.1)
       react-use:
         specifier: 17.6.1
         version: 17.6.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -4497,9 +4497,6 @@ packages:
   '@types/geojson@7946.0.14':
     resolution: {integrity: sha512-WCfD5Ht3ZesJUsONdhvm84dmzWOiOzOAqOncN0++w0lBw1o8OuDNJF2McvvCef/yBqb/HYRahp1BYtODFQ8bRg==}
 
-  '@types/hast@3.0.4':
-    resolution: {integrity: sha512-WPs+bbQw5aCj+x6laNGWLH3wviHtoCv/P3+otBhbOhJgG8qtpdAMlTCxLtsTWA7LH1Oh/bFCHsBn0TPS5m30EQ==}
-
   '@types/hast@3.0.5':
     resolution: {integrity: sha512-rp/ezSWaD1m44dPKICGhiskI13nVr7qTloFwDa/IYkhhf5nzwP+zIQcIJh3WIFSBOy/H1PzB40jPjMDksN4F+g==}
 
@@ -6381,8 +6378,8 @@ packages:
       '@types/react':
         optional: true
 
-  react-markdown@10.1.0:
-    resolution: {integrity: sha512-qKxVopLT/TyA6BX3Ue5NwabOsAzm0Q7kAPwq6L+wWDwisYs7R8vZ0nRXqq6rkueboxpkjvLGU9fWifiX/ZZFxQ==}
+  react-markdown@10.1.1:
+    resolution: {integrity: sha512-ea53s3Gxn7cDn+278OtmZaAAro6HwrI0y1dUUyKQoBGA3KgBDtNivgCaWensVigo/C+MH7SBj59EmB0N+nBRFw==}
     peerDependencies:
       '@types/react': '>=18'
       react: '>=18'
@@ -10624,10 +10621,6 @@ snapshots:
 
   '@types/geojson@7946.0.14': {}
 
-  '@types/hast@3.0.4':
-    dependencies:
-      '@types/unist': 3.0.2
-
   '@types/hast@3.0.5':
     dependencies:
       '@types/unist': 3.0.2
@@ -12752,9 +12745,9 @@ snapshots:
     optionalDependencies:
       '@types/react': 19.3.4
 
-  react-markdown@10.1.0(@types/react@19.3.4)(react@19.3.1):
+  react-markdown@10.1.1(@types/react@19.3.4)(react@19.3.1):
     dependencies:
-      '@types/hast': 3.0.4
+      '@types/hast': 3.0.5
       '@types/mdast': 4.0.3
       '@types/react': 19.3.4
       devlop: 1.1.0

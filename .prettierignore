@@ -13,6 +13,7 @@ frontend/nyanpasu/project.inlang/
 backend/tauri/gen/schemas/
 backend/mobile/gen/
 backend/tauri/tmp/
+backend/tauri/resources/service-archives/
 # upstream submodule — formatting is owned by libnyanpasu/nyanpasu-runtime
 backend/nyanpasu-runtime/
 # upstream submodule — formatting is owned by libnyanpasu/enable-loopback

@@ -1,6 +1,5 @@
 import { RequireCapability } from '@/components/auth/capabilities'
 import { PageTitle } from '@/components/page-title'
-import { m } from '@/paraglide/messages'
 import { PlatformBrowser, PlatformDesktop } from '@nyanpasu/platform/react'
 import { createFileRoute } from '@tanstack/react-router'
 import AgentSection from './_modules/agent-section'
@@ -13,7 +12,6 @@ export const Route = createFileRoute(
   '/(main)/main/settings/nyanpasu/integrations/',
 )({
   component: RouteComponent,
-  staticData: { crumb: { title: () => m.settings_label_integrations() } },
 })
 
 function RouteComponent() {

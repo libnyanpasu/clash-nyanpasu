@@ -94,7 +94,7 @@ export const buttonVariants = cva(
         false: '',
       },
       icon: {
-        true: 'p-0',
+        true: 'shrink-0 p-0',
         false: 'min-w-16',
       },
     },

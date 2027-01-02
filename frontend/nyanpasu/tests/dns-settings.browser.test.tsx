@@ -1,3 +1,4 @@
+import '@/assets/styles/tailwind.css'
 import { expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { page, userEvent } from 'vitest/browser'
@@ -375,4 +376,31 @@ test('adds a row without overwriting an entry', async ({ onTestFinished }) => {
     .click()
 
   await expect.poll(inputValues).toEqual(['new-2', '10.0.0.1', 'new-3', ''])
+})
+
+test('keeps the delete button square inside mapping field rows', async ({
+  onTestFinished,
+}) => {
+  await renderDraft(WITH_HOSTS, onTestFinished)
+
+  const row = document.querySelector<HTMLElement>(
+    '[data-slot="mapping-field-row"]',
+  )!
+  const removeButton = row.querySelector<HTMLButtonElement>(
+    `button[aria-label="${m.settings_clash_dns_remove_entry()}"]`,
+  )!
+
+  const assertSquare = () => {
+    const rowRect = row.getBoundingClientRect()
+    const buttonRect = removeButton.getBoundingClientRect()
+
+    expect(buttonRect.width).toBeCloseTo(buttonRect.height, 1)
+    expect(buttonRect.right).toBeLessThanOrEqual(rowRect.right + 1)
+  }
+
+  assertSquare()
+
+  // Also check a narrow mobile-width container.
+  row.style.width = '280px'
+  assertSquare()
 })

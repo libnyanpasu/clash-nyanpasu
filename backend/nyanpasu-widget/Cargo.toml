@@ -20,7 +20,7 @@ slint = { version = '=1.19.0', default-features = false, features = [
   'software-renderer-path',
 ] }
 # Pinned with Slint, see nyanpasu-material.
-i-slint-backend-winit = { version = '=1.19.0', default-features = false }
+i-slint-backend-winit = { version = '=1.19.1', default-features = false }
 # Image logos: decoded once, then minified with Lanczos3 to the badge's
 # physical size, so Slint never scales them.
 png = '0.18'

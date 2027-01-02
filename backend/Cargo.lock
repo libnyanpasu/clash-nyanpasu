@@ -230,7 +230,7 @@ version = "1.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "40c48f72fd53cd289104fc64099abca73db4166ad86ea0b4341abe65af83dadc"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -241,7 +241,7 @@ checksum = "291e6a250ff86cd4a820112fb8898808a366d8f9f58ce16d1f538353ad55747d"
 dependencies = [
  "anstyle",
  "once_cell_polyfill",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -277,7 +277,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "parking_lot 0.12.5",
  "percent-encoding",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
  "wl-clipboard-rs",
  "x11rb",
 ]
@@ -1757,7 +1757,7 @@ dependencies = [
  "futures-util",
  "indexmap 2.15.0",
  "ipnet",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "nyanpasu-serde",
  "nyanpasu-utils",
  "reqwest 0.13.6",
@@ -1812,7 +1812,7 @@ dependencies = [
  "indexmap 2.15.0",
  "inventory",
  "itertools 0.16.0",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "log",
  "md-5",
  "mime",
@@ -2032,7 +2032,7 @@ version = "3.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "faf9468729b8cbcea668e36183cb69d317348c2e08e994829fb56ebfdfbaac34"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.48.0",
 ]
 
 [[package]]
@@ -2286,7 +2286,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ecc2cf2521b1ad228da5c87b135855eb146b4aed7a2da389afc682c540e5d515"
 dependencies = [
  "chrono",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "serde",
 ]
 
@@ -3163,7 +3163,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3346,7 +3346,7 @@ version = "0.32.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f16bd8e493545103b4a179ab70c982156be0da3247bac92cc0e3d2a4416b3ae"
 dependencies = [
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "log",
  "thiserror 2.0.31",
 ]
@@ -3826,7 +3826,7 @@ dependencies = [
  "gobject-sys",
  "libc",
  "system-deps 9.0.1",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -5374,12 +5374,12 @@ dependencies = [
 
 [[package]]
 name = "jiff"
-version = "1.1.1"
+version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9d5393684dfd5427b4d4082e58d89fcbf1d7ed781ccb099fa4abd2274a77c2ec"
+checksum = "a0555a5f2ac759c253a55f129e234c771e6fc23d9c904f4ac86b58a6628f1318"
 dependencies = [
- "jiff-core 1.1.1",
- "jiff-static 1.1.1",
+ "jiff-core 1.1.2",
+ "jiff-static 1.2.0",
  "jiff-tzdb-platform 1.0.0",
  "js-sys",
  "log",
@@ -5401,9 +5401,9 @@ dependencies = [
 
 [[package]]
 name = "jiff-core"
-version = "1.1.1"
+version = "1.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b1f918f02a7e79250969f68b51dd20caaf737427f9d48d66067690338cbce62c"
+checksum = "5696afae4d60b0c721d361e00360451209d2319fcf23867ad0563e6931f04726"
 dependencies = [
  "log",
 ]
@@ -5422,11 +5422,11 @@ dependencies = [
 
 [[package]]
 name = "jiff-static"
-version = "1.1.1"
+version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b59343d353d716f83000dd6cb7aad197cdb44001e4ada78d71f93d4e57bb851b"
+checksum = "d9a9558b2642928ea592329a003faa905f360fd458e4abf7d5e9b801c67d300b"
 dependencies = [
- "jiff-core 1.1.1",
+ "jiff-core 1.1.2",
  "proc-macro2",
  "quote",
  "syn 3.0.15",
@@ -5598,7 +5598,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cde48f36530cbd91b65f050101e6c056d6eb743cea2a8f0f19beef69c6742ff8"
 dependencies = [
  "scopeguard",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -6312,7 +6312,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "png",
  "thiserror 2.0.31",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -6333,7 +6333,7 @@ dependencies = [
  "png",
  "serde",
  "thiserror 2.0.31",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -6643,7 +6643,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -6824,7 +6824,7 @@ dependencies = [
  "hex",
  "indexmap 2.15.0",
  "ipnet",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "json-patch 6.0.0",
  "language-tags",
  "nyanpasu-color",
@@ -6907,7 +6907,7 @@ dependencies = [
  "hex",
  "http",
  "indexmap 2.15.0",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "md-5",
  "memmap2",
  "mockall",
@@ -6977,7 +6977,7 @@ dependencies = [
  "camino",
  "clash-api",
  "enumset",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "libc",
  "nyanpasu-core-metadata",
  "nyanpasu-utils",
@@ -7035,7 +7035,7 @@ name = "nyanpasu-diagnose"
 version = "0.1.0"
 dependencies = [
  "gpu-info",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "nyanpasu-config",
  "serde",
  "serde_json",
@@ -7107,7 +7107,7 @@ version = "1.0.0-rc.3"
 dependencies = [
  "croner",
  "futures-util",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "ractor",
  "redb",
  "serde",
@@ -7153,7 +7153,7 @@ version = "1.0.0-rc.3"
 dependencies = [
  "file-id",
  "foldhash 0.2.0",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "lasso",
  "ractor",
  "serde",
@@ -7198,7 +7198,7 @@ dependencies = [
  "fs-err",
  "fs4",
  "fs_extra",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "nyanpasu-config",
  "nyanpasu-contracts",
  "nyanpasu-macro",
@@ -7232,7 +7232,7 @@ dependencies = [
  "base64 0.23.1",
  "bytes",
  "getrandom 0.4.4",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "nyanpasu-config",
  "nyanpasu-contracts",
  "percent-encoding",
@@ -7311,7 +7311,7 @@ dependencies = [
  "hex",
  "if-addrs",
  "ipnet",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "mockall",
  "nanoid",
  "netdev",
@@ -7401,7 +7401,7 @@ dependencies = [
  "anyhow",
  "atomicwrites",
  "backon",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "nix 0.32.0",
  "nyanpasu-utils",
  "rustix 1.1.5",
@@ -7470,7 +7470,7 @@ dependencies = [
  "interprocess",
  "inventory",
  "ipnet",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "mockall",
  "nyanpasu-color",
  "nyanpasu-config",
@@ -7655,7 +7655,7 @@ dependencies = [
  "flexi_logger",
  "futures",
  "inventory",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "mlua",
  "nyanpasu-config",
  "nyanpasu-contracts",
@@ -8537,7 +8537,7 @@ dependencies = [
  "bytes",
  "futures",
  "http",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "log",
  "md-5",
  "percent-encoding",
@@ -9685,7 +9685,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -10066,7 +10066,7 @@ dependencies = [
  "bytes",
  "hex",
  "http",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "log",
  "percent-encoding",
 ]
@@ -10438,7 +10438,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -10497,7 +10497,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -10902,7 +10902,7 @@ dependencies = [
  "indexmap 1.9.3",
  "indexmap 2.15.0",
  "jiff 0.2.46",
- "jiff 1.1.1",
+ "jiff 1.2.0",
  "schemars 0.9.0",
  "schemars 1.2.2",
  "serde_core",
@@ -11417,7 +11417,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6c82ecb6d3ec0fdcb95f7888314ae961077031c05fb6977ed0f27dab5433f17b"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -12482,7 +12482,7 @@ dependencies = [
  "getrandom 0.4.4",
  "once_cell",
  "rustix 1.1.5",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -13215,7 +13215,7 @@ dependencies = [
  "png",
  "serde",
  "thiserror 2.0.31",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -13361,7 +13361,7 @@ checksum = "f2f6fb2847f6742cd76af783a2a2c49e9375d0a111c7bef6f71cd9e738c72d6e"
 dependencies = [
  "memoffset 0.9.1",
  "tempfile",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
 ]
 
 [[package]]
@@ -14264,7 +14264,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.48.0",
 ]
 
 [[package]]
@@ -14285,7 +14285,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "objc2-quartz-core 0.3.2",
  "raw-window-handle",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
  "windows-version",
 ]
 
@@ -14303,7 +14303,7 @@ dependencies = [
  "raw-window-handle",
  "wayland-client",
  "wayland-protocols",
- "windows-sys 0.61.2",
+ "windows-sys 0.60.2",
  "windows-version",
 ]
 
@@ -15092,7 +15092,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7d6f32a0ff4a9f6f01231eb2059cc85479330739333e0e58cadf03b6af2cca10"
 dependencies = [
  "cfg-if",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]

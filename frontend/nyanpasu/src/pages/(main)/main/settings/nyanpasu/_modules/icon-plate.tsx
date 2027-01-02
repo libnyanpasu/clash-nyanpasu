@@ -6,13 +6,15 @@ import type { IconPreviewBar } from './icon-set-presets'
 
 // Fixed bar colors rather than theme tokens: a cat made for one bar color is
 // previewed on that color whatever the app theme is. They sit at the ends of
-// the scale so the shape stands out from the card in either theme.
+// the scale so the shape stands out from the card in either theme. Art of
+// unknown color, such as a saved icon, sits on a mid grey that white and black
+// art both stand out from.
 export const iconPlateVariants = cva('', {
   variants: {
     bar: {
       dark: 'bg-[#111318]',
       light: 'bg-[#eceef3]',
-      none: 'bg-surface',
+      none: 'bg-[#74777f]',
     },
   },
   defaultVariants: { bar: 'none' },

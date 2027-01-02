@@ -10,6 +10,7 @@ import {
   RegisterContextMenuContent,
   RegisterContextMenuTrigger,
 } from '@/components/providers/context-menu-provider'
+import { usePageEntered } from '@/components/router/animated-outlet'
 import { keepReturn } from '@/components/router/cross-navigation'
 import { ReturnButton } from '@/components/router/return-button'
 import {
@@ -104,10 +105,10 @@ function RouteComponent() {
   const deferredSearch = useDeferredValue(search)
 
   // Building the table from every connection and mounting its rows is the
-  // bulk of opening the page. Router updates render synchronously, so the
-  // table mounts in a deferred render instead: the page commits at once and
-  // the rows render right after.
-  const showTable = useDeferredValue(true, false)
+  // bulk of opening the page. Wait for any active page slide to complete
+  // (`usePageEntered`) before committing the rows so transitions never drop frames.
+  const pageEntered = usePageEntered()
+  const showTable = useDeferredValue(pageEntered, false)
 
   const crossNavigate = useCrossNavigate()
 

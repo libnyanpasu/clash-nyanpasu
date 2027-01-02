@@ -81,8 +81,14 @@ export function useRegisterContextMenu<T extends Element>(
   )
 }
 
+type ContextMenuChildren = ReactNode | (() => ReactNode)
+
+function resolveMenuChildren(source: ContextMenuChildren): ReactNode {
+  return typeof source === 'function' ? source() : source
+}
+
 type RegisterContextMenuInternalCtxValue = {
-  childrenRef: RefObject<ReactNode>
+  childrenRef: RefObject<ContextMenuChildren>
   setTriggerEl: (el: Element | null) => void
 }
 
@@ -105,9 +111,12 @@ export function RegisterContextMenu({ children }: PropsWithChildren) {
   const { registerElement, unregisterElement } = useContextMenuRegistry()
 
   const triggerElRef = useRef<Element | null>(null)
-  const childrenRef = useRef<ReactNode>(null)
+  const childrenRef = useRef<ContextMenuChildren>(null)
 
-  const getChildren = useCallback(() => childrenRef.current, [])
+  const getChildren = useCallback(
+    () => resolveMenuChildren(childrenRef.current),
+    [],
+  )
 
   const setTriggerEl = useCallback(
     (el: Element | null) => {
@@ -177,7 +186,11 @@ export function RegisterContextMenuTrigger({
   return <span ref={setTriggerEl}>{children}</span>
 }
 
-export function RegisterContextMenuContent({ children }: PropsWithChildren) {
+export function RegisterContextMenuContent({
+  children,
+}: {
+  children?: ContextMenuChildren
+}) {
   const { childrenRef } = useRegisterContextMenuInternal()
 
   // Update the ref synchronously during render so getChildren() always returns
@@ -585,10 +598,13 @@ export default function ContextMenuProvider({
     }
   }, [])
 
+  const registryContextValue = useMemo(
+    () => ({ registerElement, unregisterElement }),
+    [registerElement, unregisterElement],
+  )
+
   return (
-    <ContextMenuRegistryContext.Provider
-      value={{ registerElement, unregisterElement }}
-    >
+    <ContextMenuRegistryContext.Provider value={registryContextValue}>
       <ContextMenu open={open} onOpenChange={handleOpenChange}>
         <ContextMenuTrigger
           asChild

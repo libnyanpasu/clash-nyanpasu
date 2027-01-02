@@ -6,10 +6,12 @@ import {
   Variants,
 } from 'motion/react'
 import {
+  Component,
   ComponentProps,
   createContext,
   use,
   useEffect,
+  useInsertionEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -17,6 +19,7 @@ import {
   type ReactNode,
   type Ref,
   type RefCallback,
+  type RefObject,
 } from 'react'
 import {
   ClashConnectionDetailsFreezeBoundary,
@@ -36,10 +39,22 @@ import {
   PageBackGestureContext,
   type PageTransitionMode,
 } from './page-back-gesture'
-import { easeEmphasized } from './page-back-motion'
 import type { TabSwipe } from './tab-swipe'
 
 type TransitionDirection = 1 | -1
+
+type ExitBox = {
+  top: number
+  left: number
+  width: number
+  height: number
+}
+
+// Native cubic-bezier tuples compile directly to Core Animation's GPU
+// compositor (`CAMediaTimingFunction`) on macOS WKWebView as well as Blink's
+// compositor on Windows. Spring generators and JS easing functions emit
+// piecewise `linear(...)` keyframes, which WebKit ticks on the main thread.
+const slideMove = { duration: 0.26, ease: [0.2, 0, 0, 1] } as const
 
 // A whole `transform` value (not `translateX`) lets Motion run the slide as a
 // browser animation off the main thread; independent transforms are driven
@@ -49,7 +64,7 @@ type TransitionDirection = 1 | -1
 const directionalSlideVariants = {
   forward: {
     initial: {
-      transform: 'translateX(30%)',
+      transform: 'translateX(12%)',
       opacity: 0,
     },
     visible: {
@@ -58,13 +73,13 @@ const directionalSlideVariants = {
       transitionEnd: { transform: 'none' },
     },
     hidden: {
-      transform: 'translateX(-30%)',
+      transform: 'translateX(-12%)',
       opacity: 0,
     },
   },
   backward: {
     initial: {
-      transform: 'translateX(-30%)',
+      transform: 'translateX(-12%)',
       opacity: 0,
     },
     visible: {
@@ -73,13 +88,13 @@ const directionalSlideVariants = {
       transitionEnd: { transform: 'none' },
     },
     hidden: {
-      transform: 'translateX(30%)',
+      transform: 'translateX(12%)',
       opacity: 0,
     },
   },
 } satisfies Record<'forward' | 'backward', Variants>
 
-const windowMove = { duration: 0.45, ease: easeEmphasized }
+const windowMove = { duration: 0.45, ease: [0.2, 0, 0, 1] } as const
 
 // How Android opens and closes an activity (`activity_open_enter` and its
 // siblings): both pages move 96px, and the upper one, which is opaque, fades.
@@ -235,17 +250,53 @@ export type AnimatedOutletProps = ComponentProps<typeof motion.div> & {
   renderOutlet?: (outlet: ReactNode) => ReactNode
 }
 
+/**
+ * Captures the leaving outlet's clean cached layout box before React mutates
+ * the DOM (`getSnapshotBeforeUpdate`), so the outlet can pop itself out of
+ * layout via inline styles in `useInsertionEffect` without Motion's `PopChild`
+ * injecting `<style>` tags into `document.head` (which invalidates WebKit's
+ * global stylesheet cascade on every route switch).
+ */
+class OutletExitSnapshot extends Component<{
+  isPresent: boolean
+  pageRef: RefObject<HTMLDivElement | null>
+  snapshotRef: RefObject<ExitBox | null>
+  children: ReactNode
+}> {
+  override getSnapshotBeforeUpdate(prevProps: { isPresent: boolean }) {
+    if (prevProps.isPresent && !this.props.isPresent) {
+      const el = this.props.pageRef.current
+      if (el) {
+        this.props.snapshotRef.current = {
+          top: el.offsetTop,
+          left: el.offsetLeft,
+          width: el.offsetWidth,
+          height: el.offsetHeight,
+        }
+      }
+    }
+    return null
+  }
+
+  override componentDidUpdate() {}
+
+  override render() {
+    return this.props.children
+  }
+}
+
 export function AnimatedOutlet({
   ref,
   renderOutlet,
   onAnimationComplete,
   tabs,
+  style: styleProp,
   ...props
 }: AnimatedOutletProps & { tabs?: TabSwipe | null }) {
   const [isPresent, remove] = usePresence()
   const backGesture = use(PageBackGestureContext)
   const pageRef = useRef<HTMLDivElement>(null)
-  // `popLayout` passes its own ref, which has to reach the element too.
+  const exitBoxRef = useRef<ExitBox | null>(null)
   const composedRef = useMemo(() => mergeRefs(ref, pageRef), [ref])
   // AnimatePresence gives a leaving child a new presence with each of its
   // renders. The page is told once that it leaves, or every AnimatePresence
@@ -255,6 +306,43 @@ export function AnimatedOutlet({
   const pagePresence = useMemo(() => presence, [presence?.isPresent])
   const { mode, direction, style } =
     (presence?.custom as PageTransition | undefined) ?? {}
+
+  // Runs before any entering page `useLayoutEffect` measures its container,
+  // taking the leaving page out of flex flow without mutating `document.head`.
+  useInsertionEffect(() => {
+    const page = pageRef.current
+    if (!page) return
+
+    if (!isPresent) {
+      const box = exitBoxRef.current
+      page.inert = true
+      if (box) {
+        Object.assign(page.style, {
+          position: 'absolute',
+          top: `${box.top}px`,
+          left: `${box.left}px`,
+          width: `${box.width}px`,
+          height: `${box.height}px`,
+          margin: '0',
+          pointerEvents: 'none',
+        })
+      }
+    } else {
+      page.inert = false
+      if (exitBoxRef.current) {
+        exitBoxRef.current = null
+        Object.assign(page.style, {
+          position: '',
+          top: '',
+          left: '',
+          width: '',
+          height: '',
+          margin: '',
+          pointerEvents: '',
+        })
+      }
+    }
+  }, [isPresent])
 
   // A page change is over once it is committed, so only the mode the page came
   // in, left or came back with matters.
@@ -367,34 +455,42 @@ export function AnimatedOutlet({
   }
 
   return (
-    <motion.div
-      ref={composedRef}
-      onAnimationComplete={(definition) => {
-        if (definition === 'visible') {
-          setSlidIn(true)
-          if (pageRef.current && isPresent) lowerPage(pageRef.current)
-        }
-        onAnimationComplete?.(definition)
-      }}
-      // Lets the layout tell a page that leaves from the one that stays.
-      data-outlet-leaving={isPresent ? undefined : ''}
-      {...props}
+    <OutletExitSnapshot
+      isPresent={isPresent}
+      pageRef={pageRef}
+      snapshotRef={exitBoxRef}
     >
-      <RouterContextProvider router={renderedRouter}>
-        <PresenceContext value={pagePresence}>
-          <PageEnteredContext value={entered}>
-            {/* The exiting page keeps the stream samples it had when it
-                started leaving, so live updates do not re-render it during
-                the slide. */}
-            <ClashWSFreezeBoundary frozen={!isPresent}>
-              <ClashConnectionDetailsFreezeBoundary frozen={!isPresent}>
-                {renderOutlet ? renderOutlet(<Outlet />) : <Outlet />}
-              </ClashConnectionDetailsFreezeBoundary>
-            </ClashWSFreezeBoundary>
-          </PageEnteredContext>
-        </PresenceContext>
-      </RouterContextProvider>
-    </motion.div>
+      <motion.div
+        ref={composedRef}
+        style={styleProp}
+        onAnimationComplete={(definition) => {
+          if (definition === 'visible') {
+            setSlidIn(true)
+            if (pageRef.current && isPresent) lowerPage(pageRef.current)
+          }
+          onAnimationComplete?.(definition)
+        }}
+        // Lets the layout tell a page that leaves or enters from one at rest.
+        data-outlet-leaving={isPresent ? undefined : ''}
+        data-outlet-entering={isPresent && !slidIn ? '' : undefined}
+        {...props}
+      >
+        <RouterContextProvider router={renderedRouter}>
+          <PresenceContext value={pagePresence}>
+            <PageEnteredContext value={entered}>
+              {/* The exiting page keeps the stream samples it had when it
+                  started leaving, so live updates do not re-render it during
+                  the slide. */}
+              <ClashWSFreezeBoundary frozen={!isPresent}>
+                <ClashConnectionDetailsFreezeBoundary frozen={!isPresent}>
+                  {renderOutlet ? renderOutlet(<Outlet />) : <Outlet />}
+                </ClashConnectionDetailsFreezeBoundary>
+              </ClashWSFreezeBoundary>
+            </PageEnteredContext>
+          </PresenceContext>
+        </RouterContextProvider>
+      </motion.div>
+    </OutletExitSnapshot>
   )
 }
 
@@ -502,7 +598,7 @@ export function AnimatedOutletPreset({
   }
 
   return (
-    <AnimatePresence mode="popLayout" initial={false} custom={transition}>
+    <AnimatePresence initial={false} custom={transition}>
       <AnimatedOutlet
         key={id}
         tabs={tabs}
@@ -517,11 +613,7 @@ export function AnimatedOutletPreset({
           hidden: (custom: PageTransition) =>
             getTransitionVariants(custom).hidden,
         }}
-        transition={{
-          type: 'spring',
-          bounce: 0.1,
-          duration: 0.35,
-        }}
+        transition={slideMove}
         {...props}
       />
     </AnimatePresence>

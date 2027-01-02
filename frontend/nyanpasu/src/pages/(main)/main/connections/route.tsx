@@ -1,5 +1,5 @@
 import ListRounded from '~icons/material-symbols/lists-rounded'
-import { type ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import z from 'zod'
 import {
   NavigationSidebar,
@@ -13,6 +13,7 @@ import { AnimatedOutletPreset } from '@/components/router/animated-outlet'
 import { keepReturn } from '@/components/router/cross-navigation'
 import { m } from '@/paraglide/messages'
 import { useIsMobile } from '@nyanpasu/hooks'
+import { useClashProxies, useProxyGroupIcons } from '@nyanpasu/query'
 import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import { dataPageLayoutVariants } from '../_modules/data-page'
 import { RANGES, searchFilterSchema } from '../_modules/traffic-filters'
@@ -85,6 +86,21 @@ const OutboundItem = ({ item, icon }: { item?: string; icon: ReactNode }) => {
 
 function OutboundSidebar() {
   const outbounds = useOutbounds()
+  const {
+    proxies: { data: proxies },
+  } = useClashProxies()
+  const iconsByGroup = useProxyGroupIcons()
+
+  const groupIcons = useMemo(
+    () =>
+      new Map(
+        proxies?.groups.map((group) => [
+          group.name,
+          group.iconConfigured ? (iconsByGroup[group.name] ?? null) : null,
+        ]),
+      ),
+    [proxies, iconsByGroup],
+  )
 
   return (
     <NavigationSidebar aria-label={m.connections_nav_label()}>
@@ -96,7 +112,12 @@ function OutboundSidebar() {
             <OutboundItem
               key={item}
               item={item}
-              icon={<ProxyIcon groupName={item} />}
+              icon={
+                <ProxyIcon
+                  groupName={item}
+                  icon={groupIcons.get(item) ?? null}
+                />
+              }
             />
           ))}
         </NavigationSidebarContent>

@@ -5,6 +5,7 @@ import {
 } from '@nyanpasu/ui/scroll-area'
 import { SearchField } from '@nyanpasu/ui/search-field'
 import { BackButton, PageTitle } from '@/components/page-title'
+import { usePageEntered } from '@/components/router/animated-outlet'
 import { keepReturn } from '@/components/router/cross-navigation'
 import { ReturnButton } from '@/components/router/return-button'
 import {
@@ -365,10 +366,10 @@ function RouteComponent() {
     })
 
   // Building the rule list and mounting its rows is the bulk of opening the
-  // page. Router updates render synchronously, so the list mounts in a
-  // deferred render instead: the page commits at once and the rows render
-  // right after, into the scroll area's viewport already attached.
-  const showRules = useDeferredValue(true, false)
+  // page. Wait for any active page slide to complete (`usePageEntered`) so the
+  // transition runs off the main thread, then mount the virtualized rows.
+  const pageEntered = usePageEntered()
+  const showRules = useDeferredValue(pageEntered, false)
 
   const isCompact = useIsMobile()
 

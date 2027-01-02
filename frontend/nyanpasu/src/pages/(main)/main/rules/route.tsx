@@ -13,7 +13,11 @@ import { AnimatedOutletPreset } from '@/components/router/animated-outlet'
 import { keepReturn } from '@/components/router/cross-navigation'
 import { m } from '@/paraglide/messages'
 import { useIsMobile } from '@nyanpasu/hooks'
-import { useClashRules } from '@nyanpasu/query'
+import {
+  useClashProxies,
+  useClashRules,
+  useProxyGroupIcons,
+} from '@nyanpasu/query'
 import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import { dataPageLayoutVariants } from '../_modules/data-page'
 import ProxyIcon from './_modules/proxy-icon'
@@ -85,6 +89,21 @@ const Item = ({
 
 const ProxySelector = () => {
   const { data } = useClashRules()
+  const {
+    proxies: { data: proxies },
+  } = useClashProxies()
+  const iconsByGroup = useProxyGroupIcons()
+
+  const groupIcons = useMemo(
+    () =>
+      new Map(
+        proxies?.groups.map((group) => [
+          group.name,
+          group.iconConfigured ? (iconsByGroup[group.name] ?? null) : null,
+        ]),
+      ),
+    [proxies, iconsByGroup],
+  )
 
   const allProxy = useMemo(() => {
     const proxies =
@@ -100,7 +119,13 @@ const ProxySelector = () => {
       <Item icon={<ListRounded />}>{m.rules_list_all_proxies()}</Item>
 
       {allProxy.map((item) => (
-        <Item key={item} item={item} icon={<ProxyIcon groupName={item} />}>
+        <Item
+          key={item}
+          item={item}
+          icon={
+            <ProxyIcon groupName={item} icon={groupIcons.get(item) ?? null} />
+          }
+        >
           {item}
         </Item>
       ))}

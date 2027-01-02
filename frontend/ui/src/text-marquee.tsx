@@ -7,6 +7,44 @@ import {
 } from 'react'
 import { cn } from '@nyanpasu/utils'
 
+type MeasureTask = {
+  read: () => (() => void) | null
+}
+
+const pendingMeasures = new Set<MeasureTask>()
+let measureFrameId = 0
+
+function scheduleMeasure(task: MeasureTask): () => void {
+  pendingMeasures.add(task)
+
+  if (!measureFrameId) {
+    measureFrameId = requestAnimationFrame(() => {
+      measureFrameId = 0
+      const batch = Array.from(pendingMeasures)
+      pendingMeasures.clear()
+
+      // Batch all DOM layout reads first, then apply React state updates so
+      // multiple marquees never interleave reads and writes.
+      const writes: Array<() => void> = []
+      for (const item of batch) {
+        const write = item.read()
+        if (write) writes.push(write)
+      }
+      for (const write of writes) {
+        write()
+      }
+    })
+  }
+
+  return () => {
+    pendingMeasures.delete(task)
+    if (pendingMeasures.size === 0 && measureFrameId) {
+      cancelAnimationFrame(measureFrameId)
+      measureFrameId = 0
+    }
+  }
+}
+
 export default function TextMarquee({
   children,
   className,
@@ -36,26 +74,34 @@ export default function TextMarquee({
 
   const contentRef = useRef<HTMLDivElement>(null)
 
-  // Check if text overflows container
-  const checkOverflow = useCallback(() => {
-    if (!containerRef.current || !textRef.current) {
-      return
-    }
-
+  // Reads layout geometry and returns a state writer only when state actually
+  // needs updating; non-overflowing text skips `setTextWidth` so fitting rows
+  // never trigger a secondary React render on mount.
+  const readOverflow = useCallback((): (() => void) | null => {
     const container = containerRef.current
     const text = textRef.current
 
+    if (!container || !text) {
+      return null
+    }
+
     const containerW = container.offsetWidth
     const textW = text.scrollWidth
+    const overflows = containerW > 0 && textW > containerW
 
-    setTextWidth(textW)
-    setShouldAnimate(textW > containerW)
+    return () => {
+      if (overflows) {
+        setTextWidth(textW)
+      }
+      setShouldAnimate(overflows)
+    }
   }, [])
 
-  // Observe container size changes
+  // Observe container size changes (also performs the initial post-layout
+  // measurement without forcing a synchronous reflow during React's commit).
   useEffect(() => {
     const resizeObserver = new ResizeObserver(() => {
-      checkOverflow()
+      readOverflow()?.()
     })
 
     if (containerRef.current) {
@@ -65,19 +111,26 @@ export default function TextMarquee({
     return () => {
       resizeObserver.disconnect()
     }
-  }, [checkOverflow])
+  }, [readOverflow])
 
-  // Re-measure when the text changes. `children` is a new element on every
-  // parent render, so comparing the rendered text avoids a layout read per
-  // render.
+  // Re-measure when the text changes after mount. `children` is a new element
+  // on every parent render, so comparing the rendered text avoids a layout read
+  // per render.
   const measuredTextRef = useRef<string | null>(null)
+  const hasMountedRef = useRef(false)
 
   useEffect(() => {
     const text = textRef.current?.textContent ?? null
 
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true
+      measuredTextRef.current = text
+      return
+    }
+
     if (text !== measuredTextRef.current) {
       measuredTextRef.current = text
-      checkOverflow()
+      return scheduleMeasure({ read: readOverflow })
     }
   })
 

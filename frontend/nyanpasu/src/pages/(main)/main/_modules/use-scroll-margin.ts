@@ -27,8 +27,6 @@ export function useScrollMargin(viewport: HTMLElement | null) {
           viewport.scrollTop,
       )
 
-    measure()
-
     const observer = new ResizeObserver(measure)
 
     observer.observe(viewport)

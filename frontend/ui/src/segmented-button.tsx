@@ -1,12 +1,10 @@
 import Check from '~icons/material-symbols/check-rounded'
 import { cva, type VariantProps } from 'class-variance-authority'
-import { motion, useReducedMotion } from 'motion/react'
+import { useReducedMotion } from 'motion/react'
 import { ToggleGroup as ToggleGroupPrimitive } from 'radix-ui'
 import {
   ComponentProps,
   createContext,
-  lazy,
-  Suspense,
   useCallback,
   useContext,
   useEffect,
@@ -17,7 +15,7 @@ import {
 } from 'react'
 import { chains, cn } from '@nyanpasu/utils'
 import { useControllableState } from '@radix-ui/react-use-controllable-state'
-import { useRipple } from './ripple'
+import { Ripple, useRipple } from './ripple'
 
 export const segmentedButtonVariants = cva(
   'relative inline-flex w-full items-stretch',
@@ -111,10 +109,6 @@ export type SegmentedButtonItemVariantsProps = VariantProps<
   typeof segmentedButtonItemVariants
 >
 
-const LazyRipple = lazy(() =>
-  import('./ripple').then((mod) => ({ default: mod.Ripple })),
-)
-
 type SegmentedButtonVariant = NonNullable<
   SegmentedButtonVariantsProps['variant']
 >
@@ -169,8 +163,9 @@ export const SegmentedButton = ({
   const reducedMotion = useReducedMotion()
   const rootRef = useRef<HTMLDivElement>(null)
   const itemRefs = useRef(new Map<string, HTMLButtonElement>())
+  const rectCacheRef = useRef(new Map<string, { x: number; width: number }>())
   const [pillRect, setPillRect] = useState<PillRect>(null)
-  const [hasMeasured, setHasMeasured] = useState(false)
+  const [canAnimatePill, setCanAnimatePill] = useState(false)
 
   const handleControllableChange = useCallback(
     (nextValue: SegmentedValue) => {
@@ -207,50 +202,68 @@ export const SegmentedButton = ({
     [],
   )
 
-  const measurePill = useCallback(() => {
-    if (resolvedVariant !== 'tabs' && resolvedVariant !== 'glass') {
-      setPillRect(null)
-      return
-    }
+  const syncPillFromCache = useCallback(
+    (animate: boolean) => {
+      if (resolvedVariant !== 'tabs' && resolvedVariant !== 'glass') {
+        setPillRect(null)
+        return
+      }
 
-    if (!currentValue || Array.isArray(currentValue)) {
-      setPillRect(null)
-      return
-    }
+      if (!currentValue || Array.isArray(currentValue)) {
+        setPillRect(null)
+        return
+      }
 
-    const target = itemRefs.current.get(currentValue)
-    const root = rootRef.current
-    if (!target || !root) {
-      setPillRect(null)
-      return
-    }
+      const cached = rectCacheRef.current.get(currentValue)
+      const target = itemRefs.current.get(currentValue)
+      const next =
+        cached ??
+        (target && target.offsetWidth > 0
+          ? { x: target.offsetLeft, width: target.offsetWidth }
+          : null)
 
-    const itemBox = target.getBoundingClientRect()
-    const rootBox = root.getBoundingClientRect()
-    const x = itemBox.left - rootBox.left
-    const width = itemBox.width
+      if (!next) {
+        return
+      }
 
-    // The first resize observation repeats the layout effect's measurement.
-    setPillRect((current) =>
-      current?.x === x && current.width === width ? current : { x, width },
-    )
-  }, [resolvedVariant, currentValue])
+      setCanAnimatePill(animate)
+      setPillRect((current) =>
+        current?.x === next.x && current.width === next.width ? current : next,
+      )
+    },
+    [resolvedVariant, currentValue],
+  )
 
+  // Only react to post-mount selection changes here; initial layout measurement
+  // runs inside the ResizeObserver callback so mount never forces reflow.
+  const prevValueRef = useRef(currentValue)
   useLayoutEffect(() => {
-    measurePill()
-  }, [measurePill])
+    if (prevValueRef.current !== currentValue) {
+      prevValueRef.current = currentValue
+      syncPillFromCache(true)
+    }
+  }, [currentValue, syncPillFromCache])
 
   useEffect(() => {
     const root = rootRef.current
     if (!root || (resolvedVariant !== 'tabs' && resolvedVariant !== 'glass'))
       return
 
-    const observer = new ResizeObserver(() => measurePill())
+    const observer = new ResizeObserver(() => {
+      rectCacheRef.current.clear()
+      for (const [key, el] of itemRefs.current) {
+        rectCacheRef.current.set(key, {
+          x: el.offsetLeft,
+          width: el.offsetWidth,
+        })
+      }
+      syncPillFromCache(false)
+    })
     observer.observe(root)
     itemRefs.current.forEach((el) => observer.observe(el))
 
     return () => observer.disconnect()
-  }, [measurePill, resolvedVariant])
+  }, [syncPillFromCache, resolvedVariant])
 
   const showSliderPill =
     (resolvedVariant === 'tabs' || resolvedVariant === 'glass') &&
@@ -282,22 +295,20 @@ export const SegmentedButton = ({
         {...rest}
       >
         {showSliderPill && (
-          <motion.div
+          <div
             aria-hidden
             data-slot="segmented-button-slider-pill"
             className={cn(
               'pointer-events-none absolute top-0 bottom-0 left-0',
               'bg-secondary-container rounded-full',
+              'duration-350 ease-[cubic-bezier(0.27,1.06,0.18,1)] motion-reduce:transition-none',
             )}
-            initial={false}
-            animate={{ x: pillRect!.x, width: pillRect!.width }}
-            transition={
-              reducedMotion || !hasMeasured
-                ? { duration: 0 }
-                : { type: 'spring', bounce: 0.15, duration: 0.45 }
-            }
-            onAnimationStart={() => {
-              if (!hasMeasured) setHasMeasured(true)
+            style={{
+              width: `${pillRect.width}px`,
+              transform: `translate3d(${pillRect.x}px, 0, 0)`,
+              contain: 'layout paint style',
+              transitionProperty:
+                canAnimatePill && !reducedMotion ? 'transform, width' : 'none',
             }}
           />
         )}
@@ -406,11 +417,9 @@ export const SegmentedButtonItem = ({
         )}
       </span>
 
-      <Suspense>
-        {ripple && !disabled && (
-          <LazyRipple ripples={ripple.ripples} onClear={handleClear} />
-        )}
-      </Suspense>
+      {!disabled && ripple.ripples.length > 0 && (
+        <Ripple ripples={ripple.ripples} onClear={handleClear} />
+      )}
     </ToggleGroupPrimitive.Item>
   )
 }

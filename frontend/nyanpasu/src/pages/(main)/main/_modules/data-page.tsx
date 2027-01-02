@@ -51,13 +51,14 @@ export function DataPage({
   const sectionRef = useRef<HTMLElement>(null)
   const toolbarRef = useRef<HTMLDivElement>(null)
 
-  // From the top of the dock to the bottom of the page, which follows the
-  // dock's offset as well as its height.
-  const [dockSpace, setDockSpace] = useState(0)
-  const bottomInset = dockSpace + 32
-
   // A layout keeps its page across views with and without a dock.
   const hasToolbar = Boolean(toolbar)
+
+  // From the top of the dock to the bottom of the page, which follows the
+  // dock's offset as well as its height. Seeded to the standard desktop dock
+  // height so initial mount avoids a synchronous reflow + second render.
+  const [dockSpace, setDockSpace] = useState(hasToolbar ? 56 : 0)
+  const bottomInset = dockSpace + 32
 
   useFloatingObstacle('data-page-dock', toolbarRef, {
     active: hasToolbar,
@@ -74,7 +75,6 @@ export function DataPage({
     }
 
     const measure = () => setDockSpace(section.clientHeight - toolbar.offsetTop)
-    measure()
     const observer = new ResizeObserver(measure)
     observer.observe(section)
     observer.observe(toolbar)

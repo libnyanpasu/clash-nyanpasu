@@ -1,6 +1,6 @@
 import MenuOpenRounded from '~icons/material-symbols/menu-open-rounded'
 import { cva } from 'class-variance-authority'
-import { motion, useReducedMotion } from 'motion/react'
+import { useReducedMotion } from 'motion/react'
 import {
   useEffect,
   useRef,
@@ -37,7 +37,10 @@ export const navigationSidebarItemVariants = cva(
 )
 
 const navigationSidebarIconVariants = cva(
-  'absolute grid shrink-0 place-items-center rounded-full [&>svg]:size-6 [&>img]:size-6',
+  [
+    'absolute top-0 left-0 grid shrink-0 place-items-center rounded-full [&>svg]:size-6 [&>img]:size-6',
+    'transition-[transform,width,height,background-color] duration-300 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none',
+  ],
   {
     variants: {
       open: {
@@ -98,10 +101,6 @@ export function NavigationSidebarItem({
   ...props
 }: NavigationSidebarItemProps) {
   const { open } = useSidebar()
-  const reducedMotion = useReducedMotion()
-  const transition = reducedMotion
-    ? { duration: 0 }
-    : { type: 'spring' as const, stiffness: 300, damping: 30 }
   const iconRef = useRef<HTMLSpanElement>(null)
   const ripple = useRipple({
     getHost: () => (open ? null : iconRef.current),
@@ -114,26 +113,24 @@ export function NavigationSidebarItem({
 
   const content = (
     <>
-      <motion.span
+      <span
         ref={iconRef}
         className={cn(navigationSidebarIconVariants({ open }))}
         data-slot="navigation-sidebar-icon"
         aria-hidden
-        initial={false}
-        animate={{
-          x: open ? 16 : 8,
-          y: open ? 10 : 6,
+        style={{
           width: open ? 24 : 56,
           height: open ? 24 : 32,
+          transform: open
+            ? 'translate3d(16px, 10px, 0)'
+            : 'translate3d(8px, 6px, 0)',
         }}
-        style={{ top: 0, left: 0 }}
-        transition={transition}
       >
         <span className="relative z-10 grid place-items-center [&>img]:size-6 [&>svg]:size-6">
           {icon}
         </span>
         {/* Clips the ripple to the pill without cutting the icon's corners. */}
-        {!open && (
+        {!open && ripple.ripples.length > 0 && (
           <span
             className="absolute inset-0 overflow-hidden rounded-[inherit]"
             data-slot="navigation-sidebar-ripple"
@@ -141,27 +138,28 @@ export function NavigationSidebarItem({
             <Ripple ripples={ripple.ripples} onClear={handleRippleClear} />
           </span>
         )}
-      </motion.span>
+      </span>
 
-      <motion.span
-        className="absolute z-10 overflow-hidden text-center text-xs leading-5 font-medium text-ellipsis whitespace-nowrap"
+      <span
+        className="absolute top-0 left-0 z-10 overflow-hidden text-center text-xs leading-5 font-medium text-ellipsis whitespace-nowrap transition-[transform,width,opacity,font-size] duration-300 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none"
         data-slot="navigation-sidebar-label"
         aria-hidden={hideCollapsedLabel && !open}
-        initial={false}
-        animate={{
-          x: open ? 52 : 0,
-          y: open ? 12 : 44,
+        style={{
           width: open ? 116 : hideCollapsedLabel ? 0 : 72,
           opacity: hideCollapsedLabel && !open ? 0 : 1,
           fontSize: open ? 14 : 12,
+          textAlign: open ? 'left' : 'center',
+          transform: open
+            ? 'translate3d(52px, 12px, 0)'
+            : 'translate3d(0px, 44px, 0)',
         }}
-        style={{ top: 0, left: 0, textAlign: open ? 'left' : 'center' }}
-        transition={transition}
       >
         {children}
-      </motion.span>
+      </span>
 
-      {open && <Ripple ripples={ripple.ripples} onClear={handleRippleClear} />}
+      {open && ripple.ripples.length > 0 && (
+        <Ripple ripples={ripple.ripples} onClear={handleRippleClear} />
+      )}
     </>
   )
 

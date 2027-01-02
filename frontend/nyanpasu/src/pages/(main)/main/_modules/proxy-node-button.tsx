@@ -101,6 +101,16 @@ export default memo(function ProxyNodeButton({
   )
 
   const nodeTesting = delayTask.isPending
+  const [everTested, setEverTested] = useState(nodeTesting)
+  if (nodeTesting && !everTested) {
+    setEverTested(true)
+  }
+
+  const [initialDelay] = useState(delay)
+  const [delayAnimated, setDelayAnimated] = useState(false)
+  if (!delayAnimated && delay !== initialDelay) {
+    setDelayAnimated(true)
+  }
 
   const handleDelayClick = useLockFn(
     async (e: MouseEvent<HTMLButtonElement>) => {
@@ -132,6 +142,76 @@ export default memo(function ProxyNodeButton({
         )
       }
     },
+  )
+
+  const delayButton = (
+    <Button
+      className={cn(
+        'grid h-5 min-w-11 shrink-0 place-content-center rounded-full px-2 text-center shadow-none',
+        'bg-surface-container-high/90 hover:bg-surface-container-highest',
+        'transition-[background-color,color,opacity,transform] duration-200 active:scale-95',
+        groupTesting &&
+          'hover:bg-surface-container-high/90 cursor-default opacity-55',
+      )}
+      variant="raised"
+      tabIndex={nodeTesting ? -1 : undefined}
+      aria-hidden={nodeTesting || undefined}
+      onClick={handleDelayClick}
+      disabled={!canProxy || groupTesting}
+      asChild
+    >
+      <span>
+        {delayAnimated || everTested ? (
+          <AnimatePresence initial={false}>
+            {delay !== undefined && delay > 0 ? (
+              <motion.span
+                key="node-delay-value"
+                className="grid place-content-center"
+                initial={{ opacity: 0, scale: 0.85 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.85 }}
+                transition={
+                  reducedMotion
+                    ? M3E_MOTION.instant
+                    : M3E_MOTION.expressive.fastEffects
+                }
+              >
+                <DelayChip delay={delay} />
+              </motion.span>
+            ) : (
+              <motion.span
+                key="node-idle-icon"
+                className="grid place-content-center"
+                initial={{ scale: 0.6, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.6, opacity: 0 }}
+                transition={
+                  reducedMotion
+                    ? M3E_MOTION.instant
+                    : M3E_MOTION.expressive.fastEffects
+                }
+              >
+                <FlashOnRounded
+                  className="text-on-surface-variant size-3.5"
+                  aria-hidden
+                />
+              </motion.span>
+            )}
+          </AnimatePresence>
+        ) : (
+          <span className="grid place-content-center">
+            {delay !== undefined && delay > 0 ? (
+              <DelayChip delay={delay} />
+            ) : (
+              <FlashOnRounded
+                className="text-on-surface-variant size-3.5"
+                aria-hidden
+              />
+            )}
+          </span>
+        )}
+      </span>
+    </Button>
   )
 
   return (
@@ -186,50 +266,54 @@ export default memo(function ProxyNodeButton({
             data-slot="proxy-node-watermark"
             className="pointer-events-none absolute -right-8 -bottom-8 -z-10 flex size-20 items-center justify-center"
           >
-            <motion.div
-              className="flex size-full items-center justify-center"
-              initial={false}
-              animate={
-                nodeTesting
-                  ? { scale: 1, opacity: WATERMARK_OPACITY }
-                  : { scale: 0.3, opacity: 0 }
-              }
-              transition={
-                reducedMotion
-                  ? M3E_MOTION.instant
-                  : {
-                      scale: M3E_MOTION.expressive.defaultSpatial,
-                      opacity: M3E_MOTION.expressive.defaultEffects,
-                    }
-              }
-            >
-              <MaterialShape
-                spinning={nodeTesting && !reducedMotion}
-                petals={12}
-                depth={nodeTesting ? 5 : 0}
-                spinDuration={16}
-                className="bg-primary group-data-[active=true]:bg-on-primary-container size-full transition-colors duration-300"
-              />
-            </motion.div>
+            {everTested && (
+              <motion.div
+                className="flex size-full items-center justify-center"
+                initial={false}
+                animate={
+                  nodeTesting
+                    ? { scale: 1, opacity: WATERMARK_OPACITY }
+                    : { scale: 0.3, opacity: 0 }
+                }
+                transition={
+                  reducedMotion
+                    ? M3E_MOTION.instant
+                    : {
+                        scale: M3E_MOTION.expressive.defaultSpatial,
+                        opacity: M3E_MOTION.expressive.defaultEffects,
+                      }
+                }
+              >
+                <MaterialShape
+                  spinning={nodeTesting && !reducedMotion}
+                  petals={12}
+                  depth={nodeTesting ? 5 : 0}
+                  spinDuration={16}
+                  className="bg-primary group-data-[active=true]:bg-on-primary-container size-full transition-colors duration-300"
+                />
+              </motion.div>
+            )}
           </div>
 
           {/* Single-node completion ripple matching DelayTestFab tuning */}
-          <div
-            aria-hidden
-            className={cn(
-              'pointer-events-none absolute inset-0 -z-10',
-              rippleTone === 'error' ? 'text-error' : 'text-ok',
-            )}
-          >
-            <Ripple
-              ripples={cardRipple.ripples}
-              opacity={RIPPLE_OPACITY}
-              sparkleOpacity={RIPPLE_SPARKLE_OPACITY}
-              radiusScale={RIPPLE_RADIUS_SCALE}
-              target="touch"
-              onClear={handleCardRippleClear}
-            />
-          </div>
+          {cardRipple.ripples.length > 0 && (
+            <div
+              aria-hidden
+              className={cn(
+                'pointer-events-none absolute inset-0 -z-10',
+                rippleTone === 'error' ? 'text-error' : 'text-ok',
+              )}
+            >
+              <Ripple
+                ripples={cardRipple.ripples}
+                opacity={RIPPLE_OPACITY}
+                sparkleOpacity={RIPPLE_SPARKLE_OPACITY}
+                radiusScale={RIPPLE_RADIUS_SCALE}
+                target="touch"
+                onClear={handleCardRippleClear}
+              />
+            </div>
+          )}
 
           <div className="flex w-full items-center justify-between gap-2 px-2">
             <div className="min-w-0 flex-1 truncate text-sm font-medium">
@@ -273,79 +357,30 @@ export default memo(function ProxyNodeButton({
             )}
 
             {/* Hide delay pill while the corner MaterialShape watermark owns testing feedback */}
-            <motion.div
-              className="shrink-0"
-              initial={false}
-              animate={
-                nodeTesting
-                  ? { opacity: 0, scale: 0.72 }
-                  : { opacity: 1, scale: 1 }
-              }
-              transition={
-                reducedMotion
-                  ? M3E_MOTION.instant
-                  : {
-                      scale: M3E_MOTION.expressive.fastSpatial,
-                      opacity: M3E_MOTION.expressive.fastEffects,
-                    }
-              }
-              style={{ pointerEvents: nodeTesting ? 'none' : 'auto' }}
-            >
-              <Button
-                className={cn(
-                  'grid h-5 min-w-11 shrink-0 place-content-center rounded-full px-2 text-center shadow-none',
-                  'bg-surface-container-high/90 hover:bg-surface-container-highest',
-                  'transition-[background-color,color,opacity,transform] duration-200 active:scale-95',
-                  groupTesting &&
-                    'hover:bg-surface-container-high/90 cursor-default opacity-55',
-                )}
-                variant="raised"
-                tabIndex={nodeTesting ? -1 : undefined}
-                aria-hidden={nodeTesting || undefined}
-                onClick={handleDelayClick}
-                disabled={!canProxy || groupTesting}
-                asChild
+            {everTested ? (
+              <motion.div
+                className="shrink-0"
+                initial={false}
+                animate={
+                  nodeTesting
+                    ? { opacity: 0, scale: 0.72 }
+                    : { opacity: 1, scale: 1 }
+                }
+                transition={
+                  reducedMotion
+                    ? M3E_MOTION.instant
+                    : {
+                        scale: M3E_MOTION.expressive.fastSpatial,
+                        opacity: M3E_MOTION.expressive.fastEffects,
+                      }
+                }
+                style={{ pointerEvents: nodeTesting ? 'none' : 'auto' }}
               >
-                <span>
-                  <AnimatePresence mode="popLayout" initial={false}>
-                    {delay !== undefined && delay > 0 ? (
-                      <motion.span
-                        key="node-delay-value"
-                        className="grid place-content-center"
-                        initial={{ opacity: 0, scale: 0.85 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        exit={{ opacity: 0, scale: 0.85 }}
-                        transition={
-                          reducedMotion
-                            ? M3E_MOTION.instant
-                            : M3E_MOTION.expressive.fastEffects
-                        }
-                      >
-                        <DelayChip delay={delay} />
-                      </motion.span>
-                    ) : (
-                      <motion.span
-                        key="node-idle-icon"
-                        className="grid place-content-center"
-                        initial={{ scale: 0.6, opacity: 0 }}
-                        animate={{ scale: 1, opacity: 1 }}
-                        exit={{ scale: 0.6, opacity: 0 }}
-                        transition={
-                          reducedMotion
-                            ? M3E_MOTION.instant
-                            : M3E_MOTION.expressive.fastEffects
-                        }
-                      >
-                        <FlashOnRounded
-                          className="text-on-surface-variant size-3.5"
-                          aria-hidden
-                        />
-                      </motion.span>
-                    )}
-                  </AnimatePresence>
-                </span>
-              </Button>
-            </motion.div>
+                {delayButton}
+              </motion.div>
+            ) : (
+              <div className="shrink-0">{delayButton}</div>
+            )}
           </div>
         </div>
       </Button>

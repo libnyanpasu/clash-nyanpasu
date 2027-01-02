@@ -334,8 +334,9 @@ function createRippleRenderer(): RippleRenderer | null {
         return false
       }
 
-      const w = Math.max(1, Math.round(width * pixelRatio))
-      const h = Math.max(1, Math.round(height * pixelRatio))
+      const effectiveRatio = Math.min(pixelRatio, 1.5)
+      const w = Math.max(1, Math.round(width * effectiveRatio))
+      const h = Math.max(1, Math.round(height * effectiveRatio))
 
       // Share one drawing buffer between hosts: grow it on demand and draw
       // each host into its top-left corner.
@@ -361,13 +362,13 @@ function createRippleRenderer(): RippleRenderer | null {
       for (const frame of frames) {
         gl.uniform2f(
           uniforms.u_touch,
-          frame.x * pixelRatio,
-          frame.y * pixelRatio,
+          frame.x * effectiveRatio,
+          frame.y * effectiveRatio,
         )
         gl.uniform2f(
           uniforms.u_origin,
-          frame.originX != null ? frame.originX * pixelRatio : w / 2,
-          frame.originY != null ? frame.originY * pixelRatio : h / 2,
+          frame.originX != null ? frame.originX * effectiveRatio : w / 2,
+          frame.originY != null ? frame.originY * effectiveRatio : h / 2,
         )
         gl.uniform1f(
           uniforms.u_maxRadius,
@@ -418,22 +419,41 @@ export function getRippleRenderer(): RippleRenderer | null {
   return sharedRenderer
 }
 
+let sharedColorProbe: CanvasRenderingContext2D | null | undefined
+const rippleColorCache = new Map<string, RippleColor>()
+const MAX_RIPPLE_COLOR_CACHE = 64
+
 /** Resolves any CSS color (including `oklch()`) to straight-alpha RGBA. */
 export function resolveRippleColor(cssColor: string): RippleColor {
-  const probe = document.createElement('canvas').getContext('2d', {
-    willReadFrequently: true,
-  })
+  const cached = rippleColorCache.get(cssColor)
+  if (cached) {
+    return cached
+  }
 
-  if (!probe) {
+  if (sharedColorProbe === undefined) {
+    const canvas = document.createElement('canvas')
+    canvas.width = 1
+    canvas.height = 1
+    sharedColorProbe = canvas.getContext('2d', {
+      willReadFrequently: true,
+    })
+  }
+
+  if (!sharedColorProbe) {
     return [0, 0, 0, 1]
   }
 
-  probe.canvas.width = 1
-  probe.canvas.height = 1
-  probe.fillStyle = cssColor
-  probe.fillRect(0, 0, 1, 1)
+  sharedColorProbe.clearRect(0, 0, 1, 1)
+  sharedColorProbe.fillStyle = cssColor
+  sharedColorProbe.fillRect(0, 0, 1, 1)
 
-  const [r, g, b, a] = probe.getImageData(0, 0, 1, 1).data
+  const [r, g, b, a] = sharedColorProbe.getImageData(0, 0, 1, 1).data
+  const resolved: RippleColor = [r / 255, g / 255, b / 255, a / 255]
 
-  return [r / 255, g / 255, b / 255, a / 255]
+  if (rippleColorCache.size >= MAX_RIPPLE_COLOR_CACHE) {
+    rippleColorCache.clear()
+  }
+  rippleColorCache.set(cssColor, resolved)
+
+  return resolved
 }

@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { FormProvider, useForm, useWatch } from 'react-hook-form'
 import { Button } from '@nyanpasu/ui/button'
 import {
@@ -60,17 +60,33 @@ const TRANSFORM_TITLES = {
 // Materialization rewrites the managed path to `{uid}.{ext}` on add.
 const PENDING_FILE = 'pending.yaml'
 
-export default function CreateProfileModal({
-  kind,
-  folder,
-  source,
-}: {
+type CreateProfileModalProps = {
   /** Initial kind; also decides whether config or transform kinds are offered. */
   kind: CreateKind
   /** Folder a created Config joins; transforms are never foldered. */
   folder?: FolderId | null
   source: CreateSource
-}) {
+}
+
+export default function CreateProfileModal(props: CreateProfileModalProps) {
+  const { open } = useDialog()
+  const [everOpened, setEverOpened] = useState(open)
+  if (open && !everOpened) {
+    setEverOpened(true)
+  }
+
+  if (!everOpened) {
+    return null
+  }
+
+  return <CreateProfileModalForm {...props} />
+}
+
+function CreateProfileModalForm({
+  kind,
+  folder,
+  source,
+}: CreateProfileModalProps) {
   const { open, setOpen } = useDialog()
 
   const { create } = useProfileMutations()

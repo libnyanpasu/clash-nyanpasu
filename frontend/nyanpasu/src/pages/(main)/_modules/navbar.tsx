@@ -34,7 +34,7 @@ import { glassSurfaceVariants } from '@nyanpasu/ui'
 import { cn } from '@nyanpasu/utils'
 import {
   Link,
-  useMatchRoute,
+  useRouterState,
   type LinkComponentProps,
   type RegisteredRouter,
 } from '@tanstack/react-router'
@@ -70,6 +70,12 @@ function NavbarIcon({
   )
 }
 
+function matchesPathPrefix(pathname: string, prefix: string): boolean {
+  const normalized = prefix.length > 1 ? prefix.replace(/\/$/, '') : prefix
+  if (normalized === '/') return true
+  return pathname === normalized || pathname.startsWith(`${normalized}/`)
+}
+
 function NavbarButton<
   const TFrom extends string = string,
   const TTo extends string | undefined = undefined,
@@ -87,9 +93,9 @@ function NavbarButton<
   icon: ReactNode
   children?: ReactNode
 }) {
-  const matchRoute = useMatchRoute()
   const sectionWindows = useSectionWindows()
-  const page = sectionOfPath(String(props.to))
+  const toPath = String(props.to)
+  const page = sectionOfPath(toPath)
   const heldTab = useHeldTab()
 
   const linkProps = props as LinkComponentProps<
@@ -101,24 +107,22 @@ function NavbarButton<
     TMaskTo
   >
 
-  const sectionTargets = section
-    ? Array.isArray(section)
-      ? section
-      : [section]
-    : []
-
-  const matches =
-    !!matchRoute({
-      ...linkProps,
-      fuzzy: true,
-    } as Parameters<typeof matchRoute>[0]) ||
-    sectionTargets.some(
-      (target) =>
-        !!matchRoute({
-          to: target,
-          fuzzy: true,
-        }),
-    )
+  // Subscribe to a primitive boolean so inactive buttons bail out in the store
+  // selector instead of re-rendering all 9 tabs on every route switch.
+  const matches = useRouterState({
+    select: (state) => {
+      const { pathname } = state.location
+      if (!toPath.includes('$') && matchesPathPrefix(pathname, toPath)) {
+        return true
+      }
+      if (!section) {
+        return false
+      }
+      return Array.isArray(section)
+        ? section.some((target) => matchesPathPrefix(pathname, target))
+        : matchesPathPrefix(pathname, section)
+    },
+  })
   // The swipe that has brought another tab's page may still be given up.
   const isActive = heldTab === undefined ? matches : heldTab === props.to
 
@@ -153,7 +157,7 @@ function NavbarButton<
       <RegisterContextMenuTrigger asChild>{button}</RegisterContextMenuTrigger>
 
       <RegisterContextMenuContent>
-        <SectionMenuItems section={page} />
+        {() => <SectionMenuItems section={page} />}
       </RegisterContextMenuContent>
     </RegisterContextMenu>
   )
@@ -235,19 +239,35 @@ export const DefaultNavbar = () => {
         <NavbarLabel>{m.navbar_label_profiles()}</NavbarLabel>
       </NavbarButton>
 
-      <NavbarButton to="/main/connections" icon={<SettingsEthernetRounded />}>
+      <NavbarButton
+        to="/main/connections/list"
+        section="/main/connections"
+        icon={<SettingsEthernetRounded />}
+      >
         <NavbarLabel>{m.navbar_label_connections()}</NavbarLabel>
       </NavbarButton>
 
-      <NavbarButton to="/main/topology" icon={<SchemaRounded />}>
+      <NavbarButton
+        to="/main/topology/overview"
+        section="/main/topology"
+        icon={<SchemaRounded />}
+      >
         <NavbarLabel>{m.topology_title()}</NavbarLabel>
       </NavbarButton>
 
-      <NavbarButton to="/main/rules" icon={<DesignServicesRounded />}>
+      <NavbarButton
+        to="/main/rules/list"
+        section="/main/rules"
+        icon={<DesignServicesRounded />}
+      >
         <NavbarLabel>{m.navbar_label_rules()}</NavbarLabel>
       </NavbarButton>
 
-      <NavbarButton to="/main/logs" icon={<TerminalRounded />}>
+      <NavbarButton
+        to="/main/logs/list"
+        section="/main/logs"
+        icon={<TerminalRounded />}
+      >
         <NavbarLabel>{m.navbar_label_logs()}</NavbarLabel>
       </NavbarButton>
 

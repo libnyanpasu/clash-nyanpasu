@@ -1,14 +1,14 @@
-import ExpandMoreRounded from '~icons/material-symbols/expand-more-rounded'
-import type { ReactNode } from 'react'
+import { AnimatePresence } from 'motion/react'
+import { AnimatedItem } from '@nyanpasu/ui/animated-item'
 import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from '@nyanpasu/ui/collapsible'
-import { ItemDescription } from '@nyanpasu/ui/item-group'
+  ItemDescription,
+  ItemSection,
+  ItemSectionHeader,
+  ItemSectionTitle,
+} from '@nyanpasu/ui/item-group'
 import { m } from '@/paraglide/messages'
 import type { CliPathReport } from '@nyanpasu/rpc/types'
-import CommandCard from './command-card'
+import CommandCard from '../../_modules/command-card'
 
 function PathNote({ report }: { report: CliPathReport }) {
   // An app started from Finder does not see the terminal's PATH, so macOS cannot tell.
@@ -33,43 +33,21 @@ function PathNote({ report }: { report: CliPathReport }) {
   )
 }
 
-function ManualPath({ children }: { children: ReactNode }) {
-  return (
-    <Collapsible data-slot="integrations-cli-manual-path">
-      <CollapsibleTrigger className="group text-primary min-h-12 justify-start text-sm font-medium">
-        <ExpandMoreRounded
-          aria-hidden="true"
-          className="size-5 transition-transform group-data-[state=open]:rotate-180 motion-reduce:transition-none"
-        />
-        {m.settings_integrations_cli_manual_path()}
-      </CollapsibleTrigger>
-      <CollapsibleContent className="flex flex-col gap-2">
-        {children}
-      </CollapsibleContent>
-    </Collapsible>
-  )
-}
-
-export default function CliPathCards({
-  report,
-}: {
-  report: CliPathReport | undefined
-}) {
+/** The commands that put the tool on PATH by hand, or `null` when none would help. */
+function manualPathCards(report: CliPathReport | undefined) {
   if (!report?.path_command && !report?.system_command) {
     return null
   }
 
   if (report.state === 'not_installed' && report.link == null) {
     return (
-      <ManualPath>
-        <CommandCard
-          data-slot="integrations-cli-path-card"
-          title={m.settings_integrations_cli_add_to_path_title()}
-          description={m.settings_integrations_cli_path_windows()}
-          command={report.path_command ?? ''}
-          copiedMessage={m.settings_integrations_cli_copied()}
-        />
-      </ManualPath>
+      <CommandCard
+        data-slot="integrations-cli-path-card"
+        title={m.settings_integrations_cli_add_to_path_title()}
+        description={m.settings_integrations_cli_path_windows()}
+        command={report.path_command ?? ''}
+        copiedMessage={m.settings_integrations_cli_copied()}
+      />
     )
   }
 
@@ -78,7 +56,7 @@ export default function CliPathCards({
   }
 
   return (
-    <ManualPath>
+    <>
       {report.path_command != null && (
         <CommandCard
           data-slot="integrations-cli-path-card"
@@ -99,6 +77,36 @@ export default function CliPathCards({
           copiedMessage={m.settings_integrations_cli_copied()}
         />
       )}
-    </ManualPath>
+    </>
+  )
+}
+
+export default function CliPathCards({
+  report,
+}: {
+  report: CliPathReport | undefined
+}) {
+  const cards = manualPathCards(report)
+
+  // The report arrives after the page and can change while it is open.
+  return (
+    <AnimatePresence initial={false}>
+      {cards != null && (
+        <AnimatedItem key="manual-path">
+          <ItemSection
+            className="pb-4"
+            data-slot="integrations-cli-manual-path"
+          >
+            <ItemSectionHeader>
+              <ItemSectionTitle>
+                {m.settings_integrations_cli_manual_path()}
+              </ItemSectionTitle>
+            </ItemSectionHeader>
+
+            <div className="flex flex-col gap-2">{cards}</div>
+          </ItemSection>
+        </AnimatedItem>
+      )}
+    </AnimatePresence>
   )
 }

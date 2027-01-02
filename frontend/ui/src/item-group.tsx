@@ -634,7 +634,7 @@ export function ItemSwitch({
 }
 
 function SplitItemDetail({
-  slot,
+  'data-slot': slot,
   leading,
   leadingVariant,
   title,
@@ -652,7 +652,7 @@ function SplitItemDetail({
   className,
   children,
 }: {
-  slot: string
+  'data-slot': string
   leading?: ReactNode
   leadingVariant: ItemLeadingVariantsProps['variant']
   title: ReactNode
@@ -690,7 +690,10 @@ function SplitItemDetail({
         {description != null && (
           <ItemDescription
             id={descriptionId}
-            className={cn(selected && 'text-on-secondary-container/85')}
+            className={cn(
+              'wrap-anywhere',
+              selected && 'text-on-secondary-container/85',
+            )}
           >
             {description}
           </ItemDescription>
@@ -916,7 +919,7 @@ export function ItemSplitSwitch({
       {...props}
     >
       <SplitItemDetail
-        slot="item-split-switch-action"
+        data-slot="item-split-switch-action"
         leading={leading}
         leadingVariant={leadingVariant}
         title={title}
@@ -1011,7 +1014,7 @@ export function ItemSplitAction({
     >
       <div className="flex min-h-18 w-full min-w-0 items-stretch">
         <SplitItemDetail
-          slot="item-split-action-detail"
+          data-slot="item-split-action-detail"
           leading={leading}
           leadingVariant={leadingVariant}
           title={title}

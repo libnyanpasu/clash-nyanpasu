@@ -27,6 +27,7 @@ import { Route } from '../src/pages/(main)/main/settings/nyanpasu/integrations'
 import AgentSection from '../src/pages/(main)/main/settings/nyanpasu/integrations/_modules/agent-section'
 import CliSection from '../src/pages/(main)/main/settings/nyanpasu/integrations/_modules/cli-section'
 import HttpSection from '../src/pages/(main)/main/settings/nyanpasu/integrations/_modules/http-section'
+import { Route as CliRoute } from '../src/pages/(main)/main/settings/nyanpasu/integrations/cli'
 import {
   AllPermissions,
   LuciPermissions,
@@ -242,6 +243,10 @@ const socketSwitch = (view: View) =>
 const cliRow = (view: View) =>
   view.container.querySelector('[data-slot="integrations-cli-tool"]')
 
+const cliPageLink = (view: View) => cliRow(view)!.querySelector('a')
+
+const CliPage = CliRoute.options.component!
+
 test('a tool already on PATH shows where it is and offers nothing', async ({
   onTestFinished,
 }) => {
@@ -257,9 +262,10 @@ test('a tool already on PATH shows where it is and offers nothing', async ({
     )
     .toBeVisible()
   expect(cliRow(view)!.querySelector('button')).toBeNull()
-  expect(
-    view.container.querySelector('[data-slot="integrations-cli-path-card"]'),
-  ).toBeNull()
+  // The row still opens the page with the commands.
+  expect(cliPageLink(view)!.getAttribute('href')).toBe(
+    '/main/settings/nyanpasu/integrations/cli',
+  )
 })
 
 test('Windows edits only the user PATH on request and refreshes after each change', async ({
@@ -286,10 +292,6 @@ test('Windows edits only the user PATH on request and refreshes after each chang
   expect(testRpc.invoke).toHaveBeenCalledWith('set_cli_user_path', {
     enabled: true,
   })
-  expect(
-    view.getByText(m.settings_integrations_cli_manual_path()).query(),
-  ).toBeNull()
-
   await remove.click()
   await expect.element(add).toBeEnabled()
   expect(testRpc.invoke).toHaveBeenCalledWith('set_cli_user_path', {
@@ -335,36 +337,22 @@ test('Windows keeps manual setup available when automatic editing fails', async 
       m.settings_integrations_cli_path_failed({ error: 'denied' }),
     )
   await expect.element(add).toBeEnabled()
-  await expect
-    .element(
-      view.getByRole('button', {
-        name: m.settings_integrations_cli_manual_path(),
-      }),
-    )
-    .toBeEnabled()
+  expect(cliPageLink(view)).not.toBeNull()
 })
 
-test('Windows hides the PowerShell command until manual setup is expanded', async ({
+test('Windows keeps the PowerShell command on the command-line page', async ({
   onTestFinished,
 }) => {
-  const { view } = await mount(onTestFinished, <CliSection />)
+  const { view } = await mount(onTestFinished, <CliPage />)
 
-  await expect
-    .element(view.getByText(m.settings_integrations_cli_not_on_path_windows()))
-    .toBeVisible()
-  const manual = view.getByRole('button', {
-    name: m.settings_integrations_cli_manual_path(),
-  })
-  await expect.element(manual).toHaveAttribute('aria-expanded', 'false')
-  expect(view.getByText(windowsPath).query()).toBeNull()
-  await manual.click()
-  await expect.element(manual).toHaveAttribute('aria-expanded', 'true')
   await expect.element(view.getByText(windowsPath)).toBeVisible()
+  await expect
+    .element(view.getByText(m.settings_integrations_cli_manual_path()))
+    .toBeVisible()
 
   const card = view.container.querySelector(
     '[data-slot="integrations-cli-path-card"]',
   ) as HTMLElement
-  expect(card.textContent).toContain(windowsPath)
   card.querySelector<HTMLButtonElement>('[data-slot="copy-button"]')!.click()
   await expect.poll(() => dialogs.copy.mock.calls.at(-1)).toEqual([windowsPath])
 })
@@ -388,17 +376,21 @@ test('the macOS app links the tool, then offers PATH and the system-wide command
     )
     .toBeVisible()
   expect(testRpc.invoke).toHaveBeenCalledWith('install_cli', undefined)
-  expect(installButton(view).query()).toBeNull()
-  await view
-    .getByRole('button', { name: m.settings_integrations_cli_manual_path() })
-    .click()
+  // The button leaves with an exit animation.
+  await expect.poll(() => installButton(view).query()).toBeNull()
+  await view.unmount()
+
+  const page = await mount(onTestFinished, <CliPage />, {
+    platform: macos,
+    initial: { cli: macosLinked },
+  })
   // A Finder-started app cannot see the terminal's PATH, so it says so instead of warning.
   await expect
-    .element(view.getByText(m.settings_integrations_cli_path_unknown()))
+    .element(page.view.getByText(m.settings_integrations_cli_path_unknown()))
     .toBeVisible()
-  await expect.element(view.getByText(systemCommand)).toBeVisible()
+  await expect.element(page.view.getByText(systemCommand)).toBeVisible()
 
-  const card = view.container.querySelector(
+  const card = page.view.container.querySelector(
     '[data-slot="integrations-cli-system-card"]',
   ) as HTMLElement
   card.querySelector<HTMLButtonElement>('[data-slot="copy-button"]')!.click()
@@ -410,14 +402,11 @@ test('the macOS app links the tool, then offers PATH and the system-wide command
 test('a link outside PATH is explained, and none is needed once it is on PATH', async ({
   onTestFinished,
 }) => {
-  const outside = await mount(onTestFinished, <CliSection />, {
+  const outside = await mount(onTestFinished, <CliPage />, {
     platform: linux,
     appImage: true,
     initial: { cli: { ...macosLinked, on_path: false } },
   })
-  await outside.view
-    .getByRole('button', { name: m.settings_integrations_cli_manual_path() })
-    .click()
   await expect
     .element(
       outside.view.getByText(
@@ -427,18 +416,20 @@ test('a link outside PATH is explained, and none is needed once it is on PATH', 
     .toBeVisible()
   await outside.view.unmount()
 
-  const inside = await mount(onTestFinished, <CliSection />, {
+  const inside = await mount(onTestFinished, <CliPage />, {
     platform: linux,
     appImage: true,
     initial: { cli: { ...macosLinked, on_path: true } },
   })
+  // The common commands are offered everywhere.
   await expect
     .element(
-      inside.view.getByText(
-        m.settings_integrations_cli_linked({ link: macosLink }),
-      ),
+      inside.view.getByText(m.settings_integrations_cli_quickstart_title()),
     )
     .toBeVisible()
+  await expect
+    .poll(() => inside.testRpc.invoke.mock.calls.length)
+    .toBeGreaterThan(0)
   expect(
     inside.view.container.querySelector(
       '[data-slot="integrations-cli-path-card"]',
@@ -516,10 +507,6 @@ test('packages provide the tool, so a Linux install outside PATH offers nothing'
     .element(view.getByText(m.settings_integrations_cli_bundled()))
     .toBeVisible()
   expect(installButton(view).query()).toBeNull()
-  // The common commands are offered everywhere.
-  await expect
-    .element(view.getByText(m.settings_integrations_cli_quickstart_title()))
-    .toBeVisible()
 })
 
 test('a caller that may only read sees the install button disabled', async ({

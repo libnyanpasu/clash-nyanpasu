@@ -1,14 +1,7 @@
 import TerminalRounded from '~icons/material-symbols/terminal-rounded'
 import type { ReactNode } from 'react'
 import { Button } from '@nyanpasu/ui/button'
-import {
-  Item,
-  ItemContent,
-  ItemDescription,
-  ItemLeading,
-  ItemTitle,
-  ItemTrailing,
-} from '@nyanpasu/ui/item-group'
+import { ItemSplitAction } from '@nyanpasu/ui/item-group'
 import { useCapabilities } from '@/components/auth/capabilities'
 import { m } from '@/paraglide/messages'
 import { formatError } from '@/utils'
@@ -19,6 +12,7 @@ import {
   useIsAppImage,
   useSetCliUserPath,
 } from '@nyanpasu/query'
+import { Link } from '@tanstack/react-router'
 
 export type CliInstall = ReturnType<typeof useInstallCli>
 
@@ -30,23 +24,15 @@ function CliToolRow({
   children?: ReactNode
 }) {
   return (
-    <Item data-slot="integrations-cli-tool" className="flex-wrap">
-      <ItemLeading variant="tonal">
-        <TerminalRounded />
-      </ItemLeading>
-
-      <ItemContent className="basis-44">
-        <ItemTitle>nyanpasu-cli</ItemTitle>
-
-        <ItemDescription className="wrap-anywhere select-text">
-          {description}
-        </ItemDescription>
-      </ItemContent>
-
-      {children != null && (
-        <ItemTrailing className="ml-auto">{children}</ItemTrailing>
-      )}
-    </Item>
+    <ItemSplitAction
+      data-slot="integrations-cli-tool"
+      leading={<TerminalRounded />}
+      title="nyanpasu-cli"
+      description={description}
+      trailing={children}
+    >
+      <Link to="/main/settings/nyanpasu/integrations/cli" />
+    </ItemSplitAction>
   )
 }
 

@@ -55,7 +55,7 @@ test('CopyButton writes value to clipboard and reports errors via onCopyError', 
     await render(
       <CopyButton
         value="127.0.0.1:7890"
-        copiedDurationMs={60}
+        copiedDurationMs={1000}
         onCopyError={onCopyError}
       >
         Copy Address
@@ -67,11 +67,14 @@ test('CopyButton writes value to clipboard and reports errors via onCopyError', 
     expect(writeText).toHaveBeenCalledWith('127.0.0.1:7890')
     await expect.element(page.getByRole('status')).toHaveTextContent('Copied')
     await expect.element(button).toHaveAccessibleName('Copy Address')
+    // Longer than copiedDurationMs; expect.poll gives up after 1 s by default.
     await expect
-      .poll(() =>
-        document
-          .querySelector('[data-slot="copy-button"]')
-          ?.getAttribute('data-copied'),
+      .poll(
+        () =>
+          document
+            .querySelector('[data-slot="copy-button"]')
+            ?.getAttribute('data-copied'),
+        { timeout: 5000 },
       )
       .toBe('false')
 

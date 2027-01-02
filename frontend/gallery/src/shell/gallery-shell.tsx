@@ -6,6 +6,7 @@ import BoltRounded from '~icons/material-symbols/bolt-rounded'
 import CategoryRounded from '~icons/material-symbols/category-rounded'
 import DashboardRounded from '~icons/material-symbols/dashboard-rounded'
 import DevicesRounded from '~icons/material-symbols/devices-rounded'
+import DockToBottomRounded from '~icons/material-symbols/dock-to-bottom-rounded'
 import DrawRounded from '~icons/material-symbols/draw-rounded'
 import FactCheckRounded from '~icons/material-symbols/fact-check-rounded'
 import FormatPaintRounded from '~icons/material-symbols/format-paint-rounded'
@@ -62,6 +63,7 @@ import { SurfacesPage } from '../sections/foundations/surfaces-page'
 import { TypographyPage } from '../sections/foundations/typography-page'
 import { GuidelinesPage } from '../sections/guidelines-page'
 import { OverviewPage } from '../sections/overview-page'
+import { PageDockPage } from '../sections/page-dock-page'
 import { PaletteStudioPage } from '../sections/palette-studio-page'
 import { PatternsPage } from '../sections/patterns-page'
 import { TrafficOverviewPage } from '../sections/traffic-overview-page'
@@ -106,6 +108,8 @@ function pageIcon(id: string): ReactNode {
       return <BarChartRounded />
     case 'patterns/adaptive-layout':
       return <DevicesRounded />
+    case 'patterns/page-dock':
+      return <DockToBottomRounded />
     case 'patterns/palette-studio':
       return <FormatPaintRounded />
     case 'guidelines':
@@ -216,6 +220,8 @@ export function GalleryShell() {
         return <TrafficOverviewPage />
       case 'patterns/adaptive-layout':
         return <AdaptiveLayoutPage />
+      case 'patterns/page-dock':
+        return <PageDockPage />
       case 'patterns/palette-studio':
         return <PaletteStudioPage />
       case 'guidelines':

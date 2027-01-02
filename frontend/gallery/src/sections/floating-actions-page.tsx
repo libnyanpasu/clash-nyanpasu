@@ -954,10 +954,10 @@ const TAXONOMY_ROWS = [
   },
   {
     role: 'Scroll-to-Bottom / Follow',
-    examples: 'Logs tail, Connections live stream',
+    examples: 'Live lists without a bottom dock (dock pages embed it in-row)',
     visual: 'variant="tonal" · secondary-container / on-secondary-container',
-    size: '56×56px · rounded-full (matches FAB)',
-    placement: 'Same flex-col items-center gap-3 stack',
+    size: '56×56px · rounded-full (or h-11 inline pill in a page dock)',
+    placement: 'Corner stack when standalone; left of tabs inside a dock',
     limit: 'Transient; badge cap 99+',
   },
   {
@@ -989,10 +989,9 @@ const APP_AUDIT_ROWS = [
   {
     file: 'logs/list/_modules/log-viewer.tsx',
     current:
-      '48×48 rounded-full secondary-container, uses bottomInset + 12, missing Tooltip',
-    target:
-      'Match 56×56 rounded-full in stacked column (centered), add Tooltip & shared spring',
-    status: 'Close to spec',
+      'Inline secondary-container pill in the single-row bottom dock (cap 99+)',
+    target: 'Canonical single-row page dock pattern (see #patterns/page-dock)',
+    status: 'Aligned',
   },
   {
     file: 'profiles/global/route.tsx',
@@ -1671,11 +1670,12 @@ export function FloatingActionsPage() {
               spring only after scrolling up.
             </li>
             <li>
-              <strong className="text-on-surface">Counter badge:</strong>{' '}
-              <code>
-                Badge size=&quot;count&quot; variant=&quot;primary&quot;
-              </code>{' '}
-              at <code>-top-1 -right-1</code>, capped at <code>99+</code>.
+              <strong className="text-on-surface">Dock integration:</strong> On
+              data pages with a single-row bottom dock (such as Logs), move
+              follow-latest into the dock row directly left of the source tabs
+              as an inline <code>h-11</code> <code>secondary-container</code>{' '}
+              pill with the count beside the arrow instead of floating over the
+              list (see <code>#patterns/page-dock</code>).
             </li>
             <li>
               <strong className="text-on-surface">Accessibility:</strong>{' '}
@@ -1785,7 +1785,7 @@ export function FloatingActionsPage() {
                     <Badge
                       size="sm"
                       variant={
-                        row.status === 'Close to spec' ? 'secondary' : 'neutral'
+                        row.status === 'Aligned' ? 'secondary' : 'neutral'
                       }
                     >
                       {row.status}

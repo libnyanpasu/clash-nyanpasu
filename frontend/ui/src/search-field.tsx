@@ -4,6 +4,7 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import {
   ComponentProps,
   KeyboardEvent,
+  ReactNode,
   useImperativeHandle,
   useRef,
 } from 'react'
@@ -38,12 +39,18 @@ export type SearchFieldProps = Omit<
     onValueChange: (value: string) => void
     /** Accessible name of the clear button. */
     clearLabel: string
+    /** Replaces the default leading search icon when provided. */
+    leading?: ReactNode
+    /** Optional trailing content rendered after the clear button. */
+    trailing?: ReactNode
   }
 
 export const SearchField = ({
   value,
   onValueChange,
   clearLabel,
+  leading,
+  trailing,
   variant,
   className,
   onKeyDown,
@@ -77,10 +84,19 @@ export const SearchField = ({
       data-slot="search-field"
       className={cn(searchFieldVariants({ variant }), className)}
     >
-      <SearchRounded
-        aria-hidden
-        className="text-on-surface-variant ml-3 size-5 shrink-0"
-      />
+      {leading !== undefined ? (
+        <span
+          data-slot="search-field-leading"
+          className="ml-3 flex shrink-0 items-center"
+        >
+          {leading}
+        </span>
+      ) : (
+        <SearchRounded
+          aria-hidden
+          className="text-on-surface-variant ml-3 size-5 shrink-0"
+        />
+      )}
 
       <input
         ref={inputRef}
@@ -120,6 +136,15 @@ export const SearchField = ({
         >
           <CloseRounded aria-hidden className="size-5" />
         </button>
+      )}
+
+      {trailing != null && (
+        <div
+          data-slot="search-field-trailing"
+          className="mr-1 flex shrink-0 items-center"
+        >
+          {trailing}
+        </div>
       )}
     </div>
   )

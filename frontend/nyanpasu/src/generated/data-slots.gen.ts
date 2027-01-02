@@ -1237,6 +1237,8 @@ export const DATA_SLOTS = [
   'search-field',
   'search-field-clear',
   'search-field-input',
+  'search-field-leading',
+  'search-field-trailing',
   'section-header-title',
   'section-open-pages-entry',
   'section-open-settings-container',

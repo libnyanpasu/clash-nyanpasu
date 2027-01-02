@@ -6,6 +6,7 @@ import { page } from 'vitest/browser'
 import type { PlatformInfo } from '@nyanpasu/platform'
 import { PlatformProvider } from '@nyanpasu/platform/react'
 import type { ServiceView } from '@nyanpasu/query'
+import { RpcFailure } from '@nyanpasu/rpc'
 import { ServiceOperationProvider } from '../src/pages/(main)/main/settings/system/service/_modules/service-operation-context'
 import SystemServiceCard from '../src/pages/(main)/main/settings/system/service/_modules/system-service-card'
 import { AllPermissions, withPermissions } from './all-permissions'
@@ -51,7 +52,8 @@ vi.mock('@/services/rpc', () => ({
   commands: {},
 }))
 
-vi.mock('@/utils/notification', () => ({
+vi.mock('@/utils/notification', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/utils/notification')>()),
   message: mocks.message,
 }))
 
@@ -536,6 +538,7 @@ describe('SystemServiceCard', () => {
     await expect.poll(notice).toBeTruthy()
     expect(notice()!.textContent).toContain('Installation did not finish')
     expect(notice()!.textContent).toContain('UAC canceled')
+    expect(page.getByRole('button', { name: 'Details' }).query()).toBeNull()
     expect(mocks.message).not.toHaveBeenCalled()
     expect(primary().textContent).toContain('Retry')
 
@@ -551,6 +554,68 @@ describe('SystemServiceCard', () => {
     await expect.poll(notice).toBeNull()
     expect(mocks.mutateAsync).toHaveBeenCalledTimes(2)
     expect(mocks.mutateAsync).toHaveBeenLastCalledWith('install')
+  })
+
+  test('opens error details for a structured service RPC failure without showing backend_unavailable', async ({
+    onTestFinished,
+  }) => {
+    const rawMessage =
+      'service start failed: the service start command failed, exit code: Some(1), signal: None'
+    mocks.mutateAsync.mockRejectedValueOnce(
+      new RpcFailure('start_service', {
+        kind: 'application_error',
+        message: rawMessage,
+        code: 'start_service',
+        retryable: true,
+        operation_id: null,
+        domain_error: {
+          kind: {
+            domain: 'runtime',
+            error: {
+              kind: 'start_service',
+              failure: {
+                kind: 'backend_unavailable',
+                message: rawMessage,
+                retryable: true,
+                operation_id: null,
+              },
+            },
+          },
+          message: rawMessage,
+          detail: rawMessage,
+        },
+      }),
+    )
+
+    const view = await renderCard({ view: { kind: 'stopped' } })
+    onTestFinished(() => view.unmount())
+
+    await page
+      .elementLocator(
+        view.container.querySelector(
+          '[data-slot="system-service-primary-action"]',
+        )!,
+      )
+      .click()
+
+    const notice = () =>
+      view.container.querySelector('[data-slot="system-service-notice"]')
+    await expect.poll(notice).toBeTruthy()
+    expect(notice()!.textContent).toContain(
+      'Could not start the system service',
+    )
+    expect(notice()!.textContent).not.toContain(
+      'the core or the service cannot be reached',
+    )
+
+    await page.getByRole('button', { name: 'Details' }).click()
+    const dialog = page.getByRole('alertdialog')
+    await expect.element(dialog).toBeVisible()
+    expect(dialog.element().textContent).toContain('exit code: Some(1)')
+    expect(
+      page.getByRole('button', { name: 'Copy error details' }).query(),
+    ).not.toBeNull()
+    await page.getByRole('button', { name: 'Close' }).click()
   })
 
   test('offers the command of the operation that failed', async ({

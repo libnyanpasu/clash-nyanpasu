@@ -599,17 +599,32 @@ function publicRuntimeErrorMessage(error: PublicRuntimeError): string {
     case 'refresh_status':
       return withCoreReason(m.error_runtime_refresh_status(), error.core_kind)
     case 'install_service':
-      return withCoreReason(m.error_runtime_install_service(), error.core_kind)
+      return serviceOperationMessage(
+        m.error_runtime_install_service(),
+        error.core_kind,
+      )
     case 'start_service':
-      return withCoreReason(m.error_runtime_start_service(), error.core_kind)
+      return serviceOperationMessage(
+        m.error_runtime_start_service(),
+        error.core_kind,
+      )
     case 'stop_service':
-      return withCoreReason(m.error_runtime_stop_service(), error.core_kind)
+      return serviceOperationMessage(
+        m.error_runtime_stop_service(),
+        error.core_kind,
+      )
     case 'restart_service':
-      return withCoreReason(m.error_runtime_restart_service(), error.core_kind)
+      return serviceOperationMessage(
+        m.error_runtime_restart_service(),
+        error.core_kind,
+      )
     case 'update_service':
-      return withCoreReason(m.error_runtime_update_service(), error.core_kind)
+      return serviceOperationMessage(
+        m.error_runtime_update_service(),
+        error.core_kind,
+      )
     case 'uninstall_service':
-      return withCoreReason(
+      return serviceOperationMessage(
         m.error_runtime_uninstall_service(),
         error.core_kind,
       )
@@ -1073,31 +1088,34 @@ export function runtimeErrorMessage(
         error.failure,
       )
     case 'install_service':
-      return coreOperationMessage(
+      return serviceOperationMessage(
         m.error_runtime_install_service(),
-        error.failure,
+        error.failure.kind,
       )
     case 'start_service':
-      return coreOperationMessage(
+      return serviceOperationMessage(
         m.error_runtime_start_service(),
-        error.failure,
+        error.failure.kind,
       )
     case 'stop_service':
-      return coreOperationMessage(m.error_runtime_stop_service(), error.failure)
+      return serviceOperationMessage(
+        m.error_runtime_stop_service(),
+        error.failure.kind,
+      )
     case 'restart_service':
-      return coreOperationMessage(
+      return serviceOperationMessage(
         m.error_runtime_restart_service(),
-        error.failure,
+        error.failure.kind,
       )
     case 'update_service':
-      return coreOperationMessage(
+      return serviceOperationMessage(
         m.error_runtime_update_service(),
-        error.failure,
+        error.failure.kind,
       )
     case 'uninstall_service':
-      return coreOperationMessage(
+      return serviceOperationMessage(
         m.error_runtime_uninstall_service(),
-        error.failure,
+        error.failure.kind,
       )
     case 'move_host':
       return coreOperationMessage(
@@ -1158,6 +1176,21 @@ function withCoreReason(
   kind: CoreErrorKind | null | undefined,
 ): string {
   return kind ? `${action} (${coreReasonMessage(kind)})` : action
+}
+
+/**
+ * `ServiceActorState::command_error` reports every failed service command as
+ * `backend_unavailable`, so omit that generic parenthetical for service
+ * operations while preserving specific core reasons.
+ */
+function serviceOperationMessage(
+  action: string,
+  kind: CoreErrorKind | null | undefined,
+): string {
+  return withCoreReason(
+    action,
+    kind === 'backend_unavailable' ? undefined : kind,
+  )
 }
 
 function hostName(host: ExecutionHost): string {
